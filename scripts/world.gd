@@ -1,6 +1,7 @@
 extends Node3D
 
 const VillagerScript = preload("res://scripts/villager.gd")
+const BerryBushScript = preload("res://scripts/berry_bush.gd")
 
 const WORLD_HALF_WIDTH := 220.0
 const WORLD_HALF_LENGTH := 160.0

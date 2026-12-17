@@ -100,7 +100,7 @@ func _add_terrain_vertex(surface: SurfaceTool, point: Vector3) -> void:
 
 func _river_center(z: float) -> float:
 	var progress := (z + WORLD_HALF_LENGTH) / (WORLD_HALF_LENGTH * 2.0)
-	return lerpf(42.0, -34.0, progress) + sin(progress * PI * 2.0) * 19.0
+	return lerpf(135.0, -34.0, progress) + sin(progress * PI * 2.0) * 19.0
 
 
 func _create_river() -> void:

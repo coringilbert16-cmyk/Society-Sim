@@ -74,11 +74,11 @@ func _create_terrain() -> void:
 			var c := Vector3(x1, get_terrain_height(x1, z1), z1)
 			var d := Vector3(x0, get_terrain_height(x0, z1), z1)
 			_add_terrain_vertex(surface, a)
+			_add_terrain_vertex(surface, c)
 			_add_terrain_vertex(surface, b)
-			_add_terrain_vertex(surface, c)
 			_add_terrain_vertex(surface, a)
-			_add_terrain_vertex(surface, c)
 			_add_terrain_vertex(surface, d)
+			_add_terrain_vertex(surface, c)
 
 	surface.generate_normals()
 	var terrain_mesh := MeshInstance3D.new()
@@ -148,6 +148,7 @@ func _create_resources() -> void:
 	# Berry patches are concentrated on the valley floor near the river.
 	for i in range(48):
 		var bush := Node3D.new()
+		bush.set_script(BerryBushScript)
 		bush.name = "BerryBush_%02d" % i
 		var x := rng.randf_range(-95.0, 95.0)
 		var z := rng.randf_range(-135.0, 135.0)

@@ -26,7 +26,7 @@ extends Resource
 @export var memories: Array[Dictionary] = []
 
 ## Relationship records keyed by another character's ID.
-@export var relationships: Dictionary = []
+@export var relationships: Dictionary = {}
 
 
 ## Adds an experience record without requiring an existing ability.

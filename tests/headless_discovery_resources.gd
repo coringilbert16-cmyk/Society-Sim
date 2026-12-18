@@ -37,35 +37,46 @@ func _run_tests() -> void:
 	_check(not physical_traits.has("sight") and not physical_traits.has("hearing") and not physical_traits.has("smell"), "sensory traits are not classified as physical")
 	_check(perception_traits.has("sight") and perception_traits.has("hearing") and perception_traits.has("smell"), "Sight, Hearing, and Smell belong to Perception")
 
+	var baseline_profile := CharacterProfile.new()
+	_check(baseline_profile.get_strength() == 50 and baseline_profile.get_endurance() == 50 and baseline_profile.get_agility() == 50 and baseline_profile.get_constitution() == 50, "unassigned general physical traits use the neutral midpoint")
+	_check(is_equal_approx(baseline_profile.get_speed(), 1.4), "unassigned Speed uses the ordinary walking reference pace")
+
+	var assigned_profile := CharacterProfile.new()
+	_check(assigned_profile.set_innate_traits({"strength": 83, "endurance": 61, "agility": 42, "constitution": 95, "speed": 5.2}), "individual physical trait values pass validation")
+	_check(assigned_profile.get_strength() == 83 and assigned_profile.get_endurance() == 61 and assigned_profile.get_agility() == 42 and assigned_profile.get_constitution() == 95, "profile retains its individual integer physical values")
+	_check(is_equal_approx(assigned_profile.get_speed(), 5.2), "profile retains Speed as metres per second")
+
+	var other_profile := CharacterProfile.new()
+	_check(other_profile.set_innate_traits({"strength": 17, "speed": 1.0}), "a second individual can receive different partial trait values")
+	_check(other_profile.get_strength() == 17 and assigned_profile.get_strength() == 83, "individual trait values remain separate between profiles")
+	_check(not other_profile.set_innate_traits({"strength": 17.5}), "decimal values are rejected for 0–100 physical ratings")
+	_check(not other_profile.set_innate_traits({"agility": 101}), "general physical ratings above 100 are rejected")
+	_check(not other_profile.set_innate_traits({"constitution": -1}), "general physical ratings below zero are rejected")
+	_check(not other_profile.set_innate_traits({"speed": 12.5}), "Speed above the human reference ceiling is rejected")
+	_check(not other_profile.set_innate_traits({"speed": -0.1}), "negative Speed is rejected")
+
+	var faster_meeple := Node3D.new()
+	faster_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(faster_meeple)
+	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0})
+	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
+	faster_meeple.queue_free()
+
 	var strength_profile := CharacterProfile.new()
-	strength_profile.innate_traits["strength"] = 4.5
-	_check(is_equal_approx(strength_profile.get_strength(), 4.5), "character profile exposes its baseline Strength")
-	var default_strength_profile := CharacterProfile.new()
-	_check(is_equal_approx(default_strength_profile.get_strength(), 2.0), "Strength accessor preserves the existing prototype fallback")
-
+	_check(strength_profile.set_innate_traits({"strength": 75}), "Strength can be assigned independently")
+	_check(strength_profile.get_strength() == 75, "character profile exposes baseline Strength as an integer")
 	var endurance_profile := CharacterProfile.new()
-	endurance_profile.innate_traits["endurance"] = 4.5
-	_check(is_equal_approx(endurance_profile.get_endurance(), 4.5), "character profile exposes baseline Endurance")
-	var default_endurance_profile := CharacterProfile.new()
-	_check(is_equal_approx(default_endurance_profile.get_endurance(), 2.0), "Endurance accessor preserves the prototype fallback")
-
+	_check(endurance_profile.set_innate_traits({"endurance": 65}), "Endurance can be assigned independently")
+	_check(endurance_profile.get_endurance() == 65, "character profile exposes baseline Endurance as an integer")
 	var agility_profile := CharacterProfile.new()
-	agility_profile.innate_traits["agility"] = 4.5
-	_check(is_equal_approx(agility_profile.get_agility(), 4.5), "character profile exposes baseline Agility")
-	var default_agility_profile := CharacterProfile.new()
-	_check(is_equal_approx(default_agility_profile.get_agility(), 2.0), "Agility accessor preserves the prototype fallback")
-
+	_check(agility_profile.set_innate_traits({"agility": 55}), "Agility can be assigned independently")
+	_check(agility_profile.get_agility() == 55, "character profile exposes baseline Agility as an integer")
 	var speed_profile := CharacterProfile.new()
-	speed_profile.innate_traits["speed"] = 4.5
-	_check(is_equal_approx(speed_profile.get_speed(), 4.5), "character profile exposes baseline Speed")
-	var default_speed_profile := CharacterProfile.new()
-	_check(is_equal_approx(default_speed_profile.get_speed(), 2.0), "Speed accessor preserves the existing prototype fallback")
-
+	_check(speed_profile.set_innate_traits({"speed": 3.6}), "Speed can be assigned independently")
+	_check(is_equal_approx(speed_profile.get_speed(), 3.6), "character profile exposes baseline Speed in metres per second")
 	var constitution_profile := CharacterProfile.new()
-	constitution_profile.innate_traits["constitution"] = 4.5
-	_check(is_equal_approx(constitution_profile.get_constitution(), 4.5), "character profile exposes baseline Constitution")
-	var default_constitution_profile := CharacterProfile.new()
-	_check(is_equal_approx(default_constitution_profile.get_constitution(), 2.0), "Constitution accessor preserves the existing prototype fallback")
+	_check(constitution_profile.set_innate_traits({"constitution": 45}), "Constitution can be assigned independently")
+	_check(constitution_profile.get_constitution() == 45, "character profile exposes baseline Constitution as an integer")
 
 	var world := TestWorld.new()
 	root.add_child(world)

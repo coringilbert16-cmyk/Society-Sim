@@ -96,9 +96,13 @@ func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
 		if method == "eating":
 			registry.attempt_eat(character_profile, character_state, object)
 		else:
-			registry.attempt_break(character_profile, object)
+			registry.attempt_break(character_profile, object, _get_physical_strength())
 		return true
 	return false
+
+
+func _get_physical_strength() -> float:
+	return float(character_profile.innate_traits.get("strength", 1.0))
 
 
 func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:

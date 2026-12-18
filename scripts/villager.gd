@@ -1,6 +1,7 @@
 extends Node3D
 
 const VisionScript = preload("res://scripts/characters/vision.gd")
+const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
 var world: Node3D
@@ -10,20 +11,23 @@ var wander_target := Vector3.ZERO
 var wander_clock := 0.0
 var interaction_clock := 0.0
 var attempted_interactions: Dictionary = {}
-var walk_speed := 2.0
+var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var villager_id := 0
 
 
-func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
+## Optional initial_traits lets callers assign distinct innate values to each individual.
+func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictionary = {}) -> void:
 	add_to_group("perceivable")
 	world = world_node
 	villager_id = id
 	position = spawn
-	walk_speed = 1.5 + float(id % 5) * 0.16
 	character_state = CharacterState.new()
 	character_profile = CharacterProfile.new()
 	character_profile.character_id = "meeple_%02d" % (id + 1)
 	character_profile.display_name = "Meeple %02d" % (id + 1)
+	if not initial_traits.is_empty() and not character_profile.set_innate_traits(initial_traits):
+		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
+	walk_speed = character_profile.get_speed()
 	set_meta("object_type_id", "meeple")
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
@@ -117,8 +121,9 @@ func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
 	return false
 
 
+## Converts the 0–100 Strength rating to the prototype's existing force units.
 func _get_physical_strength() -> float:
-	return character_profile.get_strength()
+	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE
 
 
 func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:

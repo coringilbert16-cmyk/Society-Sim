@@ -6,8 +6,8 @@ const BodyPartStateScript = preload("res://scripts/characters/body_part_state.gd
 
 ## Mutable, time-dependent condition of an individual.
 ## Hunger, thirst, and exposure rise from 0 toward 100.
-## The legacy prototype-wide health meter falls from 100 toward 0. It is not
-## derived from the body-part model and remains for current damage-source compatibility.
+## The legacy coarse health summary is retained for compatibility. It is not a
+## life/death qualifier and is not yet calculated from body-part conditions.
 
 @export_range(0.0, 100.0, 0.1) var hunger: float = 0.0
 @export_range(0.0, 100.0, 0.1) var thirst: float = 0.0
@@ -22,6 +22,9 @@ const BodyPartStateScript = preload("res://scripts/characters/body_part_state.gd
 @export var stress: float = 0.0
 @export var fatigue: float = 0.0
 @export var injuries: Array[Dictionary] = []
+
+## Individual health conditions may be local to multiple parts or systemic.
+@export var health_conditions: Array[HealthConditionState] = []
 
 ## One independent condition record per shared anatomical body part.
 @export var body_parts: Dictionary = {}
@@ -47,18 +50,35 @@ func get_body_part(part_id: String) -> BodyPartState:
 	return body_parts.get(part_id) as BodyPartState
 
 
-func add_body_part_condition(part_id: String, condition: Dictionary) -> bool:
-	var part = get_body_part(part_id)
-	if part == null:
+func add_health_condition(condition: HealthConditionState) -> bool:
+	if condition == null or health_conditions.has(condition):
 		return false
-	return part.add_condition(condition)
+	if not condition.is_systemic and condition.affected_body_parts.is_empty():
+		return false
+	for part_id in condition.affected_body_parts:
+		if not HumanAnatomyScript.has_body_part(part_id):
+			return false
+	health_conditions.append(condition)
+	for part_id in condition.affected_body_parts:
+		get_body_part(part_id).add_condition(condition)
+	return true
 
 
-func remove_body_part_condition(part_id: String, condition_index: int) -> bool:
-	var part = get_body_part(part_id)
-	if part == null:
+func remove_health_condition(condition_index: int) -> bool:
+	if condition_index < 0 or condition_index >= health_conditions.size():
 		return false
-	return part.remove_condition(condition_index)
+	var condition := health_conditions[condition_index]
+	for part_id in condition.affected_body_parts:
+		var part := get_body_part(part_id)
+		if part != null:
+			part.conditions.erase(condition)
+	health_conditions.remove_at(condition_index)
+	return true
+
+
+func get_health_summary() -> float:
+	## Compatibility summary only. A condition-derived calculation is not yet defined.
+	return health
 
 
 func advance_time(delta: float) -> void:

@@ -103,7 +103,7 @@ func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
 	var attempts := [preferred_method, alternate_method]
 
 	for method in attempts:
-		var attempt_key := instance_id + ":" + method
+		var attempt_key: String = instance_id + ":" + method
 		if method == "breaking":
 			attempt_key += ":" + str(object.get_meta("break_stage", "intact"))
 		if attempted_interactions.has(attempt_key):

@@ -127,8 +127,9 @@ func _set_systemic_condition_severity(condition_id: String, value: float) -> voi
 ## Adds fatigue from the physical traits used by an action.
 ## Each demand is expressed in that trait's native units and divided by this
 ## individual's actual capability. The resulting ratios are averaged into one
-## exertion value; duration converts exertion into fatigue. Endurance therefore
-## contributes through its own demand/capability ratio when the action uses it.
+## exertion value; duration converts exertion into base fatigue. Endurance then
+## modifies that fatigue using the individual's inverse-curve multiplier.
+## Endurance is not itself an action-demand ratio.
 ## Returns the combined exertion value, or zero when no valid demand is supplied.
 func apply_physical_exertion(
 	trait_demands: Dictionary,
@@ -154,7 +155,8 @@ func apply_physical_exertion(
 	if contributing_traits == 0:
 		return 0.0
 	var combined_exertion := total_relative_demand / float(contributing_traits)
-	fatigue += combined_exertion * delta_seconds
+	var endurance_multiplier := profile.get_endurance_fatigue_multiplier()
+	fatigue += combined_exertion * delta_seconds * endurance_multiplier
 	return combined_exertion
 
 

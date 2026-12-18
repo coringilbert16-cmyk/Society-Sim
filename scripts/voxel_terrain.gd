@@ -80,9 +80,6 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 			top_y,
 			center.y + sin(angle) * (HEX_RADIUS - FACE_INSET)
 		))
-	for i in range(6):
-		_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[(i + 1) % 6], vertices[i], top_color)
-
 	# Each edge checks its neighbouring hex. Only exposed vertical layers are emitted.
 	var neighbor_q := [q + 1, q + 1, q, q - 1, q - 1, q]
 	var neighbor_r := [r, r - 1, r - 1, r, r + 1, r + 1]
@@ -98,6 +95,8 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 		max_step = maxf(max_step, absf(top_y - neighbor_height))
 	var slope := max_step / 0.2
 	var top_color := _top_color(top_y, slope)
+	for i in range(6):
+		_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[(i + 1) % 6], vertices[i], top_color)
 	for edge in range(6):
 		var neighbor_height := neighbor_heights[edge]
 		if neighbor_height >= top_y - 0.001:

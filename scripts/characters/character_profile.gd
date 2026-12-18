@@ -4,6 +4,9 @@ extends Resource
 ## Persistent characteristics and accumulated experience for one individual.
 ## Temporary needs, emotions, health conditions, and injuries belong in CharacterState.
 
+const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
+const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
+
 @export var character_id: String = ""
 @export var display_name: String = ""
 @export var innate_traits: Dictionary = {}
@@ -17,34 +20,38 @@ extends Resource
 @export var inventory: Dictionary = {}
 
 
-## Returns baseline Strength; temporary condition effects are handled elsewhere.
-## The fallback preserves the prototype value until trait generation is implemented.
-func get_strength() -> float:
-	return float(innate_traits.get("strength", 2.0))
+## Assigns supplied innate values without generating or changing unspecified traits.
+func set_innate_traits(traits: Dictionary) -> bool:
+	if not TraitGenerator.validate_trait_set(traits).is_empty():
+		return false
+	for trait_id in traits:
+		innate_traits[trait_id] = traits[trait_id]
+	return true
 
 
-## Returns baseline Endurance; health conditions are separate.
-## The fallback preserves the prototype default until trait generation is implemented.
-func get_endurance() -> float:
-	return float(innate_traits.get("endurance", 2.0))
+## Returns baseline Strength on the shared integer 0–100 scale.
+func get_strength() -> int:
+	return int(innate_traits.get("strength", DEFAULT_GENERAL_PHYSICAL_TRAIT))
 
 
-## Returns baseline Agility; temporary condition effects are handled elsewhere.
-## The fallback preserves the prototype default until trait generation is implemented.
-func get_agility() -> float:
-	return float(innate_traits.get("agility", 2.0))
+## Returns baseline Endurance on the shared integer 0–100 scale.
+func get_endurance() -> int:
+	return int(innate_traits.get("endurance", DEFAULT_GENERAL_PHYSICAL_TRAIT))
 
 
-## Returns baseline Constitution; current health conditions are separate.
-## The fallback preserves the prototype default until trait generation is implemented.
-func get_constitution() -> float:
-	return float(innate_traits.get("constitution", 2.0))
+## Returns baseline Agility on the shared integer 0–100 scale.
+func get_agility() -> int:
+	return int(innate_traits.get("agility", DEFAULT_GENERAL_PHYSICAL_TRAIT))
 
 
-## Returns baseline Speed; current movement limits are handled elsewhere.
-## The fallback preserves the prototype default until trait generation is implemented.
+## Returns baseline Constitution on the shared integer 0–100 scale.
+func get_constitution() -> int:
+	return int(innate_traits.get("constitution", DEFAULT_GENERAL_PHYSICAL_TRAIT))
+
+
+## Returns maximum natural movement pace in metres per second.
 func get_speed() -> float:
-	return float(innate_traits.get("speed", 2.0))
+	return float(innate_traits.get("speed", DEFAULT_SPEED_METRES_PER_SECOND))
 
 
 func add_experience_record(experience: CharacterExperience) -> bool:

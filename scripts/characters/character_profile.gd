@@ -2,7 +2,7 @@ class_name CharacterProfile
 extends Resource
 
 ## Persistent characteristics and accumulated experience for one individual.
-## Temporary needs, emotions, fatigue, and injuries belong in CharacterState.
+## Temporary needs, emotions, health conditions, and injuries belong in CharacterState.
 
 @export var character_id: String = ""
 @export var display_name: String = ""
@@ -23,7 +23,7 @@ func get_strength() -> float:
 	return float(innate_traits.get("strength", 2.0))
 
 
-## Returns baseline Endurance; fatigue and other temporary conditions are separate.
+## Returns baseline Endurance; health conditions are separate.
 ## The fallback preserves the prototype default until trait generation is implemented.
 func get_endurance() -> float:
 	return float(innate_traits.get("endurance", 2.0))
@@ -33,6 +33,12 @@ func get_endurance() -> float:
 ## The fallback preserves the prototype default until trait generation is implemented.
 func get_agility() -> float:
 	return float(innate_traits.get("agility", 2.0))
+
+
+## Returns baseline Constitution; current health conditions are separate.
+## The fallback preserves the prototype default until trait generation is implemented.
+func get_constitution() -> float:
+	return float(innate_traits.get("constitution", 2.0))
 
 
 func add_experience_record(experience: CharacterExperience) -> bool:

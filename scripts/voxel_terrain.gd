@@ -66,10 +66,10 @@ func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void
 
 			# Keep the uppermost block's sides visible even when adjacent
 			# columns share the same height; the tiny seams define each cube.
-			_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z), Vector3(world_x, 0.0, world_z + VOXEL_SIZE), maxf(left_height, top_y - VOXEL_SIZE), top_y, soil_color, 0)
-			_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE, 0.0, world_z), maxf(right_height, top_y - VOXEL_SIZE), top_y, soil_color, 1)
-			_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z), Vector3(world_x, 0.0, world_z), maxf(back_height, top_y - VOXEL_SIZE), top_y, soil_color, 2)
-			_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE), maxf(front_height, top_y - VOXEL_SIZE), top_y, soil_color, 3)
+			_add_vertical_faces(surface, Vector3(world_x + FACE_INSET, 0.0, world_z), Vector3(world_x + FACE_INSET, 0.0, world_z + VOXEL_SIZE), maxf(left_height, top_y - VOXEL_SIZE), top_y, soil_color, 0)
+			_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE - FACE_INSET, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE - FACE_INSET, 0.0, world_z), maxf(right_height, top_y - VOXEL_SIZE), top_y, soil_color, 1)
+			_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z + FACE_INSET), Vector3(world_x, 0.0, world_z + FACE_INSET), maxf(back_height, top_y - VOXEL_SIZE), top_y, soil_color, 2)
+			_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z + VOXEL_SIZE - FACE_INSET), Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE - FACE_INSET), maxf(front_height, top_y - VOXEL_SIZE), top_y, soil_color, 3)
 
 	surface.generate_normals()
 	var chunk_mesh := MeshInstance3D.new()

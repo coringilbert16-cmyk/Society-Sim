@@ -15,6 +15,18 @@ extends Resource
 @export var conditions: Array[HealthConditionState] = []
 
 
+## Applies all associated condition effects multiplicatively to base efficiency.
+func get_effective_efficiency() -> float:
+	var result := clampf(efficiency, 0.0, 1.0)
+	for condition in conditions:
+		if condition == null:
+			continue
+		var severity_factor := clampf(condition.severity, 0.0, 100.0) / 100.0
+		var impact := clampf(condition.efficiency_impact, 0.0, 1.0)
+		result *= 1.0 - severity_factor * impact
+	return clampf(result, 0.0, 1.0)
+
+
 func set_integrity(value: float) -> void:
 	integrity = clampf(value, 0.0, 1.0)
 

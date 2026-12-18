@@ -9,7 +9,7 @@ func _initialize() -> void:
 		printerr("VISION TESTS ABORTED: vision.gd failed to compile")
 		quit(1)
 		return
-	_run_tests(vision_script)
+	call_deferred("_run_tests", vision_script)
 
 
 func _run_tests(vision_script: GDScript) -> void:

@@ -99,7 +99,7 @@ Generosity and Selfishness are separate traits, not opposite ends of one value.
 
 ## Individual assignment and validation
 
-Each CharacterProfile stores its own innate trait values. Callers can supply different dictionaries when creating individuals; only supplied traits are changed. No random trait generation, correlation, or population distribution is assumed.
+Each CharacterProfile stores its own innate trait values. Callers can supply different dictionaries when creating individuals; only supplied traits are changed. The world exposes an optional per-meeple profile array, indexed by spawn order, so individual values can be entered without code changes. No random trait generation, correlation, or population distribution is assumed.
 
 Validation enforces the approved integer range for the four general physical traits and the m/s reference range for Speed. Other traits remain numeric until their own scales are defined.
 

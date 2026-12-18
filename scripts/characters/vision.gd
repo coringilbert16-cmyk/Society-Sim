@@ -20,7 +20,7 @@ func get_visible_objects() -> Array[Node3D]:
 
 
 func can_see(target: Node3D) -> bool:
-	if not is_instance_valid(target) or target == self:
+	if not is_instance_valid(target) or target == self or target == get_parent():
 		return false
 
 	var offset := target.global_position - global_position

@@ -1,17 +1,19 @@
-# Blender environment tools
+# Society Sim Blender assets
 
-These scripts generate reusable environment assets for Society Sim.
+## Voxel valley generator
 
-## Build the valley
+Run `blender/scripts/build_voxel_valley.py` from Blender's Text Editor after opening the saved file from this synced repository.
 
-1. Open this repository's `blender/scripts/build_valley.py` in Blender's Scripting workspace.
-2. Run the script.
-3. It generates a low-poly, 2.5D-inspired valley and exports:
-   `assets/environment/valley.glb`
-4. Godot imports the GLB automatically when the project is open.
+The script generates a small-voxel landscape with a broad playable basin, layered distant mountain masses, a stepped river, and scattered reusable props. It exports:
 
-The generated scene includes a broad valley floor, raised mountain shoulders, a winding river descending from the rear ridge, gravel banks, berry bushes, trees, and rocks.
+- `assets/environment/voxel_valley.glb` — terrain, river, and distant mountain ranges
+- `assets/vegetation/berry_bush.glb`
+- `assets/vegetation/deciduous_tree.glb`
+- `assets/vegetation/pine_tree.glb`
+- `assets/props/rock_cluster.glb`
 
-The Blender camera and light are preview-only; the exported GLB contains the environment meshes. This is a first visual blockout, intended for review and iteration rather than a finished level.
+Each vegetation/prop model is exported as its own GLB so Godot can instance and distribute it independently. The preview scene also scatters copies to show the composition.
 
-Requires Blender with the glTF 2.0 exporter enabled.
+The older `build_valley.py` is retained for reference; use `build_voxel_valley.py` for the voxel direction.
+
+This is the first voxel-art foundation. Review the render before replacing the existing Godot environment.

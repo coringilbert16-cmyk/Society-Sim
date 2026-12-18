@@ -49,8 +49,17 @@ func _run_tests() -> void:
 	_check(condition_state.get_body_part("left_foot").conditions.has(fall_condition) and condition_state.get_body_part("right_foot").conditions.has(fall_condition), "one condition instance can be shared by multiple affected body parts")
 	_check(condition_state.get_body_part("left_hand").conditions.is_empty(), "a fall condition does not automatically affect unrelated body parts")
 	_check(is_equal_approx(condition_state.get_body_part("left_foot").get_effective_efficiency(), 0.8), "condition severity and impact reduce affected body-part efficiency")
+	var second_part_condition := HealthConditionState.new()
+	second_part_condition.condition_id = "swelling"
+	second_part_condition.severity = 50.0
+	second_part_condition.efficiency_impact = 0.2
+	second_part_condition.affected_body_parts = ["left_foot"]
+	_check(condition_state.add_health_condition(second_part_condition), "multiple conditions can affect the same body part")
+	_check(is_equal_approx(condition_state.get_body_part("left_foot").get_effective_efficiency(), 0.72), "multiple condition effects combine multiplicatively")
 	_check(condition_state.remove_health_condition(2), "a multi-part condition can be removed from the individual")
-	_check(condition_state.get_body_part("left_foot").conditions.is_empty() and condition_state.get_body_part("right_foot").conditions.is_empty(), "removing a condition clears all of its body-part references")
+	_check(condition_state.get_body_part("left_foot").conditions.has(second_part_condition) and condition_state.get_body_part("right_foot").conditions.is_empty(), "removing one condition preserves other conditions on the same part")
+	_check(condition_state.remove_health_condition(2), "the remaining body-part condition can be removed")
+	_check(condition_state.get_body_part("left_foot").conditions.is_empty(), "removing all conditions clears the body-part references")
 	var systemic_condition := HealthConditionState.new()
 	systemic_condition.condition_id = "systemic_illness"
 	systemic_condition.is_systemic = true

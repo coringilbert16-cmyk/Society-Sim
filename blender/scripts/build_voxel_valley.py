@@ -8,7 +8,8 @@ from mathutils import Vector
 # Run this script from its saved location inside Society-Sim/blender/scripts.
 
 random.seed(27)
-VOXEL = 0.4
+VOXEL = 0.2
+PROP_VOXEL = 0.4  # Keep reusable bushes, trees, and rocks the same physical size.
 ROOT = None
 
 def find_root(path):
@@ -117,7 +118,7 @@ def export_glb(obj, path):
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, export_apply=True)
     obj.select_set(False)
 
-def make_voxel_asset(name, voxels, palette, folder, size=VOXEL):
+def make_voxel_asset(name, voxels, palette, folder, size=PROP_VOXEL):
     obj = cube_mesh(name, voxels, palette, size=size)
     export_glb(obj, folder / (name.lower().replace(" ","_") + ".glb"))
     return obj
@@ -174,7 +175,7 @@ def ground_height(x,y):
     return max(1.0, 2.0+rolling+hill)
 
 terrain_vox=[]
-half=128
+half=256
 for gx in range(-half,half):
     for gy in range(-half,half):
         x,y=gx*VOXEL,gy*VOXEL
@@ -203,9 +204,9 @@ river = cube_mesh("Voxel River", river_vox, MATS["water"], size=VOXEL)
 
 # Distant mountain silhouettes: layered, irregular voxel massifs, well beyond the meadow.
 mountain_vox=[]
-for peak_x, peak_y, height, spread in [(-155,172,38,16),(-92,205,47,18),(5,218,43,17),(104,198,49,19),(164,170,36,15)]:
-    for gx in range(-180,181):
-        for gy in range(144,232):
+for peak_x, peak_y, height, spread in [(-310,344,38,32),(-184,410,47,36),(10,436,43,34),(208,396,49,38),(328,340,36,30)]:
+    for gx in range(-360,361):
+        for gy in range(288,464):
             x,y=gx*VOXEL,gy*VOXEL
             base=2.0
             radial=((x-peak_x*VOXEL)**2+(y-peak_y*VOXEL)**2)/(spread*VOXEL)**2

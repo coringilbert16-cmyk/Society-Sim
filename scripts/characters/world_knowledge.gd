@@ -62,7 +62,7 @@ func observe_object(profile: CharacterProfile, object: Node3D) -> Dictionary:
 	var personal_record: Dictionary = profile.knowledge.get(
 		type_id, _empty_personal_record(type_id)
 	)
-	var new_instance := not personal_record["observed_instances"].has(instance_id)
+	var new_instance: bool = not personal_record["observed_instances"].has(instance_id)
 	if new_instance:
 		personal_record["observed_instances"].append(instance_id)
 		var observation: Dictionary = {}

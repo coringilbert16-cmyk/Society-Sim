@@ -12,7 +12,7 @@ Trait values represent an individual's natural baseline characteristics. Tempora
 |---|---|
 | Strength | Capacity to exert physical force; lifting/carrying capacity; force applied when pushing, pulling, breaking, or physically attacking |
 | Endurance | Capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases |
-| Agility | Coordination, balance, and maneuverability |
+| Agility | Coordination and controlled maneuverability, including dodging, navigating difficult terrain and narrow spaces, jumping, and climbing |
 | Constitution | Resilience to illness and injury, and general physical recovery |
 | Speed | How quickly an individual can move from one place to another |
 
@@ -32,6 +32,19 @@ Fatigue recovery is a separate outcome, not an effect determined by Endurance al
 - **Current fatigue:** the individual's current level of fatigue also influences recovery.
 
 The current fatigue level is a temporary condition stored in CharacterState. It does not change the individual's baseline Endurance, Strength, or Constitution. No recovery formula, weighting, or numeric scale has been selected.
+
+#### Agility
+
+Agility is an innate baseline trait describing coordination and controlled maneuverability. It influences:
+- **Dodging:** ability to evade incoming physical attacks.
+- **Terrain navigation:** ability to move through uneven, obstructed, or difficult terrain.
+- **Maneuverability:** ability to change direction and adjust movement quickly.
+- **Coordination:** ability to execute complex or precise physical movements.
+- **Movement recovery:** ability to regain control after stumbling, being displaced, or making an awkward movement.
+- **Jumping and climbing:** ability to perform these movements effectively.
+- **Narrow-space navigation:** ability to maneuver through tight or confined spaces.
+
+Agility does not define movement speed, physical force, or endurance. No numeric scale, weighting, or action formula has been selected.
 
 ### Perception
 

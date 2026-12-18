@@ -196,6 +196,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
 		return false
 
 	var recovered: Dictionary = {}
+	var discovered_part_names: Dictionary = {}
 	for material in yields:
 		var amount := int(yields[material])
 		if amount <= 0:
@@ -203,7 +204,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
 		var current := int(profile.inventory.get(str(material), 0))
 		profile.inventory[str(material)] = current + amount
 		recovered[str(material)] = amount
-		recovered[str(material) + "_name"] = _record_material_discovery(profile, str(material))
+		discovered_part_names[str(material)] = _record_material_discovery(profile, str(material))
 
 	if recovered.is_empty():
 		return false
@@ -212,7 +213,8 @@ func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
 	record_discovery_evidence(profile, type_id, "breaking", {
 		"outcome": "parts_recovered",
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id())),
-		"parts": recovered
+		"parts": recovered,
+		"part_names": discovered_part_names
 	})
 	object.queue_free()
 	return true

@@ -29,6 +29,12 @@ func get_endurance() -> float:
 	return float(innate_traits.get("endurance", 2.0))
 
 
+## Returns baseline Agility; temporary condition effects are handled elsewhere.
+## The fallback preserves the prototype default until trait generation is implemented.
+func get_agility() -> float:
+	return float(innate_traits.get("agility", 2.0))
+
+
 func add_experience_record(experience: CharacterExperience) -> bool:
 	if experience == null:
 		return false

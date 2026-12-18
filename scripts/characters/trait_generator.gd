@@ -1,21 +1,30 @@
 class_name TraitGenerator
 extends RefCounted
 
-## Trait population generation will be implemented after the value scale,
-## correlation rules, and population distributions are designed.
-## This scaffold validates supplied values but does not invent defaults.
+## Validates supplied innate values. Population generation and correlations
+## remain intentionally undefined.
 
 static func validate_trait_set(traits: Dictionary) -> Array[String]:
 	var problems: Array[String] = []
 
-	for trait_id in traits:
-		if not TraitCatalog.has_trait(str(trait_id)):
-			problems.append("Unknown trait: %s" % str(trait_id))
-		elif typeof(traits[trait_id]) != TYPE_INT and typeof(traits[trait_id]) != TYPE_FLOAT:
-			problems.append("Trait value must be numeric: %s" % str(trait_id))
+	for raw_trait_id in traits:
+		var trait_id := str(raw_trait_id)
+		var value: Variant = traits[raw_trait_id]
+		if not TraitCatalog.has_trait(trait_id):
+			problems.append("Unknown trait: %s" % trait_id)
+			continue
 
-	for trait_id in TraitCatalog.DEFINITIONS:
-		if not traits.has(trait_id):
-			problems.append("Missing trait: %s" % trait_id)
+		if trait_id in TraitCatalog.GENERAL_PHYSICAL_TRAITS:
+			if typeof(value) != TYPE_INT:
+				problems.append("%s must be an integer from 0 to 100" % trait_id.capitalize())
+			elif int(value) < TraitCatalog.GENERAL_PHYSICAL_MIN or int(value) > TraitCatalog.GENERAL_PHYSICAL_MAX:
+				problems.append("%s must be between 0 and 100" % trait_id.capitalize())
+		elif trait_id == "speed":
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				problems.append("Speed must be a numeric value in metres per second")
+			elif float(value) < TraitCatalog.SPEED_MIN_METRES_PER_SECOND or float(value) > TraitCatalog.SPEED_MAX_METRES_PER_SECOND:
+				problems.append("Speed must be between 0 and 12.4 metres per second")
+		elif typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			problems.append("Trait value must be numeric: %s" % trait_id)
 
 	return problems

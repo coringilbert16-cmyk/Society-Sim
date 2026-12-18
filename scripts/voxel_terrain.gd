@@ -133,7 +133,7 @@ func _build_river(height_function: Callable, river_center_function: Callable) ->
 	for row in range(row_count):
 		var z: float = -half_extent + float(row) * VOXEL_SIZE
 		var center_x: float = float(river_center_function.call(z))
-		var water_y: float = float(height_function.call(center_x, z)) + 0.78
+		var water_y: float = float(height_function.call(center_x, z)) + 0.55
 		for column in range(column_count):
 			var x: float = center_x - float(column_count) * VOXEL_SIZE * 0.5 + float(column) * VOXEL_SIZE
 			var color_variation: float = 0.92 + float(posmod(row * 7 + column * 3, 9)) * 0.018

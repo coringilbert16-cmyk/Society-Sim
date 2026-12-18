@@ -7,7 +7,9 @@ extends Resource
 ## positive values worsen a condition and negative values improve it.
 
 @export var condition_id: String = ""
-@export_range(0.0, 100.0, 0.1) var severity: float = 0.0
+@export_range(0.0, 100.0, 0.1) var severity: float = 0.0:
+	set(value):
+		severity = clampf(value, 0.0, 100.0)
 @export var progression_rate: float = 0.0
 @export var affected_body_parts: Array[String] = []
 @export var is_systemic: bool = false

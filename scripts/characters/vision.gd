@@ -3,6 +3,7 @@ extends Node3D
 @export var vision_range: float = 18.0
 @export_range(1.0, 360.0, 1.0) var vision_angle_degrees: float = 110.0
 @export var scan_interval: float = 0.2
+@export var debug_logging: bool = false
 
 var visible_objects: Array[Node3D] = []
 var scan_clock: float = 0.0
@@ -43,4 +44,10 @@ func _update_visible_objects() -> void:
 		if object is Node3D and can_see(object):
 			newly_visible.append(object)
 
+	if debug_logging and newly_visible != visible_objects:
+		var names := PackedStringArray()
+		for object in newly_visible:
+			names.append(object.name)
+		var observer_name := str(get_parent().name) if get_parent() != null else name
+		print("Vision [", observer_name, "] sees: ", ", ".join(names))
 	visible_objects = newly_visible

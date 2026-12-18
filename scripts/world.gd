@@ -3,8 +3,8 @@ extends Node3D
 const VillagerScript = preload("res://scripts/villager.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 
-const WORLD_HALF_WIDTH := 220.0
-const WORLD_HALF_LENGTH := 160.0
+const WORLD_HALF_WIDTH := 140.0
+const WORLD_HALF_LENGTH := 105.0
 const TERRAIN_STEP := 5.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -14,12 +14,12 @@ var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
 var world_camera: Camera3D
-var camera_move_speed: float = 55.0
+var camera_move_speed: float = 38.0
 var camera_rotate_speed: float = 1.4
 var mouse_look_sensitivity: float = 0.005
 var camera_dragging: bool = false
 var camera_pitch: float = 0.0
-var camera_distance: float = 344.0
+var camera_distance: float = 168.0
 
 func _ready() -> void:
 	rng.seed = 481516
@@ -32,10 +32,10 @@ func _ready() -> void:
 
 
 func get_terrain_height(x: float, z: float) -> float:
-	var left_ridge := 25.0 * exp(-pow((x + 165.0) / 43.0, 2.0))
-	var right_ridge := 25.0 * exp(-pow((x - 165.0) / 43.0, 2.0))
-	var outer_hills := 8.0 * exp(-pow((abs(x) - 210.0) / 30.0, 2.0))
-	var valley_roll := 1.2 * sin(z * 0.025 + abs(x) * 0.012) * exp(-abs(x) / 115.0)
+	var left_ridge := 30.0 * exp(-pow((x + 105.0) / 29.0, 2.0))
+	var right_ridge := 30.0 * exp(-pow((x - 105.0) / 29.0, 2.0))
+	var outer_hills := 5.0 * exp(-pow((abs(x) - 135.0) / 18.0, 2.0))
+	var valley_roll := 1.2 * sin(z * 0.025 + abs(x) * 0.012) * exp(-abs(x) / 75.0)
 	return left_ridge + right_ridge + outer_hills + valley_roll
 
 
@@ -102,7 +102,7 @@ func _add_terrain_vertex(surface: SurfaceTool, point: Vector3) -> void:
 	var ground_color := Color(0.27, 0.39, 0.22)
 	if elevation > 7.0:
 		ground_color = Color(0.34, 0.39, 0.31).lerp(Color(0.48, 0.49, 0.43), clampf((elevation - 7.0) / 22.0, 0.0, 1.0))
-	elif abs(point.x) > 125.0:
+	elif abs(point.x) > 78.0:
 		ground_color = Color(0.31, 0.38, 0.25)
 	surface.set_color(ground_color)
 	surface.add_vertex(point)
@@ -110,7 +110,7 @@ func _add_terrain_vertex(surface: SurfaceTool, point: Vector3) -> void:
 
 func _river_center(z: float) -> float:
 	var progress := (z + WORLD_HALF_LENGTH) / (WORLD_HALF_LENGTH * 2.0)
-	return lerpf(135.0, -34.0, progress) + sin(progress * PI * 2.0) * 19.0
+	return lerpf(78.0, -24.0, progress) + sin(progress * PI * 2.0) * 12.0
 
 
 func _create_river() -> void:
@@ -128,7 +128,7 @@ func _create_river() -> void:
 		var center0 := _river_center(z0)
 		var center1 := _river_center(z1)
 		var tangent := Vector3(center1 - center0, 0.0, z1 - z0).normalized()
-		var side := Vector3(-tangent.z, 0.0, tangent.x) * 5.0
+		var side := Vector3(-tangent.z, 0.0, tangent.x) * 4.0
 		var p0 := Vector3(center0, get_terrain_height(center0, z0) + 0.28, z0)
 		var p1 := Vector3(center1, get_terrain_height(center1, z1) + 0.28, z1)
 		var a := p0 - side
@@ -160,8 +160,8 @@ func _create_resources() -> void:
 		var bush: Node3D = Node3D.new()
 		bush.set_script(BerryBushScript)
 		bush.name = "BerryBush_%02d" % i
-		var x: float = rng.randf_range(-95.0, 95.0)
-		var z: float = rng.randf_range(-135.0, 135.0)
+		var x: float = rng.randf_range(-62.0, 62.0)
+		var z: float = rng.randf_range(-88.0, 88.0)
 		var river_distance: float = absf(x - _river_center(z))
 		if river_distance < 13.0:
 			x += 17.0 if x >= _river_center(z) else -17.0
@@ -189,13 +189,13 @@ func _create_resources() -> void:
 	# Trees frame the valley and climb the lower mountain slopes.
 	for i in range(115):
 		var side_sign := -1.0 if i % 2 == 0 else 1.0
-		var x := side_sign * rng.randf_range(92.0, 205.0)
-		var z := rng.randf_range(-150.0, 150.0)
+		var x := side_sign * rng.randf_range(68.0, 130.0)
+		var z := rng.randf_range(-96.0, 96.0)
 		_add_tree(Vector3(x, get_terrain_height(x, z), z), trunk_material, leaf_material, rng.randf_range(0.8, 1.35))
 
 	# Rocks are scattered more sparsely across the slopes and river margins.
 	for i in range(72):
-		var x := rng.randf_range(-205.0, 205.0)
+		var x := rng.randf_range(-132.0, 132.0)
 		var z := rng.randf_range(-150.0, 150.0)
 		var rock := MeshInstance3D.new()
 		var rock_mesh := SphereMesh.new()
@@ -241,7 +241,7 @@ func _create_villagers() -> void:
 		var villager := Node3D.new()
 		villager.name = "Villager_%02d" % (i + 1)
 		villager.set_script(VillagerScript)
-		var spawn := Vector3(rng.randf_range(-72.0, 72.0), 0.0, rng.randf_range(-125.0, 125.0))
+		var spawn := Vector3(rng.randf_range(-48.0, 48.0), 0.0, rng.randf_range(-82.0, 82.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
 		add_child(villager)
 		villager.call("setup", self, spawn, i)
@@ -258,7 +258,7 @@ func _setup_camera() -> void:
 
 	world_camera = Camera3D.new()
 	world_camera.name = "WorldCamera"
-	world_camera.position = Vector3(0.0, 205.0, 275.0)
+	world_camera.position = Vector3(0.0, 100.0, 135.0)
 	world_camera.fov = 48.0
 	world_camera.look_at(Vector3.ZERO, Vector3.UP)
 	world_camera.current = true
@@ -314,6 +314,15 @@ func _process(delta: float) -> void:
 		camera_rig.rotate_y(camera_rotate_speed * delta)
 	if Input.is_key_pressed(KEY_E):
 		camera_rig.rotate_y(-camera_rotate_speed * delta)
+
+	# Keep the camera above the terrain and inside the playable valley.
+	var camera_position: Vector3 = world_camera.global_position
+	var ground_height: float = get_terrain_height(camera_position.x, camera_position.z)
+	if camera_position.y < ground_height + 3.0:
+		camera_rig.global_position.y += ground_height + 3.0 - camera_position.y
+
+	camera_rig.position.x = clampf(camera_rig.position.x, -WORLD_HALF_WIDTH + 8.0, WORLD_HALF_WIDTH - 8.0)
+	camera_rig.position.z = clampf(camera_rig.position.z, -WORLD_HALF_LENGTH + 8.0, WORLD_HALF_LENGTH - 8.0)
 
 
 func _material(color: Color) -> StandardMaterial3D:

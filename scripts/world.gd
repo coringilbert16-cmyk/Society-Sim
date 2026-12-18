@@ -142,15 +142,25 @@ func _add_voxel_bush(parent: Node3D) -> void:
 				var center := Vector3(float(ix) * 0.32, y, float(iz) * 0.32)
 				var color: Color = leaf_colors[posmod(ix * 3 + iz * 5 + layer, leaf_colors.size())]
 				_add_voxel_block(surface, center, Vector3.ONE * 0.34, color)
-	for berry in range(9):
-		var angle := float(berry) * TAU / 9.0
-		var center := Vector3(cos(angle) * 0.62, 0.48 + float(berry % 3) * 0.28, sin(angle) * 0.62)
-		_add_voxel_block(surface, center, Vector3.ONE * 0.18, Color(0.58, 0.10, 0.24))
 	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.mesh = surface.commit()
 	mesh_instance.material_override = _voxel_material()
 	parent.add_child(mesh_instance)
+
+	var berry_material := _material(Color(0.58, 0.10, 0.24))
+	for berry_index in range(9):
+		var angle := float(berry_index) * TAU / 9.0
+		var berry := MeshInstance3D.new()
+		berry.name = "Berry_%02d" % (berry_index + 1)
+		berry.add_to_group("perceivable")
+		var berry_mesh := SphereMesh.new()
+		berry_mesh.radius = 0.09
+		berry_mesh.height = 0.18
+		berry.mesh = berry_mesh
+		berry.material_override = berry_material
+		berry.position = Vector3(cos(angle) * 0.62, 0.48 + float(berry_index % 3) * 0.28, sin(angle) * 0.62)
+		parent.add_child(berry)
 
 
 func _add_tree(at: Vector3, scale_factor: float) -> void:

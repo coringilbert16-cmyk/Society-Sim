@@ -21,15 +21,32 @@ except NameError:
     )
     SCRIPT_PATH = text_path
 
-if SCRIPT_PATH:
-    REPO_ROOT = SCRIPT_PATH.parents[2]
-elif bpy.data.filepath:
-    # Fallback: save the .blend file in the repository root.
-    REPO_ROOT = Path(bpy.data.filepath).resolve().parent
-else:
+def find_repo_root(start_path):
+    if not start_path:
+        return None
+    try:
+        resolved = Path(start_path).resolve()
+        # Check the file's parent and every ancestor. The repository root
+        # is the folder containing project.godot.
+        candidates = [resolved] + list(resolved.parents)
+        for candidate in candidates:
+            if (candidate / "project.godot").is_file():
+                return candidate
+    except (OSError, RuntimeError):
+        pass
+    return None
+
+REPO_ROOT = find_repo_root(SCRIPT_PATH) if SCRIPT_PATH else None
+if REPO_ROOT is None and bpy.data.filepath:
+    REPO_ROOT = find_repo_root(bpy.data.filepath)
+
+if REPO_ROOT is None:
+    detected = str(SCRIPT_PATH) if SCRIPT_PATH else "no usable script path"
     raise RuntimeError(
-        "Cannot locate the Society-Sim repository. Run this script from its "
-        "synced blender/scripts folder, or save the .blend file in the repository root."
+        "Could not find the Society-Sim project folder (the folder containing "
+        "project.godot). The script path Blender reported was: " + detected +
+        ". In Blender, open build_valley.py directly from your synced "
+        "Society-Sim/blender/scripts folder, then run it again."
     )
 EXPORT_DIR = REPO_ROOT / "assets" / "environment"
 EXPORT_PATH = EXPORT_DIR / "valley.glb"

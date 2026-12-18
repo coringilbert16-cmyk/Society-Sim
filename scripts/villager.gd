@@ -1,5 +1,8 @@
 extends Node3D
 
+const VisionScript = preload("res://scripts/characters/vision.gd")
+
+var vision: Node3D
 var world: Node3D
 var wander_target := Vector3.ZERO
 var wander_clock := 0.0
@@ -12,6 +15,9 @@ func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
 	position = spawn
 	walk_speed = 1.5 + float(id % 5) * 0.16
 	_create_appearance()
+	vision = VisionScript.new() as Node3D
+	vision.name = "Vision"
+	add_child(vision)
 	_choose_new_target()
 
 
@@ -26,7 +32,7 @@ func _process(delta: float) -> void:
 		position.x += direction.x * walk_speed * delta
 		position.z += direction.z * walk_speed * delta
 		position.y = world.get_terrain_height(position.x, position.z)
-		rotation.y = atan2(direction.x, direction.z)
+		rotation.y = atan2(direction.x, -direction.z)
 
 
 func _choose_new_target() -> void:

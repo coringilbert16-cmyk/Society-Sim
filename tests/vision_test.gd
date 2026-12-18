@@ -6,6 +6,10 @@ var failures := 0
 
 
 func _initialize() -> void:
+	if not VisionScript.can_instantiate():
+		printerr("VISION TESTS ABORTED: vision.gd failed to compile")
+		quit(1)
+		return
 	_run_tests()
 
 

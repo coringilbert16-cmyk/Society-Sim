@@ -174,32 +174,41 @@ func _record_material_discovery(profile: CharacterProfile, material_id: String) 
 	var personal_record: Dictionary = profile.knowledge.get(type_id, _empty_personal_record(type_id))
 	if is_new_type:
 		personal_record["known_name"] = str(object_types[type_id]["universal_name"])
-	var observation := {
-		"visible_form": "A recovered constituent material",
+	personal_record["observations"].append({
+		"visible_form": "A loose constituent material",
 		"material_id": material_id,
 		"observed_at_unix": int(Time.get_unix_time_from_system())
-	}
-	personal_record["observations"].append(observation)
-	profile.knowledge[type_id] = personal_record
-	var global_record: Dictionary = object_types[type_id]
-	global_record["evidence"].append({
-		"individual_id": profile.character_id,
-		"method": "breaking",
-		"material_observed": material_id,
-		"recorded_at_unix": int(Time.get_unix_time_from_system())
 	})
-	object_types[type_id] = global_record
+	profile.knowledge[type_id] = personal_record
 	return str(personal_record["known_name"])
 
 
-func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
+func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 1.0) -> bool:
 	if profile == null or not is_instance_valid(object):
 		return false
 	var type_id := str(object.get_meta("object_type_id", ""))
 	if type_id.is_empty() or not object_types.has(type_id):
 		return false
-	if bool(object.get_meta("broken", false)):
-		return false
+
+	var stage := str(object.get_meta("break_stage", "intact"))
+	var resistance := float(object.get_meta("break_resistance", 0.0))
+	if stage == "standing_tree":
+		if strength < resistance:
+			record_discovery_evidence(profile, type_id, "breaking", {
+				"outcome": "could_not_knock_down",
+				"required_force": resistance,
+				"applied_force": strength,
+				"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+			})
+			return false
+		object.rotation.z = PI * 0.5
+		object.set_meta("break_stage", "fallen_tree")
+		object.set_meta("observation_data", {"visible_form": "A fallen woody tree with exposed branches"})
+		record_discovery_evidence(profile, type_id, "breaking", {
+			"outcome": "tree_knocked_down",
+			"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+		})
+		return true
 
 	var yields: Dictionary = object.get_meta("break_yields", {})
 	if yields.is_empty():
@@ -209,30 +218,48 @@ func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
 		})
 		return false
 
-	var recovered: Dictionary = {}
-	var discovered_part_names: Dictionary = {}
+	var world := get_parent()
+	var released: Dictionary = {}
 	for material in yields:
 		var amount := int(yields[material])
 		if amount <= 0:
 			continue
-		var current := int(profile.inventory.get(str(material), 0))
-		profile.inventory[str(material)] = current + amount
-		recovered[str(material)] = amount
-		discovered_part_names[str(material)] = _record_material_discovery(profile, str(material))
+		released[str(material)] = amount
+		_record_material_discovery(profile, str(material))
+		for index in range(amount):
+			var offset := Vector3(randf_range(-0.8, 0.8), 0.15, randf_range(-0.8, 0.8))
+			if world != null and world.has_method("spawn_resource_pickup"):
+				world.call("spawn_resource_pickup", str(material), object.global_position + offset)
 
-	if recovered.is_empty():
+	# Existing berries are real resource objects too; release them rather than
+	# replacing them with inventory quantities or duplicating them.
+	for child in object.get_children():
+		if child is Node3D and str(child.get_meta("object_type_id", "")) == "berry":
+			child.set_meta("resource_material_id", "berries")
+			child.reparent(world, true)
+			child.add_to_group("perceivable")
+
+	if released.is_empty() and object.get_child_count() == 0:
 		return false
-
-	object.set_meta("broken", true)
 	record_discovery_evidence(profile, type_id, "breaking", {
-		"outcome": "parts_recovered",
+		"outcome": "resources_released",
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id())),
-		"parts": recovered,
-		"part_names": discovered_part_names
+		"resources": released
 	})
 	object.queue_free()
 	return true
 
+
+func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
+	if profile == null or not is_instance_valid(object):
+		return 0
+	var material_id := str(object.get_meta("resource_material_id", ""))
+	if material_id.is_empty():
+		return 0
+	var amount := maxi(1, maximum_items)
+	profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
+	object.queue_free()
+	return amount
 
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
 	if profile == null or state == null or not is_instance_valid(object):

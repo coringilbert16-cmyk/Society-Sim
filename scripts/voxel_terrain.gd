@@ -84,17 +84,24 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 			center.y + sin(angle) * (HEX_RADIUS - FACE_INSET)
 		))
 	for i in range(6):
-		_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[i], vertices[(i + 1) % 6], top_color)
+		_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[(i + 1) % 6], vertices[i], top_color)
 
 	# Each edge checks its neighbouring hex. Only exposed vertical layers are emitted.
 	var neighbor_q := [q + 1, q + 1, q, q - 1, q - 1, q]
 	var neighbor_r := [r, r - 1, r - 1, r, r + 1, r + 1]
+	var neighbor_heights := PackedFloat32Array()
+	var max_step := 0.0
 	for edge in range(6):
 		var nq := int(neighbor_q[edge])
 		var nr := int(neighbor_r[edge])
 		var neighbor_x := float(nq) * HEX_X_STEP
 		var neighbor_z := float(nr) * HEX_Z_STEP + float(nq) * 0.1
 		var neighbor_height := maxf(LAYER_HEIGHT, roundf(float(height_function.call(neighbor_x, neighbor_z)) / LAYER_HEIGHT) * LAYER_HEIGHT)
+		neighbor_heights.append(neighbor_height)
+		max_step = maxf(max_step, absf(top_y - neighbor_height))
+	var slope := max_step / 0.2
+	for edge in range(6):
+		var neighbor_height := neighbor_heights[edge]
 		if neighbor_height >= top_y - 0.001:
 			continue
 		var a := vertices[edge]
@@ -125,7 +132,7 @@ func _add_exposed_wall(surface: SurfaceTool, top_a: Vector3, top_b: Vector3, bot
 		var b0 := Vector3(top_b.x, inset_bottom, top_b.z)
 		var a1 := Vector3(top_a.x, inset_top, top_a.z)
 		var b1 := Vector3(top_b.x, inset_top, top_b.z)
-		_add_quad(surface, a0, b0, b1, a1, color)
+		_add_quad(surface, a0, a1, b1, b0, color)
 		row_y = next_y
 
 

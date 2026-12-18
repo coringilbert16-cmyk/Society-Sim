@@ -225,7 +225,6 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		if amount <= 0:
 			continue
 		released[str(material)] = amount
-		_record_material_discovery(profile, str(material))
 		for index in range(amount):
 			var offset := Vector3(randf_range(-0.8, 0.8), 0.15, randf_range(-0.8, 0.8))
 			if world != null and world.has_method("spawn_resource_pickup"):

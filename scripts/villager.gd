@@ -67,6 +67,15 @@ func _record_visible_discoveries() -> void:
 	if interaction_clock > 0.0:
 		return
 
+	# Hungry meeple are drawn toward fruit-like visual cues; otherwise they
+	# investigate the nearest unfamiliar object they have not experimented on.
+	var target := _find_experiment_target(visible_objects)
+	if target != null:
+		if global_position.distance_to(target.global_position) > 2.2:
+			wander_target = target.global_position
+			wander_clock = 3.0
+			return
+
 	# Experiments happen only at close range. Each individual tries each method
 	# at most once per object instance, so failed attempts do not loop forever.
 	for object in visible_objects:
@@ -98,6 +107,34 @@ func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
 			registry.attempt_break(character_profile, object)
 		return true
 	return false
+
+
+func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := INF
+	var fruit_candidate: Node3D
+	var fruit_distance := INF
+	for object in visible_objects:
+		if not is_instance_valid(object) or object == self:
+			continue
+		if str(object.get_meta("object_type_id", "")) == "meeple":
+			continue
+		var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+		var eating_key := instance_id + ":eating"
+		var breaking_key := instance_id + ":breaking"
+		if attempted_interactions.has(eating_key) and attempted_interactions.has(breaking_key):
+			continue
+		var distance := global_position.distance_to(object.global_position)
+		if distance < nearest_distance:
+			nearest = object
+			nearest_distance = distance
+		var observation: Dictionary = object.get_meta("observation_data", {})
+		var visual_hints: Array = observation.get("visual_hints", [])
+		if character_state.hunger >= 10.0 and visual_hints.has("fruit_like") and not attempted_interactions.has(eating_key):
+			if distance < fruit_distance:
+				fruit_candidate = object
+				fruit_distance = distance
+	return fruit_candidate if fruit_candidate != null else nearest
 
 
 func _choose_new_target() -> void:

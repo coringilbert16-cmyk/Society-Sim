@@ -21,6 +21,7 @@ on:
 jobs:
   vision-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -32,4 +33,4 @@ jobs:
           chmod +x Godot_v4.3-stable_linux.x86_64
 
       - name: Run headless vision tests
-        run: ./Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/vision_test.gd
+        run: timeout 60s ./Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/vision_test.gd

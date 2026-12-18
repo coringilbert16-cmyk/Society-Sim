@@ -32,9 +32,9 @@ func _process(delta: float) -> void:
 func _choose_new_target() -> void:
 	wander_clock = randf_range(3.0, 8.0)
 	wander_target = Vector3(
-		clampf(position.x + randf_range(-18.0, 18.0), -90.0, 90.0),
+		clampf(position.x + randf_range(-8.0, 8.0), -25.0, 25.0),
 		0.0,
-		clampf(position.z + randf_range(-22.0, 22.0), -140.0, 140.0
+		clampf(position.z + randf_range(-10.0, 10.0), -27.0, 27.0
 	)
 	)
 

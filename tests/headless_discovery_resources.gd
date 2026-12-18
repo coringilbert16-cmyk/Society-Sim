@@ -105,8 +105,9 @@ func _run_tests() -> void:
 	anatomy_state.fatigue = 0.0
 	_check(is_equal_approx(anatomy_state.apply_physical_exertion({"unknown_trait": 10.0}, 10.0, low_capacity_profile), 0.0) and is_equal_approx(anatomy_state.fatigue, 0.0), "unknown trait demands do not generate fatigue")
 	_check(is_equal_approx(anatomy_state.apply_physical_exertion({"strength": 10.0}, 0.0, low_capacity_profile), 0.0), "zero-duration actions do not generate fatigue")
+	anatomy_state.fatigue = 20.0
 	anatomy_state.recover_fatigue(2.0, 3.0, 4.0)
-	_check(is_equal_approx(anatomy_state.fatigue, low_endurance_fatigue * 0.5 - 9.0), "rest, food, and water each reduce fatigue")
+	_check(is_equal_approx(anatomy_state.fatigue, 11.0), "rest, food, and water each reduce fatigue independently of exertion")
 	anatomy_state.fatigue = 98.0
 	anatomy_state.recover_fatigue(10.0)
 	_check(is_equal_approx(anatomy_state.fatigue, 88.0), "rest reduces accumulated fatigue")

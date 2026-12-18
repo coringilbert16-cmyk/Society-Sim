@@ -9,6 +9,22 @@ const LanguageScript = preload("res://scripts/characters/discovery_language.gd")
 var object_types: Dictionary = {}
 
 
+func _generate_unique_name(seed_text: String) -> String:
+	var candidate := LanguageScript.generate_object_name(seed_text)
+	var attempt := 1
+	while _name_is_used(candidate):
+		candidate = LanguageScript.generate_object_name(seed_text + ":" + str(attempt))
+		attempt += 1
+	return candidate
+
+
+func _name_is_used(candidate: String) -> bool:
+	for record in object_types.values():
+		if str(record.get("universal_name", "")).to_lower() == candidate.to_lower():
+			return true
+	return false
+
+
 func _empty_personal_record(type_id: String) -> Dictionary:
 	return {
 		"object_type_id": type_id,
@@ -34,9 +50,7 @@ func observe_object(profile: CharacterProfile, object: Node3D) -> Dictionary:
 	var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 	var is_new_type := not object_types.has(type_id)
 	if is_new_type:
-		var generated_name := LanguageScript.generate_object_name(
-			profile.character_id + ":" + type_id
-		)
+		var generated_name := _generate_unique_name(profile.character_id + ":" + type_id)
 		object_types[type_id] = {
 			"object_type_id": type_id,
 			"universal_name": generated_name,
@@ -153,7 +167,7 @@ func _record_material_discovery(profile: CharacterProfile, material_id: String) 
 	if is_new_type:
 		object_types[type_id] = {
 			"object_type_id": type_id,
-			"universal_name": LanguageScript.generate_object_name(profile.character_id + ":" + type_id),
+			"universal_name": _generate_unique_name(profile.character_id + ":" + type_id),
 			"first_discoverer_id": profile.character_id,
 			"evidence": []
 		}

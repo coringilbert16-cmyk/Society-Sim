@@ -11,7 +11,7 @@ const CATEGORIES := {
 
 const DEFINITIONS := {
 	"strength": {"display_name": "Strength", "category": "physical", "description": "Natural capacity to exert physical force, including lifting, carrying, pushing, pulling, breaking, and force applied in physical attacks. It also contributes to physical damage resistance, but is not its sole determinant."},
-	"endurance": {"display_name": "Endurance", "category": "physical", "description": "Ability to sustain physical activity and resist fatigue."},
+	"endurance": {"display_name": "Endurance", "category": "physical", "description": "Natural capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases. It contributes to fatigue recovery but does not determine recovery alone."},
 	"agility": {"display_name": "Agility", "category": "physical", "description": "Coordination, balance, and ability to move quickly or maneuver."},
 	"constitution": {"display_name": "Constitution", "category": "physical", "description": "Baseline resilience to illness and injury, and capacity to recover."},
 	"speed": {"display_name": "Speed", "category": "physical", "description": "How quickly an individual can move from one place to another."},

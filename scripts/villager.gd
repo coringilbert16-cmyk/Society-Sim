@@ -1,6 +1,7 @@
 extends Node3D
 
 var world: Node3D
+var character_state: CharacterState
 var wander_target := Vector3.ZERO
 var wander_clock := 0.0
 var walk_speed := 2.0
@@ -11,11 +12,14 @@ func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
 	villager_id = id
 	position = spawn
 	walk_speed = 1.5 + float(id % 5) * 0.16
+	character_state = CharacterState.new()
 	_create_appearance()
 	_choose_new_target()
 
 
 func _process(delta: float) -> void:
+	character_state.advance_time(delta)
+
 	wander_clock -= delta
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
 		_choose_new_target()

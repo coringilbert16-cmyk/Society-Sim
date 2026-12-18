@@ -3,19 +3,21 @@ extends RefCounted
 
 ## Approved innate trait definitions for Society Sim.
 const CATEGORIES := {
-	"physical": ["strength", "endurance", "agility", "constitution", "sight", "hearing", "smell"],
+	"physical": ["strength", "endurance", "agility", "constitution", "speed"],
+	"perception": ["sight", "hearing", "smell"],
 	"cognitive": ["reasoning", "learning", "memory", "planning", "perception", "creativity"],
 	"temperament": ["sociability", "agreeableness", "assertiveness", "aggressiveness", "risk_tolerance", "patience", "persistence", "generosity", "selfishness"]
 }
 
 const DEFINITIONS := {
-	"strength": {"display_name": "Strength", "category": "physical", "description": "Physical force and the ability to move, lift, or carry heavy loads."},
+	"strength": {"display_name": "Strength", "category": "physical", "description": "Natural capacity to exert physical force, including lifting, carrying, pushing, pulling, breaking, and force applied in physical attacks. It also contributes to physical damage resistance, but is not its sole determinant."},
 	"endurance": {"display_name": "Endurance", "category": "physical", "description": "Ability to sustain physical activity and resist fatigue."},
 	"agility": {"display_name": "Agility", "category": "physical", "description": "Coordination, balance, and ability to move quickly or maneuver."},
 	"constitution": {"display_name": "Constitution", "category": "physical", "description": "Baseline resilience to illness and injury, and capacity to recover."},
-	"sight": {"display_name": "Sight", "category": "physical", "description": "Ability to visually detect details and objects at a distance."},
-	"hearing": {"display_name": "Hearing", "category": "physical", "description": "Ability to detect sounds, including faint sounds and their direction."},
-	"smell": {"display_name": "Smell", "category": "physical", "description": "Ability to detect and distinguish scents in the environment."},
+	"speed": {"display_name": "Speed", "category": "physical", "description": "How quickly an individual can move from one place to another."},
+	"sight": {"display_name": "Sight", "category": "perception", "description": "Ability to visually detect details and objects at a distance."},
+	"hearing": {"display_name": "Hearing", "category": "perception", "description": "Ability to detect sounds, including faint sounds and their direction."},
+	"smell": {"display_name": "Smell", "category": "perception", "description": "Ability to detect and distinguish scents in the environment."},
 	"reasoning": {"display_name": "Reasoning", "category": "cognitive", "description": "Ability to understand situations, connect information, and solve problems."},
 	"learning": {"display_name": "Learning", "category": "cognitive", "description": "Ability to acquire skills and adapt based on experience."},
 	"memory": {"display_name": "Memory", "category": "cognitive", "description": "Ability to retain and recall information and past experiences."},

@@ -6,7 +6,7 @@ const VOXEL_SIZE: float = 0.2
 const CHUNK_SIZE_METRES: float = 16.0
 const CELLS_PER_CHUNK: int = 80
 const CHUNKS_PER_AXIS: int = 4
-const FACE_INSET: float = 0.018
+const FACE_INSET: float = 0.012
 
 var terrain_material: StandardMaterial3D
 var water_material: StandardMaterial3D
@@ -64,14 +64,12 @@ func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void
 			var back_height: float = _neighbor_height(heights, x_index, z_index - 1, world_x + VOXEL_SIZE * 0.5, world_z - VOXEL_SIZE, height_function)
 			var front_height: float = _neighbor_height(heights, x_index, z_index + 1, world_x + VOXEL_SIZE * 0.5, world_z + VOXEL_SIZE, height_function)
 
-			if top_y > left_height + 0.001:
-				_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z), Vector3(world_x, 0.0, world_z + VOXEL_SIZE), left_height, top_y, soil_color, 0)
-			if top_y > right_height + 0.001:
-				_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE, 0.0, world_z), right_height, top_y, soil_color, 1)
-			if top_y > back_height + 0.001:
-				_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z), Vector3(world_x, 0.0, world_z), back_height, top_y, soil_color, 2)
-			if top_y > front_height + 0.001:
-				_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE), front_height, top_y, soil_color, 3)
+			# Keep the uppermost block's sides visible even when adjacent
+			# columns share the same height; the tiny seams define each cube.
+			_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z), Vector3(world_x, 0.0, world_z + VOXEL_SIZE), maxf(left_height, top_y - VOXEL_SIZE), top_y, soil_color, 0)
+			_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE, 0.0, world_z), maxf(right_height, top_y - VOXEL_SIZE), top_y, soil_color, 1)
+			_add_vertical_faces(surface, Vector3(world_x + VOXEL_SIZE, 0.0, world_z), Vector3(world_x, 0.0, world_z), maxf(back_height, top_y - VOXEL_SIZE), top_y, soil_color, 2)
+			_add_vertical_faces(surface, Vector3(world_x, 0.0, world_z + VOXEL_SIZE), Vector3(world_x + VOXEL_SIZE, 0.0, world_z + VOXEL_SIZE), maxf(front_height, top_y - VOXEL_SIZE), top_y, soil_color, 3)
 
 	surface.generate_normals()
 	var chunk_mesh := MeshInstance3D.new()

@@ -7,18 +7,22 @@ extends Resource
 @export var character_id: String = ""
 @export var display_name: String = ""
 
-## Stable, innate characteristics. Keys are TraitCatalog trait IDs;
-## values use the 0-100 scale defined by TraitCatalog.
+## Stable, innate characteristics. Keys are TraitCatalog trait IDs.
+## The numeric scale and population distributions have not been selected.
 @export var innate_traits: Dictionary = {}
 
-## Acquired capabilities, kept separate from innate traits.
-## Values and progression rules will be defined with the skill system.
-@export var developed_skills: Dictionary = {}
+## Acquired capabilities. Ability records are created dynamically; there is
+## no required global catalog of skills or occupations.
+@export var developed_abilities: Array[DevelopedAbility] = []
+
+## Contextual records of what this individual has attempted and experienced.
+@export var experience_records: Array[CharacterExperience] = []
 
 ## Information the individual has learned about the world.
+## Knowledge is distinct from practical ability.
 @export var knowledge: Dictionary = {}
 
-## Recorded experiences. Memory selection, decay, and retrieval are future systems.
+## Personal memories are distinct from raw experience records.
 @export var memories: Array[Dictionary] = []
 
 ## Relationship records keyed by another character's ID.

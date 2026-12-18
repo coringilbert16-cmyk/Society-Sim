@@ -6,7 +6,7 @@ var failures := 0
 
 
 func _initialize() -> void:
-	call_deferred("_run_tests")
+	_run_tests()
 
 
 func _run_tests() -> void:

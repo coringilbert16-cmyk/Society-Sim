@@ -8,6 +8,9 @@ const WORLD_HALF_WIDTH := 96.0
 const WORLD_HALF_LENGTH := 64.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+## Optional per-meeple innate trait dictionaries, indexed by villager spawn order.
+@export var villager_trait_profiles: Array[Dictionary] = []
 var world_knowledge: WorldKnowledge
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
@@ -283,7 +286,10 @@ func _create_villagers() -> void:
 		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
 		add_child(villager)
-		villager.call("setup", self, spawn, i)
+		var initial_traits: Dictionary = {}
+		if i < villager_trait_profiles.size():
+			initial_traits = villager_trait_profiles[i]
+		villager.call("setup", self, spawn, i, initial_traits)
 
 
 func _setup_camera() -> void:

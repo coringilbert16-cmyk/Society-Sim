@@ -1,21 +1,32 @@
 class_name TraitCatalog
 extends RefCounted
 
+## Shared scale for general physical traits.
+const GENERAL_PHYSICAL_MIN := 0
+const GENERAL_PHYSICAL_MAX := 100
+## Approximate peak human sprint speed; used as the upper reference bound.
+const SPEED_MIN_METRES_PER_SECOND := 0.0
+const SPEED_MAX_METRES_PER_SECOND := 12.4
+
+const GENERAL_PHYSICAL_TRAITS := ["strength", "endurance", "agility", "constitution"]
+
 ## Approved innate trait definitions for Society Sim.
 const CATEGORIES := {
-	"physical": ["strength", "endurance", "agility", "constitution", "sight", "hearing", "smell"],
+	"physical": ["strength", "endurance", "agility", "constitution", "speed"],
+	"perception": ["sight", "hearing", "smell"],
 	"cognitive": ["reasoning", "learning", "memory", "planning", "perception", "creativity"],
 	"temperament": ["sociability", "agreeableness", "assertiveness", "aggressiveness", "risk_tolerance", "patience", "persistence", "generosity", "selfishness"]
 }
 
 const DEFINITIONS := {
-	"strength": {"display_name": "Strength", "category": "physical", "description": "Physical force and the ability to move, lift, or carry heavy loads."},
-	"endurance": {"display_name": "Endurance", "category": "physical", "description": "Ability to sustain physical activity and resist fatigue."},
-	"agility": {"display_name": "Agility", "category": "physical", "description": "Coordination, balance, and ability to move quickly or maneuver."},
-	"constitution": {"display_name": "Constitution", "category": "physical", "description": "Baseline resilience to illness and injury, and capacity to recover."},
-	"sight": {"display_name": "Sight", "category": "physical", "description": "Ability to visually detect details and objects at a distance."},
-	"hearing": {"display_name": "Hearing", "category": "physical", "description": "Ability to detect sounds, including faint sounds and their direction."},
-	"smell": {"display_name": "Smell", "category": "physical", "description": "Ability to detect and distinguish scents in the environment."},
+	"strength": {"display_name": "Strength", "category": "physical", "description": "Natural capacity to exert physical force, including lifting, carrying, pushing, pulling, breaking, and force applied in physical attacks. It also contributes to physical damage resistance, but is not its sole determinant.", "value_type": "integer", "minimum": 0, "maximum": 100},
+	"endurance": {"display_name": "Endurance", "category": "physical", "description": "Natural capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases.", "value_type": "integer", "minimum": 0, "maximum": 100},
+	"agility": {"display_name": "Agility", "category": "physical", "description": "Natural capacity for coordination and controlled maneuverability, including dodging attacks, navigating difficult terrain and narrow spaces, jumping, climbing, changing direction, and recovering control of movement.", "value_type": "integer", "minimum": 0, "maximum": 100},
+	"constitution": {"display_name": "Constitution", "category": "physical", "description": "Natural physical resilience: resistance to illness and disease, resilience to physical injury, recovery from illness and injury, and general resilience under adverse conditions. It also influences how quickly the exposure meter fills and drains.", "value_type": "integer", "minimum": 0, "maximum": 100},
+	"speed": {"display_name": "Speed", "category": "physical", "description": "Maximum natural movement pace in metres per second, using real human movement speeds as its reference.", "value_type": "float", "unit": "m/s", "minimum": 0.0, "maximum": 12.4},
+	"sight": {"display_name": "Sight", "category": "perception", "description": "Ability to visually detect details and objects at a distance."},
+	"hearing": {"display_name": "Hearing", "category": "perception", "description": "Ability to detect sounds, including faint sounds and their direction."},
+	"smell": {"display_name": "Smell", "category": "perception", "description": "Ability to detect and distinguish scents in the environment."},
 	"reasoning": {"display_name": "Reasoning", "category": "cognitive", "description": "Ability to understand situations, connect information, and solve problems."},
 	"learning": {"display_name": "Learning", "category": "cognitive", "description": "Ability to acquire skills and adapt based on experience."},
 	"memory": {"display_name": "Memory", "category": "cognitive", "description": "Ability to retain and recall information and past experiences."},
@@ -37,6 +48,7 @@ static func get_trait_ids(category: String = "") -> Array:
 	if category.is_empty():
 		return DEFINITIONS.keys()
 	return CATEGORIES.get(category, []).duplicate()
+
 
 static func has_trait(trait_id: String) -> bool:
 	return DEFINITIONS.has(trait_id)

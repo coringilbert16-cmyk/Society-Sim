@@ -2,7 +2,10 @@ class_name CharacterProfile
 extends Resource
 
 ## Persistent characteristics and accumulated experience for one individual.
-## Temporary needs, emotions, fatigue, and injuries belong in CharacterState.
+## Temporary needs, emotions, health conditions, and injuries belong in CharacterState.
+
+const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
+const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 
 @export var character_id: String = ""
 @export var display_name: String = ""
@@ -15,6 +18,40 @@ extends Resource
 
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
+
+
+## Assigns supplied innate values without generating or changing unspecified traits.
+func set_innate_traits(traits: Dictionary) -> bool:
+	if not TraitGenerator.validate_trait_set(traits).is_empty():
+		return false
+	for trait_id in traits:
+		innate_traits[trait_id] = traits[trait_id]
+	return true
+
+
+## Returns baseline Strength on the shared integer 0–100 scale.
+func get_strength() -> int:
+	return int(innate_traits.get("strength", DEFAULT_GENERAL_PHYSICAL_TRAIT))
+
+
+## Returns baseline Endurance on the shared integer 0–100 scale.
+func get_endurance() -> int:
+	return int(innate_traits.get("endurance", DEFAULT_GENERAL_PHYSICAL_TRAIT))
+
+
+## Returns baseline Agility on the shared integer 0–100 scale.
+func get_agility() -> int:
+	return int(innate_traits.get("agility", DEFAULT_GENERAL_PHYSICAL_TRAIT))
+
+
+## Returns baseline Constitution on the shared integer 0–100 scale.
+func get_constitution() -> int:
+	return int(innate_traits.get("constitution", DEFAULT_GENERAL_PHYSICAL_TRAIT))
+
+
+## Returns maximum natural movement pace in metres per second.
+func get_speed() -> float:
+	return float(innate_traits.get("speed", DEFAULT_SPEED_METRES_PER_SECOND))
 
 
 func add_experience_record(experience: CharacterExperience) -> bool:

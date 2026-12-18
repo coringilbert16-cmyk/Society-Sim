@@ -2,21 +2,73 @@
 
 ## Approved innate traits
 
-All 22 proposed traits are approved. The trait value scale has not yet been selected. The catalog defines which traits exist, not their numeric ranges or population distributions.
+All 22 proposed traits are approved. Trait values represent an individual's natural baseline characteristics. Health conditions and other temporary states affect actual performance separately; they do not overwrite the baseline trait.
+
+### Physical trait scales
+
+- **Strength, Endurance, Agility, Constitution:** shared integer scale from **0 to 100**, inclusive. Decimal values are invalid.
+- **Speed:** metres per second (**m/s**), using real human movement speeds as the reference. The current reference range is **0–12.4 m/s**; unlike the four ratings, Speed is a physical pace, not a score.
+
+For context, ordinary adult walking is approximately 1.4 m/s, brisk walking around 1.8 m/s, jogging around 2.8 m/s, and running commonly falls around 5 m/s or higher. Elite sprinting approaches the upper end of the reference range. These are reference points, not movement modes or behavioral rules.
+
+The terrain's spatial coordinates are measured in metres, so a Speed value in m/s can be used directly as the maximum movement distance per second. An individual may move more slowly, but never faster than their innate Speed. Health, fatigue, agility, terrain, weather, injury, and other conditions may reduce current movement pace without changing the baseline Speed.
+
+A newly created profile uses a neutral midpoint of **50** for an unassigned general physical trait and **1.4 m/s** for unassigned Speed. These are fallback values only; they do not generate a population distribution or prevent callers from assigning explicit individual values.
 
 ### Physical
 
 | Trait | Intended influence |
 |---|---|
-| Strength | Physical force and lifting/carrying capacity |
-| Endurance | Sustained activity and fatigue resistance |
-| Agility | Coordination, balance, and maneuverability |
-| Constitution | Resilience to illness and injury, and recovery |
-| Sight | Visual detection of detail and distance |
-| Hearing | Sound detection, including faint sounds and direction |
+| Strength | Capacity to exert physical force; lifting/carrying capacity; force applied when pushing, pulling, breaking, or physically attacking |
+| Endurance | Capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases |
+| Agility | Coordination and controlled maneuverability, including dodging, navigating difficult terrain and narrow spaces, jumping, and climbing |
+| Constitution | Resistance to illness and disease; resilience to physical injury; recovery from illness and injury; general physical resilience under adverse conditions; rate at which the exposure meter fills and drains |
+| Speed | Maximum natural movement pace in metres per second |
+
+Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
+
+#### Endurance
+
+Endurance is an innate baseline trait. It influences:
+- How long an individual can perform physically demanding activities before becoming fatigued.
+- How quickly fatigue accumulates during physical exertion.
+- How effectively an individual maintains performance as fatigue increases.
+
+Fatigue is a health condition. Its definition and mechanics have not yet been designed. Endurance's influence on exertion and fatigue remains an intended trait relationship; it does not establish the definition, storage, or mechanics of fatigue.
+
+#### Agility
+
+Agility is an innate baseline trait describing coordination and controlled maneuverability. It influences:
+- **Dodging:** ability to evade incoming physical attacks.
+- **Terrain navigation:** ability to move through uneven, obstructed, or difficult terrain.
+- **Maneuverability:** ability to change direction and adjust movement quickly.
+- **Coordination:** ability to execute complex or precise physical movements.
+- **Movement recovery:** ability to regain control after stumbling, being displaced, or making an awkward movement.
+- **Jumping and climbing:** ability to perform these movements effectively.
+- **Narrow-space navigation:** ability to maneuver through tight or confined spaces.
+
+Agility does not define movement speed, physical force, or endurance.
+
+#### Constitution
+
+Constitution is an innate baseline trait describing general physical resilience. It influences:
+- **Illness and disease resistance:** how resistant an individual is to becoming ill when exposed to disease or illness-causing conditions.
+- **Injury resilience:** ability to withstand and remain functional under physical injury.
+- **Recovery:** ability to recover from illness and physical injury.
+- **General resilience:** ability to withstand adverse physical conditions.
+- **Exposure meter:** how quickly exposure accumulates (fills) and dissipates (drains).
+
+The exposure meter's specific meaning and mechanics, as well as Constitution's exact influence on its fill and drain rates, remain to be defined.
+
+### Perception
+
+| Trait | Intended influence |
+|---|---|
+| Sight | Visual detection of detail and objects at a distance |
+| Hearing | Detection of sounds, including faint sounds and their direction |
 | Smell | Detection and distinction of scents |
 
-Physical traits may affect both what an individual can do and how well they withstand environmental and survival pressures.
+Sensory traits govern what information an individual can detect. The cognitive trait Perception governs interpretation and understanding of detected information.
 
 ### Cognitive
 
@@ -28,8 +80,6 @@ Physical traits may affect both what an individual can do and how well they with
 | Planning | Anticipating needs and organizing future actions |
 | Perception | Interpreting information detected by the senses |
 | Creativity | Developing novel ideas and approaches |
-
-Sight, hearing, and smell govern sensory detection. Perception governs interpretation of detected information.
 
 ### Temperament
 
@@ -47,20 +97,28 @@ Sight, hearing, and smell govern sensory detection. Perception governs interpret
 
 Generosity and Selfishness are separate traits, not opposite ends of one value.
 
+## Individual assignment and validation
+
+Each CharacterProfile stores its own innate trait values. Callers can supply different dictionaries when creating individuals; only supplied traits are changed. The world exposes an optional per-meeple profile array, indexed by spawn order, so individual values can be entered without code changes. No random trait generation, correlation, or population distribution is assumed.
+
+Validation enforces the approved integer range for the four general physical traits and the m/s reference range for Speed. Other traits remain numeric until their own scales are defined.
+
 ## Separate data layers
 
-- **Innate traits:** relatively stable characteristics assigned to an individual.
+- **Innate traits:** relatively stable baseline characteristics assigned to an individual.
 - **Developed characteristics:** skills, knowledge, and learned habits accumulated through experience.
-- **Current state:** changing needs, emotions, stress, fatigue, and injuries.
+- **Current state and health conditions:** changing needs, conditions, emotions, and injuries.
 
 These layers must remain distinct in storage and behavior calculations.
 
 ## Correlations and generation
 
-Traits may be statistically correlated, but correlations must remain tendencies rather than hard constraints. Unusual combinations must remain possible. No correlation strengths, latent factors, or population distributions have been selected yet.
+Traits may be statistically correlated, but correlations must remain tendencies rather than hard constraints. Unusual combinations must remain possible. No correlation strengths, latent factors, or population distributions have been selected.
 
-The current TraitGenerator only validates supplied trait data. It does not assign defaults, randomly generate individuals, or assume correlations.
+The current TraitGenerator validates supplied trait data. It does not randomly generate individuals or assume correlations.
 
 ## Implementation boundary
 
-This is a data foundation only. It does not yet connect traits to villager movement, survival needs, decisions, actions, social behavior, or visual appearance. Those systems will consume the profile later.
+Trait definitions establish intended influences, not numerical formulas. Strength currently feeds the prototype's force-based breaking and carrying behavior, with its new 0–100 rating converted to the existing force units. Speed directly establishes the current movement ceiling. Endurance, Agility, and Constitution still require their related fatigue, movement, illness, injury, and exposure systems before their full effects can be implemented accurately.
+
+Combat damage, damage resistance, fatigue mechanics, and exposure-meter mechanics remain undefined. Strength must remain a contributing factor rather than the only determinant of damage resistance.

@@ -118,7 +118,7 @@ func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
 
 
 func _get_physical_strength() -> float:
-	return float(character_profile.innate_traits.get("strength", 2.0))
+	return character_profile.get_strength()
 
 
 func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:

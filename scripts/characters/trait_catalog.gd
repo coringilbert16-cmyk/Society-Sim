@@ -2,13 +2,6 @@ class_name TraitCatalog
 extends RefCounted
 
 ## Approved innate trait definitions for Society Sim.
-## Trait values use a normalized 0-100 scale. 50 is a neutral reference,
-## not a claim that every population trait should average exactly 50.
-
-const MIN_VALUE := 0.0
-const MAX_VALUE := 100.0
-const NEUTRAL_VALUE := 50.0
-
 const CATEGORIES := {
 	"physical": ["strength", "endurance", "agility", "constitution", "sight", "hearing", "smell"],
 	"cognitive": ["reasoning", "learning", "memory", "planning", "perception", "creativity"],
@@ -47,6 +40,3 @@ static func get_trait_ids(category: String = "") -> Array:
 
 static func has_trait(trait_id: String) -> bool:
 	return DEFINITIONS.has(trait_id)
-
-static func clamp_value(value: float) -> float:
-	return clampf(value, MIN_VALUE, MAX_VALUE)

@@ -11,9 +11,26 @@ random.seed(12)
 
 # ---------- Paths ----------
 try:
-    REPO_ROOT = Path(__file__).resolve().parents[2]
+    SCRIPT_PATH = Path(__file__).resolve()
 except NameError:
-    REPO_ROOT = Path(bpy.data.filepath).resolve().parent.parent
+    # When run from Blender's Text Editor, __file__ may not be defined.
+    text_path = next(
+        (Path(t.filepath).resolve() for t in bpy.data.texts
+         if t.filepath and t.name.endswith("build_valley.py")),
+        None
+    )
+    SCRIPT_PATH = text_path
+
+if SCRIPT_PATH:
+    REPO_ROOT = SCRIPT_PATH.parents[2]
+elif bpy.data.filepath:
+    # Fallback: save the .blend file in the repository root.
+    REPO_ROOT = Path(bpy.data.filepath).resolve().parent
+else:
+    raise RuntimeError(
+        "Cannot locate the Society-Sim repository. Run this script from its "
+        "synced blender/scripts folder, or save the .blend file in the repository root."
+    )
 EXPORT_DIR = REPO_ROOT / "assets" / "environment"
 EXPORT_PATH = EXPORT_DIR / "valley.glb"
 EXPORT_DIR.mkdir(parents=True, exist_ok=True)

@@ -2,9 +2,18 @@
 
 ## Approved innate traits
 
-All 22 proposed traits are approved. The trait value scale has not yet been selected. The catalog defines which traits exist, not their numeric ranges or population distributions.
+All 22 proposed traits are approved. Trait values represent an individual's natural baseline characteristics. Health conditions and other temporary states affect actual performance separately; they do not overwrite the baseline trait.
 
-Trait values represent an individual's natural baseline characteristics. Health conditions and other temporary states affect actual performance separately; they do not overwrite the baseline trait.
+### Physical trait scales
+
+- **Strength, Endurance, Agility, Constitution:** shared integer scale from **0 to 100**, inclusive. Decimal values are invalid.
+- **Speed:** metres per second (**m/s**), using real human movement speeds as the reference. The current reference range is **0–12.4 m/s**; unlike the four ratings, Speed is a physical pace, not a score.
+
+For context, ordinary adult walking is approximately 1.4 m/s, brisk walking around 1.8 m/s, jogging around 2.8 m/s, and running commonly falls around 5 m/s or higher. Elite sprinting approaches the upper end of the reference range. These are reference points, not movement modes or behavioral rules.
+
+The terrain's spatial coordinates are measured in metres, so a Speed value in m/s can be used directly as the maximum movement distance per second. An individual may move more slowly, but never faster than their innate Speed. Health, fatigue, agility, terrain, weather, injury, and other conditions may reduce current movement pace without changing the baseline Speed.
+
+A newly created profile uses a neutral midpoint of **50** for an unassigned general physical trait and **1.4 m/s** for unassigned Speed. These are fallback values only; they do not generate a population distribution or prevent callers from assigning explicit individual values.
 
 ### Physical
 
@@ -14,7 +23,7 @@ Trait values represent an individual's natural baseline characteristics. Health 
 | Endurance | Capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases |
 | Agility | Coordination and controlled maneuverability, including dodging, navigating difficult terrain and narrow spaces, jumping, and climbing |
 | Constitution | Resistance to illness and disease; resilience to physical injury; recovery from illness and injury; general physical resilience under adverse conditions; rate at which the exposure meter fills and drains |
-| Speed | Maximum natural movement pace; establishes the upper limit on how quickly an individual can move |
+| Speed | Maximum natural movement pace in metres per second |
 
 Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
 
@@ -38,7 +47,7 @@ Agility is an innate baseline trait describing coordination and controlled maneu
 - **Jumping and climbing:** ability to perform these movements effectively.
 - **Narrow-space navigation:** ability to maneuver through tight or confined spaces.
 
-Agility does not define movement speed, physical force, or endurance. No numeric scale, weighting, or action formula has been selected.
+Agility does not define movement speed, physical force, or endurance.
 
 #### Constitution
 
@@ -49,15 +58,7 @@ Constitution is an innate baseline trait describing general physical resilience.
 - **General resilience:** ability to withstand adverse physical conditions.
 - **Exposure meter:** how quickly exposure accumulates (fills) and dissipates (drains).
 
-The exposure meter's specific meaning and mechanics, as well as Constitution's exact influence on its fill and drain rates, remain to be defined. No numeric scale, weighting, or formula has been selected.
-
-#### Speed
-
-Speed is an innate baseline trait defining an individual's **maximum movement pace**. It establishes the upper limit on how quickly a meeple can move; an individual may move at any slower pace but cannot exceed this limit.
-
-Current movement speed may be lower than this maximum due to factors including health, fatigue, agility, terrain, weather, and injury. These factors affect current performance, not the underlying Speed trait. Agility may influence how effectively an individual maneuvers and uses available movement capacity, but it does not raise the Speed ceiling.
-
-Speed does not define acceleration, deceleration, or maneuverability. No numeric scale, weighting, or movement formula has been selected.
+The exposure meter's specific meaning and mechanics, as well as Constitution's exact influence on its fill and drain rates, remain to be defined.
 
 ### Perception
 
@@ -96,6 +97,12 @@ Sensory traits govern what information an individual can detect. The cognitive t
 
 Generosity and Selfishness are separate traits, not opposite ends of one value.
 
+## Individual assignment and validation
+
+Each CharacterProfile stores its own innate trait values. Callers can supply different dictionaries when creating individuals; only supplied traits are changed. No random trait generation, correlation, or population distribution is assumed.
+
+Validation enforces the approved integer range for the four general physical traits and the m/s reference range for Speed. Other traits remain numeric until their own scales are defined.
+
 ## Separate data layers
 
 - **Innate traits:** relatively stable baseline characteristics assigned to an individual.
@@ -106,12 +113,12 @@ These layers must remain distinct in storage and behavior calculations.
 
 ## Correlations and generation
 
-Traits may be statistically correlated, but correlations must remain tendencies rather than hard constraints. Unusual combinations must remain possible. No correlation strengths, latent factors, or population distributions have been selected yet.
+Traits may be statistically correlated, but correlations must remain tendencies rather than hard constraints. Unusual combinations must remain possible. No correlation strengths, latent factors, or population distributions have been selected.
 
-The current TraitGenerator only validates supplied trait data. It does not assign defaults, randomly generate individuals, or assume correlations.
+The current TraitGenerator validates supplied trait data. It does not randomly generate individuals or assume correlations.
 
 ## Implementation boundary
 
-Trait definitions establish intended influences, not numerical formulas. No trait scale, combat damage formula, damage-resistance formula, fatigue mechanics, exposure-meter formula, or population distribution has been selected.
+Trait definitions establish intended influences, not numerical formulas. Strength currently feeds the prototype's force-based breaking and carrying behavior, with its new 0–100 rating converted to the existing force units. Speed directly establishes the current movement ceiling. Endurance, Agility, and Constitution still require their related fatigue, movement, illness, injury, and exposure systems before their full effects can be implemented accurately.
 
-The current implementation may consume Strength where a system already uses physical force (such as breaking resistance and carrying capacity). Combat and damage-resistance systems will consume Strength when those systems are implemented; Strength must remain a contributing factor rather than the only determinant of resistance.
+Combat damage, damage resistance, fatigue mechanics, and exposure-meter mechanics remain undefined. Strength must remain a contributing factor rather than the only determinant of damage resistance.

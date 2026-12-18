@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 		position.x += direction.x * walk_speed * delta
 		position.z += direction.z * walk_speed * delta
 		position.y = world.get_terrain_height(position.x, position.z)
-		rotation.y = atan2(direction.x, -direction.z)
+		rotation.y = atan2(-direction.x, -direction.z)
 
 
 func _choose_new_target() -> void:

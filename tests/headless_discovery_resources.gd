@@ -31,6 +31,25 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run_tests() -> void:
+	var anatomy_state := CharacterState.new()
+	_check(anatomy_state.body_parts.size() == 18, "each individual receives all 18 shared basic body parts")
+	_check(anatomy_state.get_body_part("left_hand") != null and anatomy_state.get_body_part("right_hand") != null, "left and right limbs are represented separately")
+	_check(anatomy_state.get_body_part("left_knee") == null, "joints are not tracked as body parts")
+	_check(anatomy_state.get_body_part("heart") == null, "internal organs are not included in the starting anatomy")
+	var left_hand = anatomy_state.get_body_part("left_hand")
+	_check(is_equal_approx(left_hand.integrity, 1.0) and is_equal_approx(left_hand.efficiency, 1.0), "new body parts start at the unimpeded reference state")
+	_check(anatomy_state.add_body_part_condition("left_hand", {"type": "test_condition"}), "a descriptive condition can be associated with a body part")
+	_check(left_hand.conditions.size() == 1 and anatomy_state.get_body_part("right_hand").conditions.is_empty(), "body-part conditions remain localized to the selected part")
+	_check(anatomy_state.remove_body_part_condition("left_hand", 0), "a body-part condition can be removed by record index")
+	_check(not anatomy_state.add_body_part_condition("unknown_part", {"type": "test"}), "conditions cannot be attached to undefined anatomy")
+	left_hand.set_integrity(-0.5)
+	left_hand.set_efficiency(1.5)
+	_check(is_equal_approx(left_hand.integrity, 0.0) and is_equal_approx(left_hand.efficiency, 1.0), "integrity and efficiency remain within their normalized bounds")
+	var second_anatomy_state := CharacterState.new()
+	second_anatomy_state.get_body_part("left_hand").set_integrity(0.4)
+	_check(is_equal_approx(anatomy_state.get_body_part("left_hand").integrity, 0.0), "body-part condition state is independent between individuals")
+	_check(is_equal_approx(anatomy_state.health, 100.0), "legacy prototype health meter remains independent of the new anatomy records")
+
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")
 	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "Strength, Endurance, Agility, Constitution, and Speed are physical traits")

@@ -31,6 +31,119 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run_tests() -> void:
+	var anatomy_state := CharacterState.new()
+	_check(anatomy_state.body_parts.size() == 18, "each individual receives all 18 shared basic body parts")
+	_check(anatomy_state.get_body_part("left_hand") != null and anatomy_state.get_body_part("right_hand") != null, "left and right limbs are represented separately")
+	_check(anatomy_state.get_body_part("left_knee") == null, "joints are not tracked as body parts")
+	_check(anatomy_state.get_body_part("heart") == null, "internal organs are not included in the starting anatomy")
+	var left_hand = anatomy_state.get_body_part("left_hand")
+	_check(is_equal_approx(left_hand.integrity, 1.0) and is_equal_approx(left_hand.efficiency, 1.0), "new body parts start at the unimpeded reference state")
+	var condition_state := CharacterState.new()
+	var fall_condition := HealthConditionState.new()
+	fall_condition.condition_id = "fall_injury"
+	fall_condition.severity = 50.0
+	fall_condition.efficiency_impact = 0.4
+	fall_condition.progression_rate = 0.0
+	fall_condition.affected_body_parts = ["left_thigh", "left_lower_leg", "left_foot", "right_thigh", "right_lower_leg", "right_foot"]
+	_check(condition_state.add_health_condition(fall_condition), "a context-specific condition can affect the body parts identified by its source")
+	_check(condition_state.get_body_part("left_foot").conditions.has(fall_condition) and condition_state.get_body_part("right_foot").conditions.has(fall_condition), "one condition instance can be shared by multiple affected body parts")
+	_check(condition_state.get_body_part("left_hand").conditions.is_empty(), "a fall condition does not automatically affect unrelated body parts")
+	_check(is_equal_approx(condition_state.get_body_part("left_foot").get_effective_efficiency(), 0.8), "condition severity and impact reduce affected body-part efficiency")
+	var second_part_condition := HealthConditionState.new()
+	second_part_condition.condition_id = "swelling"
+	second_part_condition.severity = 50.0
+	second_part_condition.efficiency_impact = 0.2
+	second_part_condition.affected_body_parts = ["left_foot"]
+	_check(condition_state.add_health_condition(second_part_condition), "multiple conditions can affect the same body part")
+	_check(is_equal_approx(condition_state.get_body_part("left_foot").get_effective_efficiency(), 0.72), "multiple condition effects combine multiplicatively")
+	_check(condition_state.remove_health_condition(2), "a multi-part condition can be removed from the individual")
+	_check(condition_state.get_body_part("left_foot").conditions.has(second_part_condition) and condition_state.get_body_part("right_foot").conditions.is_empty(), "removing one condition preserves other conditions on the same part")
+	_check(condition_state.remove_health_condition(2), "the remaining body-part condition can be removed")
+	_check(condition_state.get_body_part("left_foot").conditions.is_empty(), "removing all conditions clears the body-part references")
+	var systemic_condition := HealthConditionState.new()
+	systemic_condition.condition_id = "systemic_illness"
+	systemic_condition.is_systemic = true
+	_check(condition_state.add_health_condition(systemic_condition), "systemic conditions can exist without a localized body part")
+	_check(condition_state.health_conditions.size() == 3 and condition_state.get_body_part("left_foot").conditions.is_empty(), "systemic conditions are tracked at individual level")
+	_check(not condition_state.add_health_condition(HealthConditionState.new()), "a condition without a location must be explicitly systemic")
+	_check(condition_state.remove_health_condition(2), "systemic conditions can be removed")
+	var invalid_condition := HealthConditionState.new()
+	invalid_condition.affected_body_parts = ["unknown_part"]
+	_check(not condition_state.add_health_condition(invalid_condition), "conditions cannot reference undefined anatomy")
+	left_hand.set_integrity(-0.5)
+	left_hand.set_efficiency(1.5)
+	_check(is_equal_approx(left_hand.integrity, 0.0) and is_equal_approx(left_hand.efficiency, 1.0), "integrity and efficiency remain within their normalized bounds")
+	var second_anatomy_state := CharacterState.new()
+	second_anatomy_state.get_body_part("left_hand").set_integrity(0.4)
+	_check(is_equal_approx(anatomy_state.get_body_part("left_hand").integrity, 0.0), "body-part condition state is independent between individuals")
+	_check(is_equal_approx(anatomy_state.get_health_summary(), 100.0), "health summary is not a life/death qualifier and remains separate from anatomy until aggregation is defined")
+
+
+	_check(anatomy_state.health_conditions.size() == 2, "fatigue and exposure are initialized as systemic health conditions")
+	_check(anatomy_state.health_conditions[0].condition_id == "fatigue" and anatomy_state.health_conditions[0].is_systemic, "fatigue is represented as a systemic health condition")
+	_check(anatomy_state.health_conditions[1].condition_id == "exposure" and anatomy_state.health_conditions[1].is_systemic, "exposure is represented as a systemic health condition")
+	anatomy_state.fatigue = 40.0
+	_check(is_equal_approx(anatomy_state.fatigue, 40.0), "fatigue compatibility property reads and writes its health condition severity")
+	anatomy_state.exposure = 25.0
+	_check(is_equal_approx(anatomy_state.exposure, 25.0), "exposure compatibility property reads and writes its health condition severity")
+	var low_capacity_profile := CharacterProfile.new()
+	_check(low_capacity_profile.set_innate_traits({"strength": 20, "endurance": 50}), "low-capacity profile accepts physical traits")
+	var high_capacity_profile := CharacterProfile.new()
+	_check(high_capacity_profile.set_innate_traits({"strength": 80, "endurance": 100}), "high-capacity profile accepts physical traits")
+	anatomy_state.fatigue = 0.0
+	var low_exertion := anatomy_state.apply_physical_exertion({"strength": 10.0}, 10.0, low_capacity_profile)
+	_check(is_equal_approx(low_exertion, 0.5) and is_equal_approx(anatomy_state.fatigue, 5.0), "Endurance 50 leaves exertion-generated fatigue unchanged")
+	anatomy_state.fatigue = 0.0
+	var high_exertion := anatomy_state.apply_physical_exertion({"strength": 10.0}, 10.0, high_capacity_profile)
+	_check(is_equal_approx(high_exertion, 0.125) and is_equal_approx(anatomy_state.fatigue, 0.625), "higher Strength lowers relative exertion and Endurance 100 halves the resulting fatigue")
+	_check(is_equal_approx(low_capacity_profile.get_endurance_fatigue_multiplier(), 1.0), "Endurance 50 produces the neutral fatigue multiplier")
+	var endurance_zero := CharacterProfile.new()
+	endurance_zero.set_innate_traits({"endurance": 0})
+	var endurance_twenty_five := CharacterProfile.new()
+	endurance_twenty_five.set_innate_traits({"endurance": 25})
+	var endurance_seventy_five := CharacterProfile.new()
+	endurance_seventy_five.set_innate_traits({"endurance": 75})
+	_check(is_equal_approx(endurance_zero.get_endurance_fatigue_multiplier(), 2.0), "Endurance 0 doubles exertion-generated fatigue")
+	_check(is_equal_approx(endurance_twenty_five.get_endurance_fatigue_multiplier(), sqrt(2.0)), "Endurance 25 applies the inverse-curve multiplier")
+	_check(is_equal_approx(endurance_seventy_five.get_endurance_fatigue_multiplier(), 1.0 / sqrt(2.0)), "Endurance 75 applies the inverse-curve multiplier")
+	_check(is_equal_approx(high_capacity_profile.get_endurance_fatigue_multiplier(), 0.5), "Endurance 100 halves exertion-generated fatigue")
+	anatomy_state.fatigue = 0.0
+	var strength_only_exertion := anatomy_state.apply_physical_exertion({"strength": 10.0}, 10.0, low_capacity_profile)
+	_check(is_equal_approx(strength_only_exertion, 0.5) and is_equal_approx(anatomy_state.fatigue, 5.0), "single-trait actions use demand relative to that individual's capability")
+	anatomy_state.fatigue = 0.0
+	var over_capacity_exertion := anatomy_state.apply_physical_exertion({"strength": 30.0}, 2.0, low_capacity_profile)
+	_check(over_capacity_exertion > 1.0 and anatomy_state.fatigue > 2.0, "demand exceeding capability remains above full exertion rather than being silently capped")
+	anatomy_state.fatigue = 0.0
+	_check(is_equal_approx(anatomy_state.apply_physical_exertion({"unknown_trait": 10.0}, 10.0, low_capacity_profile), 0.0) and is_equal_approx(anatomy_state.fatigue, 0.0), "unknown trait demands do not generate fatigue")
+	_check(is_equal_approx(anatomy_state.apply_physical_exertion({"strength": 10.0}, 0.0, low_capacity_profile), 0.0), "zero-duration actions do not generate fatigue")
+	anatomy_state.fatigue = 20.0
+	anatomy_state.recover_fatigue(2.0, 3.0, 4.0)
+	_check(is_equal_approx(anatomy_state.fatigue, 11.0), "rest, food, and water each reduce fatigue independently of exertion")
+	anatomy_state.fatigue = 98.0
+	anatomy_state.recover_fatigue(10.0)
+	_check(is_equal_approx(anatomy_state.fatigue, 88.0), "rest reduces accumulated fatigue")
+	anatomy_state.recover_fatigue(200.0)
+	_check(is_equal_approx(anatomy_state.fatigue, 0.0), "fatigue recovery is clamped at zero")
+	anatomy_state.fatigue = 0.0
+	var progressing_condition := HealthConditionState.new()
+	progressing_condition.condition_id = "test_progression"
+	progressing_condition.is_systemic = true
+	progressing_condition.severity = 20.0
+	progressing_condition.progression_rate = 2.0
+	_check(anatomy_state.add_health_condition(progressing_condition), "systemic conditions can be added with a progression rate")
+	anatomy_state.advance_time(5.0)
+	_check(is_equal_approx(progressing_condition.severity, 30.0), "condition progression advances severity per second")
+	progressing_condition.progression_rate = -1.0
+	anatomy_state.advance_time(5.0)
+	_check(is_equal_approx(progressing_condition.severity, 25.0), "negative condition progression improves severity")
+	progressing_condition.severity = 98.0
+	progressing_condition.progression_rate = 2.0
+	anatomy_state.advance_time(5.0)
+	_check(is_equal_approx(progressing_condition.severity, 100.0), "condition severity is capped at 100")
+	progressing_condition.set_severity(-5.0)
+	_check(is_equal_approx(progressing_condition.severity, 0.0), "condition severity is bounded at zero")
+
+
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")
 	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "Strength, Endurance, Agility, Constitution, and Speed are physical traits")
@@ -170,14 +283,16 @@ func _run_tests() -> void:
 	var food := Node3D.new()
 	food.set_meta("object_type_id", "food_test")
 	food.set_meta("discovery_instance_id", "food_1")
-	food.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
+	food.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0, "fatigue_recovery": 5.0})
 	world.add_child(food)
 	registry.observe_object(first, food)
 	var state := CharacterState.new()
 	state.hunger = 40.0
+	state.fatigue = 10.0
 	var ate := registry.attempt_eat(first, state, food)
 	_check(ate and food.is_queued_for_deletion(), "food can be eaten")
 	_check(is_equal_approx(state.hunger, 25.0), "eating applies the nutrition effect")
+	_check(is_equal_approx(state.fatigue, 5.0), "food applies its configured fatigue recovery")
 	_check(first.knowledge["food_test"]["evidence"].size() == 1, "eating records individual evidence")
 
 	world.free()

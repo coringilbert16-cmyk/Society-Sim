@@ -96,6 +96,7 @@ func _create_resources() -> void:
 		var bush: Node3D = Node3D.new()
 		bush.set_script(BerryBushScript)
 		bush.name = "BerryBush_%02d" % i
+		bush.add_to_group("perceivable")
 		var x: float = rng.randf_range(-48.0, 48.0)
 		var z: float = rng.randf_range(-58.0, 58.0)
 		if absf(x - _river_center(z)) < 5.0:
@@ -121,6 +122,7 @@ func _create_resources() -> void:
 		var rock_mesh := BoxMesh.new()
 		rock_mesh.size = Vector3(rng.randf_range(0.8, 1.8), rng.randf_range(0.6, 1.2), rng.randf_range(0.8, 1.8))
 		rock.mesh = rock_mesh
+		rock.add_to_group("perceivable")
 		rock.material_override = rock_material
 		rock.position = Vector3(x, get_terrain_height(x, z) + 0.35, z)
 		rock.rotation.y = rng.randf_range(0.0, TAU)
@@ -153,6 +155,7 @@ func _add_voxel_bush(parent: Node3D) -> void:
 
 func _add_tree(at: Vector3, scale_factor: float) -> void:
 	var tree := Node3D.new()
+	tree.add_to_group("perceivable")
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
 	add_child(tree)

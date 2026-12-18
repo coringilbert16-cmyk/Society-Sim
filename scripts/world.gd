@@ -8,6 +8,7 @@ const WORLD_HALF_WIDTH := 96.0
 const WORLD_HALF_LENGTH := 64.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var world_knowledge: WorldKnowledge
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -22,6 +23,9 @@ var camera_distance: float = 145.0
 
 func _ready() -> void:
 	rng.seed = 481516
+	world_knowledge = WorldKnowledge.new()
+	world_knowledge.name = "WorldKnowledge"
+	add_child(world_knowledge)
 	_setup_lighting()
 	_create_terrain()
 	_create_resources()
@@ -97,6 +101,9 @@ func _create_resources() -> void:
 		bush.set_script(BerryBushScript)
 		bush.name = "BerryBush_%02d" % i
 		bush.add_to_group("perceivable")
+		bush.set_meta("object_type_id", "berry_bush")
+		bush.set_meta("discovery_instance_id", "berry_bush_%02d" % i)
+		bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits"})
 		var x: float = rng.randf_range(-48.0, 48.0)
 		var z: float = rng.randf_range(-58.0, 58.0)
 		if absf(x - _river_center(z)) < 5.0:
@@ -123,6 +130,9 @@ func _create_resources() -> void:
 		rock_mesh.size = Vector3(rng.randf_range(0.8, 1.8), rng.randf_range(0.6, 1.2), rng.randf_range(0.8, 1.8))
 		rock.mesh = rock_mesh
 		rock.add_to_group("perceivable")
+		rock.set_meta("object_type_id", "rock")
+		rock.set_meta("discovery_instance_id", "rock_%02d" % i)
+		rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid"})
 		rock.material_override = rock_material
 		rock.position = Vector3(x, get_terrain_height(x, z) + 0.35, z)
 		rock.rotation.y = rng.randf_range(0.0, TAU)
@@ -154,6 +164,9 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		var berry := MeshInstance3D.new()
 		berry.name = "Berry_%02d" % (berry_index + 1)
 		berry.add_to_group("perceivable")
+		berry.set_meta("object_type_id", "berry")
+		berry.set_meta("discovery_instance_id", "%s_berry_%02d" % [str(parent.get_meta("discovery_instance_id")), berry_index + 1])
+		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit"})
 		var berry_mesh := SphereMesh.new()
 		berry_mesh.radius = 0.09
 		berry_mesh.height = 0.18
@@ -166,6 +179,9 @@ func _add_voxel_bush(parent: Node3D) -> void:
 func _add_tree(at: Vector3, scale_factor: float) -> void:
 	var tree := Node3D.new()
 	tree.add_to_group("perceivable")
+	tree.set_meta("object_type_id", "tree")
+	tree.set_meta("discovery_instance_id", "tree_%d" % tree.get_instance_id())
+	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown"})
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
 	add_child(tree)

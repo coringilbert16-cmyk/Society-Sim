@@ -153,7 +153,7 @@ func _create_resources() -> void:
 		bush.name = "BerryBush_%02d" % i
 		var x: float = rng.randf_range(-95.0, 95.0)
 		var z: float = rng.randf_range(-135.0, 135.0)
-		var river_distance := abs(x - _river_center(z))
+		var river_distance: float = absf(x - _river_center(z))
 		if river_distance < 13.0:
 			x += 17.0 if x >= _river_center(z) else -17.0
 		bush.position = Vector3(x, get_terrain_height(x, z), z)

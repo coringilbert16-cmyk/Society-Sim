@@ -37,7 +37,15 @@ A condition belongs to an individual and can affect one or more body parts, or b
 - Multiple conditions can affect the same body part.
 - Each condition stores its identity, severity, and progression rate.
 
-The severity scale, progression units, progression rules, and method for combining condition effects on efficiency remain to be defined. These values are stored but not automatically advanced or applied yet.
+Condition severity is normalized from 0 to 100. Progression is a signed change in severity per second: positive values worsen a condition, negative values improve it, and zero leaves it stable. Severity is clamped to the 0–100 range. The detailed effect of severity on body-part efficiency remains deferred.
+
+## Fatigue and exposure
+
+Fatigue and exposure are systemic health conditions owned by the individual, not innate traits. Both use the shared 0–100 condition-severity scale.
+
+Fatigue increases through physical labor. Greater labor intensity produces more fatigue, while higher Endurance reduces accumulation. Rest, food, and water each reduce fatigue. The basic state interface accepts labor intensity, elapsed time, and Endurance for accumulation, and separate recovery contributions for rest, food, and water. Detailed activity-specific rates and consumption values remain deferred.
+
+Exposure is also stored as a systemic health condition. Environmental systems change its severity; detailed environmental and Constitution-based rate calculations remain deferred.
 
 ## Context-specific damage localization
 
@@ -58,11 +66,10 @@ Innate traits remain in CharacterProfile. Body-part condition records and health
 ## Deliberately deferred
 
 - Damage types, severity, and how damage changes integrity.
-- How condition severity and progression work over time.
 - How conditions alter efficiency and how multiple effects combine.
 - Context-specific localization rules for each damage source.
-- How overall health is summarized from individual conditions.
+- Detailed efficiency effects and aggregation of multiple condition effects.
+- A derived overall-health calculation from condition severity.
 - Which capabilities depend on which body parts.
-- Fatigue mechanics and their relationship to Endurance.
 - Resistance, recovery, healing, and treatment calculations.
 - Joint condition modeling.

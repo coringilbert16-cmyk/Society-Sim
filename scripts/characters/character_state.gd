@@ -41,10 +41,10 @@ func initialize_anatomy() -> void:
 		body_parts[part_id] = part
 
 
-func get_body_part(part_id: String) -> Resource:
+func get_body_part(part_id: String) -> BodyPartState:
 	if not HumanAnatomyScript.has_body_part(part_id):
 		return null
-	return body_parts.get(part_id) as Resource
+	return body_parts.get(part_id) as BodyPartState
 
 
 func add_body_part_condition(part_id: String, condition: Dictionary) -> bool:

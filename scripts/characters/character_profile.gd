@@ -41,6 +41,12 @@ func get_constitution() -> float:
 	return float(innate_traits.get("constitution", 2.0))
 
 
+## Returns baseline Speed; current movement limits are handled elsewhere.
+## The fallback preserves the prototype default until trait generation is implemented.
+func get_speed() -> float:
+	return float(innate_traits.get("speed", 2.0))
+
+
 func add_experience_record(experience: CharacterExperience) -> bool:
 	if experience == null:
 		return false

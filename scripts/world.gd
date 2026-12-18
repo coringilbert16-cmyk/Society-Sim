@@ -35,14 +35,15 @@ func get_terrain_height(x: float, z: float) -> float:
 	var mountain_base := 15.0 * exp(-pow((absf(x) - 78.0) / 29.0, 2.0))
 	var mountain_mask := exp(-pow((absf(x) - 82.0) / 31.0, 2.0))
 	var peaks := 0.0
-	for peak_index in range(7):
-		var peak_z := -59.0 + float(peak_index) * 19.5
-		var peak_x := 78.0 + 5.0 * sin(float(peak_index) * 1.71)
-		var peak_width_x := 8.0 + float(posmod(peak_index * 7, 5))
-		var peak_width_z := 8.0 + float(posmod(peak_index * 11, 6))
-		var dx := (absf(x) - peak_x) / peak_width_x
-		var dz := (z - peak_z) / peak_width_z
-		peaks += (35.0 + float(posmod(peak_index * 13, 17))) * exp(-(dx * dx + dz * dz))
+	if absf(x) > 48.0:
+		for peak_index in range(7):
+			var peak_z := -59.0 + float(peak_index) * 19.5
+			var peak_x := 78.0 + 5.0 * sin(float(peak_index) * 1.71)
+			var peak_width_x := 8.0 + float(posmod(peak_index * 7, 5))
+			var peak_width_z := 8.0 + float(posmod(peak_index * 11, 6))
+			var dx := (absf(x) - peak_x) / peak_width_x
+			var dz := (z - peak_z) / peak_width_z
+			peaks += (35.0 + float(posmod(peak_index * 13, 17))) * exp(-(dx * dx + dz * dz))
 	var jagged_ridge := mountain_mask * (
 		4.8 * absf(sin(x * 0.105 + z * 0.12) * cos(z * 0.16 - x * 0.045))
 		+ 2.2 * absf(sin(x * 0.23 - z * 0.19))

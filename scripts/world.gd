@@ -1,13 +1,13 @@
 extends Node3D
 
 const VillagerScript = preload("res://scripts/villager.gd")
-const BerryBushScript = preload("res://scripts/berry_bush.gd")
+const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 
 const WORLD_HALF_WIDTH := 220.0
 const WORLD_HALF_LENGTH := 160.0
 const TERRAIN_STEP := 5.0
 
-var rng := RandomNumberGenerator.new()
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_material: StandardMaterial3D
 var river_material: StandardMaterial3D
 var berry_material: StandardMaterial3D
@@ -148,11 +148,11 @@ func _create_resources() -> void:
 
 	# Berry patches are concentrated on the valley floor near the river.
 	for i in range(48):
-		var bush := Node3D.new()
+		var bush: Node3D = Node3D.new()
 		bush.set_script(BerryBushScript)
 		bush.name = "BerryBush_%02d" % i
-		var x := rng.randf_range(-95.0, 95.0)
-		var z := rng.randf_range(-135.0, 135.0)
+		var x: float = rng.randf_range(-95.0, 95.0)
+		var z: float = rng.randf_range(-135.0, 135.0)
 		var river_distance := abs(x - _river_center(z))
 		if river_distance < 13.0:
 			x += 17.0 if x >= _river_center(z) else -17.0

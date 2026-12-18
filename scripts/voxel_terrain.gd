@@ -5,7 +5,8 @@ extends Node3D
 const VOXEL_SIZE: float = 0.2
 const CHUNK_SIZE_METRES: float = 16.0
 const CELLS_PER_CHUNK: int = 80
-const CHUNKS_PER_AXIS: int = 4
+const CHUNKS_X: int = 8
+const CHUNKS_Z: int = 4
 const FACE_INSET: float = 0.012
 
 var terrain_material: StandardMaterial3D
@@ -24,8 +25,8 @@ func generate(height_function: Callable, river_center_function: Callable) -> voi
 	water_material.metallic = 0.04
 	water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	for chunk_z in range(CHUNKS_PER_AXIS):
-		for chunk_x in range(CHUNKS_PER_AXIS):
+	for chunk_z in range(CHUNKS_Z):
+		for chunk_x in range(CHUNKS_X):
 			_build_chunk(chunk_x, chunk_z, height_function)
 
 	_build_river(height_function, river_center_function)
@@ -35,8 +36,8 @@ func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var start_x: float = -CHUNK_SIZE_METRES * CHUNKS_PER_AXIS * 0.5 + float(chunk_x) * CHUNK_SIZE_METRES
-	var start_z: float = -CHUNK_SIZE_METRES * CHUNKS_PER_AXIS * 0.5 + float(chunk_z) * CHUNK_SIZE_METRES
+	var start_x: float = -CHUNK_SIZE_METRES * CHUNKS_X * 0.5 + float(chunk_x) * CHUNK_SIZE_METRES
+	var start_z: float = -CHUNK_SIZE_METRES * CHUNKS_Z * 0.5 + float(chunk_z) * CHUNK_SIZE_METRES
 	var heights := PackedFloat32Array()
 	heights.resize(CELLS_PER_CHUNK * CELLS_PER_CHUNK)
 
@@ -126,7 +127,7 @@ func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vect
 func _build_river(height_function: Callable, river_center_function: Callable) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_extent: float = CHUNK_SIZE_METRES * CHUNKS_PER_AXIS * 0.5
+	var half_extent: float = CHUNK_SIZE_METRES * CHUNKS_Z * 0.5
 	var row_count: int = int(half_extent * 2.0 / VOXEL_SIZE)
 	var column_count: int = 8
 

@@ -99,6 +99,7 @@ func _create_resources() -> void:
 	for i in range(90):
 		var bush: Node3D = Node3D.new()
 		bush.set_script(BerryBushScript)
+		bush.set("berries_remaining", 9)
 		bush.name = "BerryBush_%02d" % i
 		bush.add_to_group("perceivable")
 		bush.set_meta("object_type_id", "berry_bush")

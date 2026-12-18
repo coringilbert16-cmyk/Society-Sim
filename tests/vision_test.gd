@@ -1,24 +1,23 @@
 extends SceneTree
 
-const VisionScript = preload("res://scripts/characters/vision.gd")
-
 var failures := 0
 
 
 func _initialize() -> void:
-	if not VisionScript.can_instantiate():
+	var vision_script: GDScript = load("res://scripts/characters/vision.gd") as GDScript
+	if vision_script == null or not vision_script.can_instantiate():
 		printerr("VISION TESTS ABORTED: vision.gd failed to compile")
 		quit(1)
 		return
-	_run_tests()
+	_run_tests(vision_script)
 
 
-func _run_tests() -> void:
+func _run_tests(vision_script: GDScript) -> void:
 	var observer := Node3D.new()
 	observer.name = "TestVillager"
 	root.add_child(observer)
 
-	var vision := VisionScript.new()
+	var vision := vision_script.new() as Node3D
 	vision.name = "Vision"
 	vision.vision_range = 10.0
 	vision.vision_angle_degrees = 110.0

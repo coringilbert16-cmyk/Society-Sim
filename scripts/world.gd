@@ -34,7 +34,7 @@ func get_terrain_height(x: float, z: float) -> float:
 	var left_ridge := 23.0 * exp(-pow((x + 25.0) / 8.0, 2.0)) * (0.72 + 0.28 * absf(sin(z * 0.075 + x * 0.025)))
 	var right_ridge := 25.0 * exp(-pow((x - 25.0) / 8.5, 2.0)) * (0.70 + 0.30 * absf(cos(z * 0.068 - x * 0.03)))
 	var rocky_variation := 1.1 * absf(sin(x * 0.31 + z * 0.19) * cos(z * 0.23)) * clampf((absf(x) - 12.0) / 13.0, 0.0, 1.0)
-	var river_cut := 0.85 * exp(-pow(river_distance / 1.25, 2.0))
+	var river_cut := 0.85 if river_distance <= 0.85 else 0.85 * exp(-pow((river_distance - 0.85) / 0.7, 2.0))
 	return maxf(0.2, valley_roll + left_ridge + right_ridge + rocky_variation - river_cut)
 
 

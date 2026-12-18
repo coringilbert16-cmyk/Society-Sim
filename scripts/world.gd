@@ -96,6 +96,7 @@ func _create_resources() -> void:
 		var bush: Node3D = Node3D.new()
 		bush.set_script(BerryBushScript)
 		bush.name = "BerryBush_%02d" % i
+		bush.add_to_group("perceivable")
 		var x: float = rng.randf_range(-48.0, 48.0)
 		var z: float = rng.randf_range(-58.0, 58.0)
 		if absf(x - _river_center(z)) < 5.0:
@@ -121,6 +122,7 @@ func _create_resources() -> void:
 		var rock_mesh := BoxMesh.new()
 		rock_mesh.size = Vector3(rng.randf_range(0.8, 1.8), rng.randf_range(0.6, 1.2), rng.randf_range(0.8, 1.8))
 		rock.mesh = rock_mesh
+		rock.add_to_group("perceivable")
 		rock.material_override = rock_material
 		rock.position = Vector3(x, get_terrain_height(x, z) + 0.35, z)
 		rock.rotation.y = rng.randf_range(0.0, TAU)
@@ -140,19 +142,30 @@ func _add_voxel_bush(parent: Node3D) -> void:
 				var center := Vector3(float(ix) * 0.32, y, float(iz) * 0.32)
 				var color: Color = leaf_colors[posmod(ix * 3 + iz * 5 + layer, leaf_colors.size())]
 				_add_voxel_block(surface, center, Vector3.ONE * 0.34, color)
-	for berry in range(9):
-		var angle := float(berry) * TAU / 9.0
-		var center := Vector3(cos(angle) * 0.62, 0.48 + float(berry % 3) * 0.28, sin(angle) * 0.62)
-		_add_voxel_block(surface, center, Vector3.ONE * 0.18, Color(0.58, 0.10, 0.24))
 	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.mesh = surface.commit()
 	mesh_instance.material_override = _voxel_material()
 	parent.add_child(mesh_instance)
 
+	var berry_material := _material(Color(0.58, 0.10, 0.24))
+	for berry_index in range(9):
+		var angle := float(berry_index) * TAU / 9.0
+		var berry := MeshInstance3D.new()
+		berry.name = "Berry_%02d" % (berry_index + 1)
+		berry.add_to_group("perceivable")
+		var berry_mesh := SphereMesh.new()
+		berry_mesh.radius = 0.09
+		berry_mesh.height = 0.18
+		berry.mesh = berry_mesh
+		berry.material_override = berry_material
+		berry.position = Vector3(cos(angle) * 0.62, 0.48 + float(berry_index % 3) * 0.28, sin(angle) * 0.62)
+		parent.add_child(berry)
+
 
 func _add_tree(at: Vector3, scale_factor: float) -> void:
 	var tree := Node3D.new()
+	tree.add_to_group("perceivable")
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
 	add_child(tree)

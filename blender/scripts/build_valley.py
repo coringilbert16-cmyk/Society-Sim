@@ -36,7 +36,18 @@ def find_repo_root(start_path):
         pass
     return None
 
+# Blender may provide a temporary __file__ such as C:\\build_valley.py.004.
+# If that is not inside the repository, inspect the Text datablocks for the
+# actual opened script filepath before falling back to the saved .blend path.
 REPO_ROOT = find_repo_root(SCRIPT_PATH) if SCRIPT_PATH else None
+
+if REPO_ROOT is None:
+    for text_block in bpy.data.texts:
+        if text_block.filepath:
+            REPO_ROOT = find_repo_root(text_block.filepath)
+            if REPO_ROOT is not None:
+                break
+
 if REPO_ROOT is None and bpy.data.filepath:
     REPO_ROOT = find_repo_root(bpy.data.filepath)
 

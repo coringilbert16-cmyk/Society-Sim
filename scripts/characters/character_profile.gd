@@ -17,6 +17,12 @@ extends Resource
 @export var inventory: Dictionary = {}
 
 
+## Returns baseline Strength; temporary condition effects are handled elsewhere.
+## The fallback preserves the prototype value until trait generation is implemented.
+func get_strength() -> float:
+	return float(innate_traits.get("strength", 2.0))
+
+
 func add_experience_record(experience: CharacterExperience) -> bool:
 	if experience == null:
 		return false

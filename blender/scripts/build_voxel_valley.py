@@ -88,8 +88,14 @@ def cube_mesh(name, voxels, palette, origin=(0,0,0), size=VOXEL):
             if (x+dx,y+dy,z+dz) in occupied:
                 continue
             start = len(verts)
+            # Inset each exposed face so neighboring blocks have visible seams.
+            center = tuple(sum(c[i] for c in corners) / 4 for i in range(3))
+            inset = 0.10
             for cx,cy,cz in corners:
-                verts.append((ox+(x+cx)*size, oy+(y+cy)*size, oz+(z+cz)*size))
+                px = center[0] + (cx-center[0])*(1-inset)
+                py = center[1] + (cy-center[1])*(1-inset)
+                pz = center[2] + (cz-center[2])*(1-inset)
+                verts.append((ox+(x+px)*size, oy+(y+py)*size, oz+(z+pz)*size))
             faces.append((start,start+1,start+2,start+3))
             mids.append(mi % len(palette))
     mesh = bpy.data.meshes.new(name+"Mesh")
@@ -162,12 +168,10 @@ rock_asset = make_voxel_asset("Rock Cluster", rock_vox, MATS["rock"], PROP_DIR)
 
 # --- Main voxel landscape ---
 def ground_height(x,y):
-    # Low playable basin, rising shoulders, and distant rear escarpment.
-    side = 15*math.exp(-((abs(x)-53)/17)**2)
-    rear = 8*math.exp(-((y-61)/23)**2)
-    rolling = 1.4*math.sin(x*.075+y*.035)*math.cos(y*.06)
-    hill = 3.2*math.exp(-((x-29)/18)**2-((y+5)/29)**2) + 2.6*math.exp(-((x+31)/20)**2-((y-16)/28)**2)
-    return max(1.0, 2.0+side+rear+rolling+hill)
+    # Gently varied meadow floor; surrounding mountains are separate forms.
+    rolling = 0.9*math.sin(x*.075+y*.035)*math.cos(y*.06)
+    hill = 2.0*math.exp(-((x-29)/18)**2-((y+5)/29)**2) + 1.6*math.exp(-((x+31)/20)**2-((y-16)/28)**2)
+    return max(1.0, 2.0+rolling+hill)
 
 terrain_vox=[]
 half=128
@@ -199,11 +203,11 @@ river = cube_mesh("Voxel River", river_vox, MATS["water"], size=VOXEL)
 
 # Distant mountain silhouettes: layered, irregular voxel massifs, well beyond the meadow.
 mountain_vox=[]
-for peak_x, peak_y, height, spread in [(-56,88,34,17),(-25,96,43,20),(12,101,38,19),(47,91,46,22),(78,85,31,18)]:
+for peak_x, peak_y, height, spread in [(-155,172,38,16),(-92,205,47,18),(5,218,43,17),(104,198,49,19),(164,170,36,15)]:
     for gx in range(-180,181):
         for gy in range(144,232):
             x,y=gx*VOXEL,gy*VOXEL
-            base=ground_height(max(-50,min(50,x)),60)
+            base=2.0
             radial=((x-peak_x*VOXEL)**2+(y-peak_y*VOXEL)**2)/(spread*VOXEL)**2
             peak=base+height*VOXEL*math.exp(-radial*1.55)
             top=max(0,round(peak/VOXEL))

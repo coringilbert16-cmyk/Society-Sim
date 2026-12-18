@@ -64,6 +64,20 @@ func _record_visible_discoveries() -> void:
 		if is_instance_valid(object):
 			registry.observe_object(character_profile, object)
 
+	# Collect loose materials only when close enough. Hungry meeple try eating
+	# berries first; otherwise berries can also be gathered for later.
+	for object in visible_objects:
+		if not is_instance_valid(object) or not object.has_meta("resource_material_id"):
+			continue
+		var material_id := str(object.get_meta("resource_material_id"))
+		if material_id == "berries" and character_state.hunger >= 10.0:
+			continue
+		if global_position.distance_to(object.global_position) <= 2.2:
+			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
+			if registry.attempt_pickup(character_profile, object, pickup_batch) > 0:
+				interaction_clock = 0.8
+				return
+
 	if interaction_clock > 0.0:
 		return
 
@@ -90,6 +104,8 @@ func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
 
 	for method in attempts:
 		var attempt_key := instance_id + ":" + method
+		if method == "breaking":
+			attempt_key += ":" + str(object.get_meta("break_stage", "intact"))
 		if attempted_interactions.has(attempt_key):
 			continue
 		attempted_interactions[attempt_key] = true
@@ -117,7 +133,7 @@ func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 			continue
 		var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 		var eating_key := instance_id + ":eating"
-		var breaking_key := instance_id + ":breaking"
+		var breaking_key := instance_id + ":breaking:" + str(object.get_meta("break_stage", "intact"))
 		if attempted_interactions.has(eating_key) and attempted_interactions.has(breaking_key):
 			continue
 		var distance := global_position.distance_to(object.global_position)

@@ -86,12 +86,25 @@ func _run_tests() -> void:
 	_check(is_equal_approx(anatomy_state.fatigue, 40.0), "fatigue compatibility property reads and writes its health condition severity")
 	anatomy_state.exposure = 25.0
 	_check(is_equal_approx(anatomy_state.exposure, 25.0), "exposure compatibility property reads and writes its health condition severity")
+	var low_capacity_profile := CharacterProfile.new()
+	_check(low_capacity_profile.set_innate_traits({"strength": 20, "endurance": 50}), "low-capacity profile accepts physical traits")
+	var high_capacity_profile := CharacterProfile.new()
+	_check(high_capacity_profile.set_innate_traits({"strength": 80, "endurance": 100}), "high-capacity profile accepts physical traits")
 	anatomy_state.fatigue = 0.0
-	anatomy_state.apply_labor_fatigue(2.0, 10.0, 0.0)
-	var low_endurance_fatigue := anatomy_state.fatigue
+	var low_exertion := anatomy_state.apply_physical_exertion({"strength": 10.0, "endurance": 25.0}, 10.0, low_capacity_profile)
+	_check(is_equal_approx(low_exertion, 0.5) and is_equal_approx(anatomy_state.fatigue, 5.0), "multiple trait demands combine into one average capability-relative exertion value")
 	anatomy_state.fatigue = 0.0
-	anatomy_state.apply_labor_fatigue(2.0, 10.0, 100.0)
-	_check(is_equal_approx(anatomy_state.fatigue, low_endurance_fatigue * 0.5), "higher Endurance reduces fatigue accumulation from equal labor")
+	var high_exertion := anatomy_state.apply_physical_exertion({"strength": 10.0, "endurance": 25.0}, 10.0, high_capacity_profile)
+	_check(is_equal_approx(high_exertion, 0.1875) and is_equal_approx(anatomy_state.fatigue, 1.875), "the same physical action builds less fatigue for an individual with greater capability")
+	anatomy_state.fatigue = 0.0
+	var strength_only_exertion := anatomy_state.apply_physical_exertion({"strength": 10.0}, 10.0, low_capacity_profile)
+	_check(is_equal_approx(strength_only_exertion, 0.5) and is_equal_approx(anatomy_state.fatigue, 5.0), "single-trait actions use demand relative to that individual's capability")
+	anatomy_state.fatigue = 0.0
+	var over_capacity_exertion := anatomy_state.apply_physical_exertion({"strength": 30.0}, 2.0, low_capacity_profile)
+	_check(over_capacity_exertion > 1.0 and anatomy_state.fatigue > 2.0, "demand exceeding capability remains above full exertion rather than being silently capped")
+	anatomy_state.fatigue = 0.0
+	_check(is_equal_approx(anatomy_state.apply_physical_exertion({"unknown_trait": 10.0}, 10.0, low_capacity_profile), 0.0) and is_equal_approx(anatomy_state.fatigue, 0.0), "unknown trait demands do not generate fatigue")
+	_check(is_equal_approx(anatomy_state.apply_physical_exertion({"strength": 10.0}, 0.0, low_capacity_profile), 0.0), "zero-duration actions do not generate fatigue")
 	anatomy_state.recover_fatigue(2.0, 3.0, 4.0)
 	_check(is_equal_approx(anatomy_state.fatigue, low_endurance_fatigue * 0.5 - 9.0), "rest, food, and water each reduce fatigue")
 	anatomy_state.fatigue = 98.0

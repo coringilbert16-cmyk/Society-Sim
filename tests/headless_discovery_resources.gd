@@ -67,6 +67,43 @@ func _run_tests() -> void:
 	_check(is_equal_approx(anatomy_state.get_health_summary(), 100.0), "health summary is not a life/death qualifier and remains separate from anatomy until aggregation is defined")
 
 
+	_check(anatomy_state.health_conditions.size() == 2, "fatigue and exposure are initialized as systemic health conditions")
+	_check(anatomy_state.health_conditions.any(func(condition): return condition.condition_id == "fatigue" and condition.is_systemic), "fatigue is represented as a systemic health condition")
+	_check(anatomy_state.health_conditions.any(func(condition): return condition.condition_id == "exposure" and condition.is_systemic), "exposure is represented as a systemic health condition")
+	anatomy_state.fatigue = 40.0
+	_check(is_equal_approx(anatomy_state.fatigue, 40.0), "fatigue compatibility property reads and writes its health condition severity")
+	anatomy_state.exposure = 25.0
+	_check(is_equal_approx(anatomy_state.exposure, 25.0), "exposure compatibility property reads and writes its health condition severity")
+	anatomy_state.apply_labor_fatigue(2.0, 10.0, 0.0)
+	var low_endurance_fatigue := anatomy_state.fatigue
+	anatomy_state.fatigue = 0.0
+	anatomy_state.apply_labor_fatigue(2.0, 10.0, 100.0)
+	_check(is_equal_approx(anatomy_state.fatigue, low_endurance_fatigue * 0.5), "higher Endurance reduces fatigue accumulation from equal labor")
+	anatomy_state.recover_fatigue(2.0, 3.0, 4.0)
+	_check(is_equal_approx(anatomy_state.fatigue, low_endurance_fatigue * 0.5 - 9.0), "rest, food, and water each reduce fatigue")
+	anatomy_state.fatigue = 98.0
+	anatomy_state.recover_fatigue(10.0)
+	_check(is_equal_approx(anatomy_state.fatigue, 88.0), "fatigue recovery cannot exceed its zero lower bound")
+	anatomy_state.fatigue = 0.0
+	var progressing_condition := HealthConditionState.new()
+	progressing_condition.condition_id = "test_progression"
+	progressing_condition.is_systemic = true
+	progressing_condition.severity = 20.0
+	progressing_condition.progression_rate = 2.0
+	_check(anatomy_state.add_health_condition(progressing_condition), "systemic conditions can be added with a progression rate")
+	anatomy_state.advance_time(5.0)
+	_check(is_equal_approx(progressing_condition.severity, 30.0), "condition progression advances severity per second")
+	progressing_condition.progression_rate = -1.0
+	anatomy_state.advance_time(5.0)
+	_check(is_equal_approx(progressing_condition.severity, 25.0), "negative condition progression improves severity")
+	progressing_condition.severity = 98.0
+	progressing_condition.progression_rate = 2.0
+	anatomy_state.advance_time(5.0)
+	_check(is_equal_approx(progressing_condition.severity, 100.0), "condition severity is capped at 100")
+	progressing_condition.set_severity(-5.0)
+	_check(is_equal_approx(progressing_condition.severity, 0.0), "condition severity is bounded at zero")
+
+
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")
 	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "Strength, Endurance, Agility, Constitution, and Speed are physical traits")

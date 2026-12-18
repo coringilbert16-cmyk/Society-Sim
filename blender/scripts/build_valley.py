@@ -90,16 +90,16 @@ def material(name, color, roughness=1.0):
         bsdf.inputs["Roughness"].default_value = roughness
     return mat
 
-grass = material("Valley | meadow", (0.28, 0.43, 0.25))
-high_grass = material("Valley | upland", (0.38, 0.48, 0.28))
-stone = material("Mountain | slate", (0.30, 0.34, 0.37))
-rock_light = material("Rock | warm grey", (0.48, 0.46, 0.39))
-water = material("River | blue green", (0.16, 0.39, 0.43), 0.28)
-bank = material("River | gravel bank", (0.58, 0.52, 0.38))
-bush_mat = material("Bush | leaves", (0.18, 0.34, 0.16))
-berry_mat = material("Bush | berries", (0.62, 0.12, 0.20))
-trunk_mat = material("Tree | trunk", (0.27, 0.19, 0.12))
-pine_mat = material("Tree | foliage", (0.16, 0.29, 0.20))
+grass = material("Valley | meadow", (0.38, 0.62, 0.25))
+high_grass = material("Valley | upland", (0.55, 0.68, 0.32))
+stone = material("Mountain | slate", (0.43, 0.48, 0.50))
+rock_light = material("Rock | warm grey", (0.64, 0.60, 0.48))
+water = material("River | blue green", (0.20, 0.58, 0.68), 0.28)
+bank = material("River | gravel bank", (0.76, 0.67, 0.46))
+bush_mat = material("Bush | leaves", (0.25, 0.48, 0.18))
+berry_mat = material("Bush | berries", (0.90, 0.16, 0.25))
+trunk_mat = material("Tree | trunk", (0.42, 0.27, 0.15))
+pine_mat = material("Tree | foliage", (0.22, 0.43, 0.25))
 
 def mesh_object(name, verts, faces, mat, smooth=False):
     mesh = bpy.data.meshes.new(name + "Mesh")
@@ -227,12 +227,16 @@ for i in range(26):
 # ---------- Preview camera and lighting (not exported) ----------
 scene = bpy.context.scene
 scene.render.engine = "BLENDER_EEVEE"
-scene.render.resolution_x = 960
-scene.render.resolution_y = 540
+scene.render.resolution_x = 480
+scene.render.resolution_y = 270
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
 scene.render.film_transparent = False
-scene.world.color = (0.42, 0.52, 0.62)
+scene.world.color = (0.62, 0.72, 0.82)
+scene.view_settings.view_transform = "Standard"
+scene.view_settings.look = "Medium High Contrast"
+scene.view_settings.exposure = 0.5
+scene.view_settings.gamma = 1.0
 
 bpy.ops.object.camera_add(location=(27, -34, 29))
 camera = bpy.context.object
@@ -242,12 +246,11 @@ camera.data.type = "ORTHO"
 camera.data.ortho_scale = 49
 scene.camera = camera
 
-bpy.ops.object.light_add(type="AREA", location=(0, -4, 27))
+bpy.ops.object.light_add(type="SUN", location=(0, -4, 27))
 light = bpy.context.object
 light.name = "Valley preview light"
-light.data.energy = 4200
-light.data.shape = "DISK"
-light.data.size = 18
+light.data.energy = 2.0
+light.data.angle = math.radians(18)
 light.rotation_euler = (Vector((0, 0, 0)) - light.location).to_track_quat("-Z", "Y").to_euler()
 
 # ---------- Export generated environment meshes to Godot ----------

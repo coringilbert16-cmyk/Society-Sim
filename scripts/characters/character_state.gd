@@ -124,14 +124,38 @@ func _set_systemic_condition_severity(condition_id: String, value: float) -> voi
 	condition.set_severity(value)
 
 
-## Adds fatigue from physical labor. Intensity is the fatigue-point rate at
-## Endurance 0; higher Endurance proportionally reduces accumulation.
-func apply_labor_fatigue(intensity: float, delta_seconds: float, endurance: float) -> void:
-	if intensity <= 0.0 or delta_seconds <= 0.0:
-		return
-	var normalized_endurance := clampf(endurance, 0.0, 100.0) / 100.0
-	var endurance_factor := 1.0 / (1.0 + normalized_endurance)
-	fatigue += intensity * delta_seconds * endurance_factor
+## Adds fatigue from the physical traits used by an action.
+## Each demand is expressed in that trait's native units and divided by this
+## individual's actual capability. The resulting ratios are averaged into one
+## exertion value; duration converts exertion into fatigue. Endurance therefore
+## contributes through its own demand/capability ratio when the action uses it.
+## Returns the combined exertion value, or zero when no valid demand is supplied.
+func apply_physical_exertion(
+	trait_demands: Dictionary,
+	delta_seconds: float,
+	profile: CharacterProfile
+) -> float:
+	if profile == null or delta_seconds <= 0.0 or trait_demands.is_empty():
+		return 0.0
+	var capabilities := profile.get_physical_trait_capabilities()
+	var total_relative_demand := 0.0
+	var contributing_traits := 0
+	for trait_id in trait_demands:
+		if not capabilities.has(trait_id):
+			continue
+		var demand := maxf(float(trait_demands[trait_id]), 0.0)
+		if demand <= 0.0:
+			continue
+		var capability := maxf(float(capabilities[trait_id]), 0.0)
+		# A positive demand against zero capability represents extreme exertion.
+		var relative_demand := demand / maxf(capability, 0.01)
+		total_relative_demand += relative_demand
+		contributing_traits += 1
+	if contributing_traits == 0:
+		return 0.0
+	var combined_exertion := total_relative_demand / float(contributing_traits)
+	fatigue += combined_exertion * delta_seconds
+	return combined_exertion
 
 
 ## Rest, food, and water each contribute direct fatigue recovery. Amounts are

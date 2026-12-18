@@ -72,9 +72,6 @@ func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void
 func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, height_function: Callable) -> void:
 	var raw_height := float(height_function.call(center.x, center.y))
 	var top_y := maxf(LAYER_HEIGHT, roundf(raw_height / LAYER_HEIGHT) * LAYER_HEIGHT)
-	var slope := _estimate_slope(center, height_function)
-	var top_color := _top_color(top_y, slope)
-
 	var vertices := PackedVector3Array()
 	for i in range(6):
 		var angle := deg_to_rad(float(i) * 60.0)
@@ -100,6 +97,7 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 		neighbor_heights.append(neighbor_height)
 		max_step = maxf(max_step, absf(top_y - neighbor_height))
 	var slope := max_step / 0.2
+	var top_color := _top_color(top_y, slope)
 	for edge in range(6):
 		var neighbor_height := neighbor_heights[edge]
 		if neighbor_height >= top_y - 0.001:

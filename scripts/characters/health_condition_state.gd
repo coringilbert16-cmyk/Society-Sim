@@ -10,6 +10,8 @@ extends Resource
 @export_range(0.0, 100.0, 0.1) var severity: float = 0.0:
 	set(value):
 		severity = clampf(value, 0.0, 100.0)
+## Fraction of body-part efficiency reduced at severity 100 (0–1).
+@export_range(0.0, 1.0, 0.01) var efficiency_impact: float = 0.0
 @export var progression_rate: float = 0.0
 @export var affected_body_parts: Array[String] = []
 @export var is_systemic: bool = false

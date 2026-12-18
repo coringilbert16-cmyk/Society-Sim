@@ -2,7 +2,7 @@
 
 ## Approved innate traits
 
-All 22 proposed traits are approved. Trait values are represented on a normalized 0-100 scale. The scale is a storage convention; actual distributions and population averages are not yet defined.
+All 22 proposed traits are approved. The trait value scale has not yet been selected. The catalog defines which traits exist, not their numeric ranges or population distributions.
 
 ### Physical
 
@@ -59,7 +59,7 @@ These layers must remain distinct in storage and behavior calculations.
 
 Traits may be statistically correlated, but correlations must remain tendencies rather than hard constraints. Unusual combinations must remain possible. No correlation strengths, latent factors, or population distributions have been selected yet.
 
-The current TraitGenerator only creates a neutral 50-value set and validates trait data. It does not randomly generate individuals or assume correlations.
+The current TraitGenerator only validates supplied trait data. It does not assign defaults, randomly generate individuals, or assume correlations.
 
 ## Implementation boundary
 

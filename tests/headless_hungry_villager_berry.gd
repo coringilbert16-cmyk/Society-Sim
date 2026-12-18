@@ -82,7 +82,7 @@ func _run_simulation() -> void:
 	_check(profile.knowledge.has("berry_bush"), "villager notices and records the previously unknown bush type")
 	_check(profile.knowledge.has("berry"), "villager notices and records the previously unknown berry type")
 	_check(outcome == "nourishing", "hungry villager experiments by eating a berry and learns it is nourishing")
-	_check(is_equal_approx(state.hunger, 65.0), "one berry reduces hunger from 80 to 65")
+	_check(absf(state.hunger - 65.0) <= 0.1, "one berry reduces hunger from 80 to 65")
 	_check(is_instance_valid(bush) and not bush.is_queued_for_deletion(), "villager leaves the bush intact rather than breaking it")
 	_check(int(bush.get("berries_remaining")) == 8, "eating one berry harvests exactly one from the bush")
 

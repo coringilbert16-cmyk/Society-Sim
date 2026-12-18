@@ -33,7 +33,7 @@ func _check(condition: bool, message: String) -> void:
 func _run_tests() -> void:
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")
-	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("speed"), "Strength, Endurance, and Speed are physical traits")
+	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("speed"), "Strength, Endurance, Agility, and Speed are physical traits")
 	_check(not physical_traits.has("sight") and not physical_traits.has("hearing") and not physical_traits.has("smell"), "sensory traits are not classified as physical")
 	_check(perception_traits.has("sight") and perception_traits.has("hearing") and perception_traits.has("smell"), "Sight, Hearing, and Smell belong to Perception")
 
@@ -48,6 +48,12 @@ func _run_tests() -> void:
 	_check(is_equal_approx(endurance_profile.get_endurance(), 4.5), "character profile exposes baseline Endurance")
 	var default_endurance_profile := CharacterProfile.new()
 	_check(is_equal_approx(default_endurance_profile.get_endurance(), 2.0), "Endurance accessor preserves the prototype fallback")
+
+	var agility_profile := CharacterProfile.new()
+	agility_profile.innate_traits["agility"] = 4.5
+	_check(is_equal_approx(agility_profile.get_agility(), 4.5), "character profile exposes baseline Agility")
+	var default_agility_profile := CharacterProfile.new()
+	_check(is_equal_approx(default_agility_profile.get_agility(), 2.0), "Agility accessor preserves the prototype fallback")
 
 	var world := TestWorld.new()
 	root.add_child(world)

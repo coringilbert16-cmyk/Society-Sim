@@ -70,24 +70,16 @@ func _record_visible_discoveries() -> void:
 	# Hungry meeple are drawn toward fruit-like visual cues; otherwise they
 	# investigate the nearest unfamiliar object they have not experimented on.
 	var target := _find_experiment_target(visible_objects)
-	if target != null:
-		if global_position.distance_to(target.global_position) > 2.2:
-			wander_target = target.global_position
-			wander_clock = 3.0
-			return
+	if target == null:
+		return
+	if global_position.distance_to(target.global_position) > 2.2:
+		wander_target = target.global_position
+		wander_clock = 3.0
+		return
 
-	# Experiments happen only at close range. Each individual tries each method
-	# at most once per object instance, so failed attempts do not loop forever.
-	for object in visible_objects:
-		if not is_instance_valid(object):
-			continue
-		if object == self or global_position.distance_to(object.global_position) > 2.2:
-			continue
-		if str(object.get_meta("object_type_id", "")) == "meeple":
-			continue
-		if _attempt_experiment(object, registry):
-			interaction_clock = 2.0
-			return
+	# Each individual tries each method at most once per object instance.
+	if _attempt_experiment(target, registry):
+		interaction_clock = 2.0
 
 
 func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:

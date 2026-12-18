@@ -4,7 +4,7 @@
 
 All 22 proposed traits are approved. The trait value scale has not yet been selected. The catalog defines which traits exist, not their numeric ranges or population distributions.
 
-Trait values represent an individual's natural baseline characteristics. Temporary conditions such as fatigue, injury, and illness affect actual performance separately; they do not overwrite the baseline trait.
+Trait values represent an individual's natural baseline characteristics. Health conditions and other temporary states affect actual performance separately; they do not overwrite the baseline trait.
 
 ### Physical
 
@@ -13,25 +13,19 @@ Trait values represent an individual's natural baseline characteristics. Tempora
 | Strength | Capacity to exert physical force; lifting/carrying capacity; force applied when pushing, pulling, breaking, or physically attacking |
 | Endurance | Capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases |
 | Agility | Coordination and controlled maneuverability, including dodging, navigating difficult terrain and narrow spaces, jumping, and climbing |
-| Constitution | Resilience to illness and injury, and general physical recovery |
+| Constitution | Resistance to illness and disease; resilience to physical injury; recovery from illness and injury; general physical resilience under adverse conditions; rate at which the exposure meter fills and drains |
 | Speed | How quickly an individual can move from one place to another |
 
 Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
 
-#### Endurance and fatigue
+#### Endurance
 
 Endurance is an innate baseline trait. It influences:
 - How long an individual can perform physically demanding activities before becoming fatigued.
 - How quickly fatigue accumulates during physical exertion.
-- How effectively an individual maintains physical performance as fatigue increases.
+- How effectively an individual maintains performance as fatigue increases.
 
-Fatigue recovery is a separate outcome, not an effect determined by Endurance alone. Recovery is influenced by:
-- **Endurance:** contributes to the individual's capacity to recover from sustained exertion.
-- **Strength:** contributes to recovery, particularly following strength-intensive activity.
-- **Constitution:** contributes general physical resilience and recovery capacity.
-- **Current fatigue:** the individual's current level of fatigue also influences recovery.
-
-The current fatigue level is a temporary condition stored in CharacterState. It does not change the individual's baseline Endurance, Strength, or Constitution. No recovery formula, weighting, or numeric scale has been selected.
+Fatigue is a health condition. Its definition and mechanics have not yet been designed. Endurance's influence on exertion and fatigue remains an intended trait relationship; it does not establish the definition, storage, or mechanics of fatigue.
 
 #### Agility
 
@@ -45,6 +39,17 @@ Agility is an innate baseline trait describing coordination and controlled maneu
 - **Narrow-space navigation:** ability to maneuver through tight or confined spaces.
 
 Agility does not define movement speed, physical force, or endurance. No numeric scale, weighting, or action formula has been selected.
+
+#### Constitution
+
+Constitution is an innate baseline trait describing general physical resilience. It influences:
+- **Illness and disease resistance:** how resistant an individual is to becoming ill when exposed to disease or illness-causing conditions.
+- **Injury resilience:** ability to withstand and remain functional under physical injury.
+- **Recovery:** ability to recover from illness and physical injury.
+- **General resilience:** ability to withstand adverse physical conditions.
+- **Exposure meter:** how quickly exposure accumulates (fills) and dissipates (drains).
+
+The exposure meter's specific meaning and mechanics, as well as Constitution's exact influence on its fill and drain rates, remain to be defined. No numeric scale, weighting, or formula has been selected.
 
 ### Perception
 
@@ -87,7 +92,7 @@ Generosity and Selfishness are separate traits, not opposite ends of one value.
 
 - **Innate traits:** relatively stable baseline characteristics assigned to an individual.
 - **Developed characteristics:** skills, knowledge, and learned habits accumulated through experience.
-- **Current state:** changing needs, emotions, stress, fatigue, and injuries.
+- **Current state and health conditions:** changing needs, conditions, emotions, and injuries.
 
 These layers must remain distinct in storage and behavior calculations.
 
@@ -99,6 +104,6 @@ The current TraitGenerator only validates supplied trait data. It does not assig
 
 ## Implementation boundary
 
-Trait definitions establish intended influences, not numerical formulas. No trait scale, combat damage formula, damage-resistance formula, fatigue accumulation/recovery formula, or population distribution has been selected.
+Trait definitions establish intended influences, not numerical formulas. No trait scale, combat damage formula, damage-resistance formula, fatigue mechanics, exposure-meter formula, or population distribution has been selected.
 
 The current implementation may consume Strength where a system already uses physical force (such as breaking resistance and carrying capacity). Combat and damage-resistance systems will consume Strength when those systems are implemented; Strength must remain a contributing factor rather than the only determinant of resistance.

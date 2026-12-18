@@ -8,8 +8,6 @@ const WORLD_HALF_WIDTH := 32.0
 const WORLD_HALF_LENGTH := 32.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var terrain_material: StandardMaterial3D
-var river_material: StandardMaterial3D
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -76,41 +74,6 @@ func _river_center(z: float) -> float:
 	return lerpf(5.0, -5.0, progress) + sin(progress * PI * 2.0) * 2.2
 
 
-func _create_river() -> void:
-	river_material = StandardMaterial3D.new()
-	river_material.albedo_color = Color(0.16, 0.43, 0.57, 0.92)
-	river_material.roughness = 0.22
-	river_material.metallic = 0.08
-
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments := 320
-	for i in range(segments):
-		var z0 := -WORLD_HALF_LENGTH + float(i) * (WORLD_HALF_LENGTH * 2.0 / segments)
-		var z1 := -WORLD_HALF_LENGTH + float(i + 1) * (WORLD_HALF_LENGTH * 2.0 / segments)
-		var center0 := _river_center(z0)
-		var center1 := _river_center(z1)
-		var tangent := Vector3(center1 - center0, 0.0, z1 - z0).normalized()
-		var side := Vector3(-tangent.z, 0.0, tangent.x) * 1.4
-		var p0 := Vector3(center0, get_terrain_height(center0, z0) + 0.28, z0)
-		var p1 := Vector3(center1, get_terrain_height(center1, z1) + 0.28, z1)
-		var a := p0 - side
-		var b := p0 + side
-		var c := p1 + side
-		var d := p1 - side
-		surface.add_vertex(a)
-		surface.add_vertex(b)
-		surface.add_vertex(c)
-		surface.add_vertex(a)
-		surface.add_vertex(c)
-		surface.add_vertex(d)
-	surface.generate_normals()
-	var water := MeshInstance3D.new()
-	water.mesh = surface.commit()
-	water.material_override = river_material
-	add_child(water)
-
-
 func _create_resources() -> void:
 	berry_material = _material(Color(0.22, 0.39, 0.17))
 	var leaf_material := _material(Color(0.32, 0.49, 0.22))
@@ -126,8 +89,8 @@ func _create_resources() -> void:
 		var x: float = rng.randf_range(-20.0, 20.0)
 		var z: float = rng.randf_range(-28.0, 28.0)
 		var river_distance: float = absf(x - _river_center(z))
-		if river_distance < 13.0:
-			x += 17.0 if x >= _river_center(z) else -17.0
+		if river_distance < 2.5:
+			x += 2.8 if x >= _river_center(z) else -2.8
 		bush.position = Vector3(x, get_terrain_height(x, z), z)
 		add_child(bush)
 		var shrub := MeshInstance3D.new()

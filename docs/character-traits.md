@@ -4,19 +4,29 @@
 
 All 22 proposed traits are approved. The trait value scale has not yet been selected. The catalog defines which traits exist, not their numeric ranges or population distributions.
 
+Trait values represent an individual's natural baseline characteristics. Temporary conditions such as fatigue, injury, and illness affect actual performance separately; they do not overwrite the baseline trait.
+
 ### Physical
 
 | Trait | Intended influence |
 |---|---|
-| Strength | Physical force and lifting/carrying capacity |
-| Endurance | Sustained activity and fatigue resistance |
+| Strength | Capacity to exert physical force; lifting/carrying capacity; force applied when pushing, pulling, breaking, or physically attacking |
+| Endurance | Sustaining physical activity and resisting fatigue |
 | Agility | Coordination, balance, and maneuverability |
 | Constitution | Resilience to illness and injury, and recovery |
-| Sight | Visual detection of detail and distance |
-| Hearing | Sound detection, including faint sounds and direction |
+| Speed | How quickly an individual can move from one place to another |
+
+Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
+
+### Perception
+
+| Trait | Intended influence |
+|---|---|
+| Sight | Visual detection of detail and objects at a distance |
+| Hearing | Detection of sounds, including faint sounds and their direction |
 | Smell | Detection and distinction of scents |
 
-Physical traits may affect both what an individual can do and how well they withstand environmental and survival pressures.
+Sensory traits govern what information an individual can detect. The cognitive trait Perception governs interpretation and understanding of detected information.
 
 ### Cognitive
 
@@ -28,8 +38,6 @@ Physical traits may affect both what an individual can do and how well they with
 | Planning | Anticipating needs and organizing future actions |
 | Perception | Interpreting information detected by the senses |
 | Creativity | Developing novel ideas and approaches |
-
-Sight, hearing, and smell govern sensory detection. Perception governs interpretation of detected information.
 
 ### Temperament
 
@@ -49,7 +57,7 @@ Generosity and Selfishness are separate traits, not opposite ends of one value.
 
 ## Separate data layers
 
-- **Innate traits:** relatively stable characteristics assigned to an individual.
+- **Innate traits:** relatively stable baseline characteristics assigned to an individual.
 - **Developed characteristics:** skills, knowledge, and learned habits accumulated through experience.
 - **Current state:** changing needs, emotions, stress, fatigue, and injuries.
 
@@ -63,4 +71,6 @@ The current TraitGenerator only validates supplied trait data. It does not assig
 
 ## Implementation boundary
 
-This is a data foundation only. It does not yet connect traits to villager movement, survival needs, decisions, actions, social behavior, or visual appearance. Those systems will consume the profile later.
+Trait definitions establish intended influences, not numerical formulas. No trait scale, combat damage formula, damage-resistance formula, or population distribution has been selected.
+
+The current implementation may consume Strength where a system already uses physical force (such as breaking resistance and carrying capacity). Combat and damage-resistance systems will consume Strength when those systems are implemented; Strength must remain a contributing factor rather than the only determinant of resistance.

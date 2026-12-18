@@ -8,7 +8,7 @@ from mathutils import Vector
 # Run this script from its saved location inside Society-Sim/blender/scripts.
 
 random.seed(27)
-VOXEL = 0.8
+VOXEL = 0.4
 ROOT = None
 
 def find_root(path):
@@ -170,7 +170,7 @@ def ground_height(x,y):
     return max(1.0, 2.0+side+rear+rolling+hill)
 
 terrain_vox=[]
-half=64
+half=128
 for gx in range(-half,half):
     for gy in range(-half,half):
         x,y=gx*VOXEL,gy*VOXEL
@@ -200,8 +200,8 @@ river = cube_mesh("Voxel River", river_vox, MATS["water"], size=VOXEL)
 # Distant mountain silhouettes: layered, irregular voxel massifs, well beyond the meadow.
 mountain_vox=[]
 for peak_x, peak_y, height, spread in [(-56,88,34,17),(-25,96,43,20),(12,101,38,19),(47,91,46,22),(78,85,31,18)]:
-    for gx in range(-90,91):
-        for gy in range(72,116):
+    for gx in range(-180,181):
+        for gy in range(144,232):
             x,y=gx*VOXEL,gy*VOXEL
             base=ground_height(max(-50,min(50,x)),60)
             radial=((x-peak_x*VOXEL)**2+(y-peak_y*VOXEL)**2)/(spread*VOXEL)**2

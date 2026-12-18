@@ -233,6 +233,8 @@ def scatter(source, count, x_range, y_range, scale_range=(.7,1.3), avoid_river=T
         inst.scale=(s,s,s)
         inst.rotation_euler[2]=random.random()*math.tau
         inst["society_sim_generated"]=True
+        inst.hide_render=False
+        inst.hide_viewport=False
     source.hide_render=True
     source.hide_viewport=True
 

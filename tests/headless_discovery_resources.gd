@@ -19,7 +19,7 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
-	call_deferred("_run_tests")
+	_run_tests()
 
 
 func _check(condition: bool, message: String) -> void:
@@ -74,9 +74,8 @@ func _run_tests() -> void:
 	bush.add_child(berry)
 	registry.observe_object(first, berry)
 	var broke_bush := registry.attempt_break(first, bush)
-	await process_frame
 	_check(broke_bush, "berry bush can be broken")
-	_check(not is_instance_valid(bush), "broken bush is removed")
+	_check(bush.is_queued_for_deletion(), "broken bush is removed")
 	_check(not first.knowledge.has("material_plant_fiber"), "released material is not automatically understood")
 	_check(int(first.inventory.get("plant_fiber", 0)) == 0, "breaking does not directly add inventory")
 	var fiber_pickups := 0
@@ -98,7 +97,6 @@ func _run_tests() -> void:
 			break
 	var second_fiber := world.spawn_resource_pickup("plant_fiber", first_pickup.position + Vector3(0.2, 0.0, 0.2))
 	var collected := registry.attempt_pickup(first, first_pickup, 2)
-	await process_frame
 	_check(collected == 2, "stronger pickup batch collects two actual nearby pieces")
 	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only collected pieces enter inventory")
 
@@ -114,8 +112,7 @@ func _run_tests() -> void:
 	var knockdown := registry.attempt_break(first, tree, 2.0)
 	_check(knockdown and str(tree.get_meta("break_stage")) == "fallen_tree", "sufficient strength knocks down a tree without breaking it apart")
 	var fell_break := registry.attempt_break(first, tree, 2.0)
-	await process_frame
-	_check(fell_break and not is_instance_valid(tree), "fallen tree can be broken separately")
+	_check(fell_break and tree.is_queued_for_deletion(), "fallen tree can be broken separately")
 	var wood_count := 0
 	for child in world.get_children():
 		if child is Node3D and str(child.get_meta("resource_material_id", "")) == "wood":
@@ -131,13 +128,11 @@ func _run_tests() -> void:
 	var state := CharacterState.new()
 	state.hunger = 40.0
 	var ate := registry.attempt_eat(first, state, food)
-	await process_frame
-	_check(ate and not is_instance_valid(food), "food can be eaten")
+	_check(ate and food.is_queued_for_deletion(), "food can be eaten")
 	_check(is_equal_approx(state.hunger, 25.0), "eating applies the nutrition effect")
 	_check(first.knowledge["food_test"]["evidence"].size() == 1, "eating records individual evidence")
 
-	world.queue_free()
-	await process_frame
+	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")
 		quit(0)

@@ -54,6 +54,17 @@ func get_speed() -> float:
 	return float(innate_traits.get("speed", DEFAULT_SPEED_METRES_PER_SECOND))
 
 
+## Returns each physical trait's actual capability in its native scale.
+func get_physical_trait_capabilities() -> Dictionary:
+	return {
+		"strength": get_strength(),
+		"endurance": get_endurance(),
+		"agility": get_agility(),
+		"constitution": get_constitution(),
+		"speed": get_speed()
+	}
+
+
 func add_experience_record(experience: CharacterExperience) -> bool:
 	if experience == null:
 		return false

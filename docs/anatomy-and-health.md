@@ -25,7 +25,7 @@ Each individual owns a separate state record for every basic body part. Each rec
 - **Efficiency:** normalized from 0.0 to 1.0, where 1.0 is the unimpeded reference state.
 - **Conditions:** references to condition instances that affect that part.
 
-Integrity and efficiency are stored independently. Conditions can influence efficiency; however, no automatic integrity-to-efficiency conversion or condition-effect formula has been selected.
+Integrity and base efficiency are stored independently. Each condition can specify an efficiency impact at full severity. Effective efficiency applies each condition's severity-scaled impact multiplicatively, so multiple conditions compound without changing the stored base efficiency. No automatic integrity-to-efficiency conversion is used.
 
 ## Health conditions
 
@@ -43,7 +43,7 @@ Condition severity is normalized from 0 to 100. Progression is a signed change i
 
 Fatigue and exposure are systemic health conditions owned by the individual, not innate traits. Both use the shared 0–100 condition-severity scale.
 
-Fatigue increases through physical labor. Greater labor intensity produces more fatigue, while higher Endurance reduces accumulation. Rest, food, and water each reduce fatigue. The basic state interface accepts labor intensity, elapsed time, and Endurance for accumulation, and separate recovery contributions for rest, food, and water. Detailed activity-specific rates and consumption values remain deferred.
+Fatigue increases through physical labor. Greater labor intensity produces more fatigue, while higher Endurance reduces accumulation. Rest, food, and water each reduce fatigue. The basic state interface accepts labor intensity, elapsed time, and Endurance for accumulation, and separate recovery contributions for rest, food, and water. Food items can specify a `fatigue_recovery` amount in their consumption effect. Water recovery is exposed through the same state API; a drinking interaction is not yet implemented. Detailed activity-specific rates and consumption values remain deferred.
 
 Exposure is also stored as a systemic health condition. Environmental systems change its severity; detailed environmental and Constitution-based rate calculations remain deferred.
 
@@ -68,7 +68,6 @@ Innate traits remain in CharacterProfile. Body-part condition records and health
 - Damage types, severity, and how damage changes integrity.
 - How conditions alter efficiency and how multiple effects combine.
 - Context-specific localization rules for each damage source.
-- Detailed efficiency effects and aggregation of multiple condition effects.
 - A derived overall-health calculation from condition severity.
 - Which capabilities depend on which body parts.
 - Resistance, recovery, healing, and treatment calculations.

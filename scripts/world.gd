@@ -63,10 +63,10 @@ func _setup_lighting() -> void:
 
 
 func _create_terrain() -> void:
-	var voxel_terrain := VoxelTerrainScript.new()
+	var voxel_terrain: Node3D = VoxelTerrainScript.new() as Node3D
 	voxel_terrain.name = "VoxelTerrain"
 	add_child(voxel_terrain)
-	voxel_terrain.generate(Callable(self, "get_terrain_height"), Callable(self, "_river_center"))
+	voxel_terrain.call("generate", Callable(self, "get_terrain_height"), Callable(self, "_river_center"))
 
 
 func _river_center(z: float) -> float:

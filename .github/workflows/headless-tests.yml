@@ -20,3 +20,5 @@ jobs:
         run: godot --headless --editor --path . --quit
       - name: Run discovery and resource tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/headless_discovery_resources.gd
+      - name: Run hungry villager berry encounter simulation
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/headless_hungry_villager_berry.gd

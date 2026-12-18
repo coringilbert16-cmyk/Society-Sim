@@ -253,6 +253,7 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 	var effect: Dictionary = object.get_meta("consumption_effect", {})
 	var nutrition := maxf(0.0, float(effect.get("nutrition", 0.0)))
 	var damage := maxf(0.0, float(effect.get("damage", 0.0)))
+	var poisonous := bool(effect.get("poisonous", damage > 0.0))
 	state.hunger = maxf(0.0, state.hunger - nutrition)
 	if damage > 0.0:
 		state.apply_damage(damage)
@@ -273,7 +274,7 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 		"outcome": outcome,
 		"nutrition": nutrition,
 		"damage": damage,
-		"poisonous": damage > 0.0,
+		"poisonous": poisonous,
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 	})
 	object.queue_free()

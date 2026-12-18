@@ -38,17 +38,35 @@ func _run_tests() -> void:
 	_check(anatomy_state.get_body_part("heart") == null, "internal organs are not included in the starting anatomy")
 	var left_hand = anatomy_state.get_body_part("left_hand")
 	_check(is_equal_approx(left_hand.integrity, 1.0) and is_equal_approx(left_hand.efficiency, 1.0), "new body parts start at the unimpeded reference state")
-	_check(anatomy_state.add_body_part_condition("left_hand", {"type": "test_condition"}), "a descriptive condition can be associated with a body part")
-	_check(left_hand.conditions.size() == 1 and anatomy_state.get_body_part("right_hand").conditions.is_empty(), "body-part conditions remain localized to the selected part")
-	_check(anatomy_state.remove_body_part_condition("left_hand", 0), "a body-part condition can be removed by record index")
-	_check(not anatomy_state.add_body_part_condition("unknown_part", {"type": "test"}), "conditions cannot be attached to undefined anatomy")
+	var fall_condition := HealthConditionState.new()
+	fall_condition.condition_id = "fall_injury"
+	fall_condition.severity = 1.0
+	fall_condition.progression_rate = 0.0
+	fall_condition.affected_body_parts = ["left_thigh", "left_lower_leg", "left_foot", "right_thigh", "right_lower_leg", "right_foot"]
+	_check(anatomy_state.add_health_condition(fall_condition), "a context-specific condition can affect the body parts identified by its source")
+	_check(anatomy_state.get_body_part("left_foot").conditions.has(fall_condition) and anatomy_state.get_body_part("right_foot").conditions.has(fall_condition), "one condition instance can be shared by multiple affected body parts")
+	_check(anatomy_state.get_body_part("left_hand").conditions.is_empty(), "a fall condition does not automatically affect unrelated body parts")
+	_check(anatomy_state.remove_health_condition(0), "a multi-part condition can be removed from the individual")
+	_check(anatomy_state.get_body_part("left_foot").conditions.is_empty() and anatomy_state.get_body_part("right_foot").conditions.is_empty(), "removing a condition clears all of its body-part references")
+	var systemic_condition := HealthConditionState.new()
+	systemic_condition.condition_id = "systemic_illness"
+	systemic_condition.is_systemic = true
+	_check(anatomy_state.add_health_condition(systemic_condition), "systemic conditions can exist without a localized body part")
+	_check(anatomy_state.health_conditions.size() == 1 and anatomy_state.get_body_part("left_foot").conditions.is_empty(), "systemic conditions are tracked at individual level")
+	_check(not anatomy_state.add_health_condition(HealthConditionState.new()), "a condition without a location must be explicitly systemic")
+	_check(anatomy_state.remove_health_condition(0), "systemic conditions can be removed")
+	var invalid_condition := HealthConditionState.new()
+	invalid_condition.affected_body_parts = ["unknown_part"]
+	_check(not anatomy_state.add_health_condition(invalid_condition), "conditions cannot reference undefined anatomy")
+	var left_hand = anatomy_state.get_body_part("left_hand")
 	left_hand.set_integrity(-0.5)
 	left_hand.set_efficiency(1.5)
 	_check(is_equal_approx(left_hand.integrity, 0.0) and is_equal_approx(left_hand.efficiency, 1.0), "integrity and efficiency remain within their normalized bounds")
 	var second_anatomy_state := CharacterState.new()
 	second_anatomy_state.get_body_part("left_hand").set_integrity(0.4)
 	_check(is_equal_approx(anatomy_state.get_body_part("left_hand").integrity, 0.0), "body-part condition state is independent between individuals")
-	_check(is_equal_approx(anatomy_state.health, 100.0), "legacy prototype health meter remains independent of the new anatomy records")
+	_check(is_equal_approx(anatomy_state.get_health_summary(), 100.0), "health summary is not a life/death qualifier and remains separate from anatomy until aggregation is defined")
+
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")

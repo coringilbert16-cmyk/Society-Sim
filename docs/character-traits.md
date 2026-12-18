@@ -11,12 +11,27 @@ Trait values represent an individual's natural baseline characteristics. Tempora
 | Trait | Intended influence |
 |---|---|
 | Strength | Capacity to exert physical force; lifting/carrying capacity; force applied when pushing, pulling, breaking, or physically attacking |
-| Endurance | Sustaining physical activity and resisting fatigue |
+| Endurance | Capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases |
 | Agility | Coordination, balance, and maneuverability |
-| Constitution | Resilience to illness and injury, and recovery |
+| Constitution | Resilience to illness and injury, and general physical recovery |
 | Speed | How quickly an individual can move from one place to another |
 
 Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
+
+#### Endurance and fatigue
+
+Endurance is an innate baseline trait. It influences:
+- How long an individual can perform physically demanding activities before becoming fatigued.
+- How quickly fatigue accumulates during physical exertion.
+- How effectively an individual maintains physical performance as fatigue increases.
+
+Fatigue recovery is a separate outcome, not an effect determined by Endurance alone. Recovery is influenced by:
+- **Endurance:** contributes to the individual's capacity to recover from sustained exertion.
+- **Strength:** contributes to recovery, particularly following strength-intensive activity.
+- **Constitution:** contributes general physical resilience and recovery capacity.
+- **Current fatigue:** the individual's current level of fatigue also influences recovery.
+
+The current fatigue level is a temporary condition stored in CharacterState. It does not change the individual's baseline Endurance, Strength, or Constitution. No recovery formula, weighting, or numeric scale has been selected.
 
 ### Perception
 
@@ -71,6 +86,6 @@ The current TraitGenerator only validates supplied trait data. It does not assig
 
 ## Implementation boundary
 
-Trait definitions establish intended influences, not numerical formulas. No trait scale, combat damage formula, damage-resistance formula, or population distribution has been selected.
+Trait definitions establish intended influences, not numerical formulas. No trait scale, combat damage formula, damage-resistance formula, fatigue accumulation/recovery formula, or population distribution has been selected.
 
 The current implementation may consume Strength where a system already uses physical force (such as breaking resistance and carrying capacity). Combat and damage-resistance systems will consume Strength when those systems are implemented; Strength must remain a contributing factor rather than the only determinant of resistance.

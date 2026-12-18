@@ -12,8 +12,14 @@ var terrain_material: StandardMaterial3D
 var river_material: StandardMaterial3D
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
+var camera_pivot: Node3D
+var world_camera: Camera3D
 var camera_move_speed: float = 55.0
 var camera_rotate_speed: float = 1.4
+var mouse_look_sensitivity: float = 0.005
+var camera_dragging: bool = false
+var camera_pitch: float = 0.0
+var camera_distance: float = 344.0
 
 func _ready() -> void:
 	rng.seed = 481516
@@ -246,12 +252,39 @@ func _setup_camera() -> void:
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
 
-	var camera := Camera3D.new()
-	camera.position = Vector3(0.0, 205.0, 275.0)
-	camera.fov = 48.0
-	camera.look_at(Vector3(0.0, 5.0, 0.0), Vector3.UP)
-	camera.current = true
-	camera_rig.add_child(camera)
+	camera_pivot = Node3D.new()
+	camera_pivot.name = "CameraPivot"
+	camera_rig.add_child(camera_pivot)
+
+	world_camera = Camera3D.new()
+	world_camera.name = "WorldCamera"
+	world_camera.position = Vector3(0.0, 205.0, 275.0)
+	world_camera.fov = 48.0
+	world_camera.look_at(Vector3.ZERO, Vector3.UP)
+	world_camera.current = true
+	camera_pivot.add_child(world_camera)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse_button := event as InputEventMouseButton
+		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
+			camera_dragging = mouse_button.pressed
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if camera_dragging else Input.MOUSE_MODE_VISIBLE
+		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_camera(-18.0)
+		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_camera(18.0)
+	elif event is InputEventMouseMotion and camera_dragging:
+		var mouse_motion := event as InputEventMouseMotion
+		camera_rig.rotate_y(-mouse_motion.relative.x * mouse_look_sensitivity)
+		camera_pitch = clampf(camera_pitch - mouse_motion.relative.y * mouse_look_sensitivity, -1.35, 1.35)
+		camera_pivot.rotation.x = camera_pitch
+
+
+func _zoom_camera(amount: float) -> void:
+	camera_distance = clampf(camera_distance + amount, 45.0, 650.0)
+	world_camera.position = world_camera.position.normalized() * camera_distance
 
 
 func _process(delta: float) -> void:
@@ -271,6 +304,11 @@ func _process(delta: float) -> void:
 	if movement.length_squared() > 0.0:
 		movement = movement.normalized()
 		camera_rig.global_position += camera_rig.global_basis * Vector3(movement.x, 0.0, movement.z) * camera_move_speed * delta
+
+	if Input.is_key_pressed(KEY_PAGEUP):
+		camera_rig.position.y += camera_move_speed * delta
+	if Input.is_key_pressed(KEY_PAGEDOWN):
+		camera_rig.position.y -= camera_move_speed * delta
 
 	if Input.is_key_pressed(KEY_Q):
 		camera_rig.rotate_y(camera_rotate_speed * delta)

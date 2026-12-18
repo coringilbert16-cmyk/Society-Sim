@@ -5,6 +5,7 @@ const VisionScript = preload("res://scripts/characters/vision.gd")
 var vision: Node3D
 var world: Node3D
 var character_state: CharacterState
+var character_profile: CharacterProfile
 var wander_target := Vector3.ZERO
 var wander_clock := 0.0
 var walk_speed := 2.0
@@ -17,6 +18,12 @@ func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
 	position = spawn
 	walk_speed = 1.5 + float(id % 5) * 0.16
 	character_state = CharacterState.new()
+	character_profile = CharacterProfile.new()
+	character_profile.character_id = "meeple_%02d" % (id + 1)
+	character_profile.display_name = "Meeple %02d" % (id + 1)
+	set_meta("object_type_id", "meeple")
+	set_meta("discovery_instance_id", character_profile.character_id)
+	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
@@ -38,14 +45,26 @@ func _process(delta: float) -> void:
 		position.y = world.get_terrain_height(position.x, position.z)
 		rotation.y = atan2(-direction.x, -direction.z)
 
+	_record_visible_discoveries()
+
+
+func _record_visible_discoveries() -> void:
+	if vision == null or character_profile == null:
+		return
+	var registry := world.get("world_knowledge") as WorldKnowledge
+	if registry == null:
+		return
+	var visible_objects: Array[Node3D] = vision.call("get_visible_objects")
+	for object in visible_objects:
+		registry.observe_object(character_profile, object)
+
 
 func _choose_new_target() -> void:
 	wander_clock = randf_range(3.0, 8.0)
 	wander_target = Vector3(
 		clampf(position.x + randf_range(-12.0, 12.0), -55.0, 55.0),
 		0.0,
-		clampf(position.z + randf_range(-10.0, 10.0), -27.0, 27.0
-	)
+		clampf(position.z + randf_range(-10.0, 10.0), -27.0, 27.0)
 	)
 
 

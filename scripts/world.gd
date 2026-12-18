@@ -105,7 +105,8 @@ func _create_resources() -> void:
 		bush.set_meta("object_type_id", "berry_bush")
 		bush.set_meta("discovery_instance_id", "berry_bush_%02d" % i)
 		bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
-		bush.set_meta("break_yields", {"plant_fiber": 2, "wood": 1})
+		bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
+		bush.set_meta("break_stage", "intact")
 		var x: float = rng.randf_range(-48.0, 48.0)
 		var z: float = rng.randf_range(-58.0, 58.0)
 		if absf(x - _river_center(z)) < 5.0:
@@ -142,6 +143,20 @@ func _create_resources() -> void:
 		add_child(rock)
 
 
+func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
+	var pickup := Node3D.new()
+	pickup.name = "Resource_%s" % material_id.capitalize()
+	pickup.set_script(load("res://scripts/resource_pickup.gd"))
+	pickup.set_meta("resource_material_id", material_id)
+	pickup.set_meta("object_type_id", "material_" + material_id)
+	pickup.set_meta("discovery_instance_id", "resource_%s_%d" % [material_id, pickup.get_instance_id()])
+	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
+	pickup.add_to_group("perceivable")
+	pickup.global_position = at
+	add_child(pickup)
+	return pickup
+
+
 func _add_voxel_bush(parent: Node3D) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -171,6 +186,7 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		berry.set_meta("discovery_instance_id", "%s_berry_%02d" % [str(parent.get_meta("discovery_instance_id")), berry_index + 1])
 		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit", "visual_hints": ["small", "red", "fruit_like"]})
 		berry.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
+		berry.set_meta("resource_material_id", "berries")
 		var berry_mesh := SphereMesh.new()
 		berry_mesh.radius = 0.09
 		berry_mesh.height = 0.18
@@ -186,7 +202,9 @@ func _add_tree(at: Vector3, scale_factor: float) -> void:
 	tree.set_meta("object_type_id", "tree")
 	tree.set_meta("discovery_instance_id", "tree_%d" % tree.get_instance_id())
 	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown", "visual_hints": ["tall", "woody", "leafy"]})
-	tree.set_meta("break_yields", {"wood": 3, "plant_fiber": 1})
+	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
+	tree.set_meta("break_stage", "standing_tree")
+	tree.set_meta("break_resistance", 2.0)
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
 	add_child(tree)

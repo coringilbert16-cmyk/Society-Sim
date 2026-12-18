@@ -13,7 +13,7 @@ extends Resource
 @export var memories: Array[Dictionary] = []
 @export var relationships: Dictionary = {}
 
-## Material carried by this individual, keyed by discovered material name.
+## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
 
 

@@ -8,17 +8,17 @@ func _ready() -> void:
 	var mesh: Mesh
 	match material_id:
 		"sticks":
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = 0.045
-			cylinder.bottom_radius = 0.045
-			cylinder.height = 0.75
-			mesh = cylinder
+			var stick_mesh := CylinderMesh.new()
+			stick_mesh.top_radius = 0.045
+			stick_mesh.bottom_radius = 0.045
+			stick_mesh.height = 0.75
+			mesh = stick_mesh
 		"wood":
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = 0.12
-			cylinder.bottom_radius = 0.12
-			cylinder.height = 0.8
-			mesh = cylinder
+			var log_mesh := CylinderMesh.new()
+			log_mesh.top_radius = 0.12
+			log_mesh.bottom_radius = 0.12
+			log_mesh.height = 0.8
+			mesh = log_mesh
 		"plant_fiber":
 			var fiber := BoxMesh.new()
 			fiber.size = Vector3(0.22, 0.12, 0.22)

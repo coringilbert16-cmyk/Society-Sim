@@ -8,8 +8,11 @@ var character_state: CharacterState
 var character_profile: CharacterProfile
 var wander_target := Vector3.ZERO
 var wander_clock := 0.0
+var interaction_clock := 0.0
+var attempted_interactions: Dictionary = {}
 var walk_speed := 2.0
 var villager_id := 0
+
 
 func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
 	add_to_group("perceivable")
@@ -34,6 +37,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
 func _process(delta: float) -> void:
 	character_state.advance_time(delta)
 	wander_clock -= delta
+	interaction_clock = maxf(0.0, interaction_clock - delta)
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
 		_choose_new_target()
 
@@ -54,9 +58,75 @@ func _record_visible_discoveries() -> void:
 	var registry := world.get("world_knowledge") as WorldKnowledge
 	if registry == null:
 		return
+
 	var visible_objects: Array[Node3D] = vision.call("get_visible_objects")
 	for object in visible_objects:
-		registry.observe_object(character_profile, object)
+		if is_instance_valid(object):
+			registry.observe_object(character_profile, object)
+
+	if interaction_clock > 0.0:
+		return
+
+	# Hungry meeple are drawn toward fruit-like visual cues; otherwise they
+	# investigate the nearest unfamiliar object they have not experimented on.
+	var target := _find_experiment_target(visible_objects)
+	if target == null:
+		return
+	if global_position.distance_to(target.global_position) > 2.2:
+		wander_target = target.global_position
+		wander_clock = 3.0
+		return
+
+	# Each individual tries each method at most once per object instance.
+	if _attempt_experiment(target, registry):
+		interaction_clock = 2.0
+
+
+func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
+	var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+	var preferred_method := "eating" if character_state.hunger >= 10.0 else "breaking"
+	var alternate_method := "breaking" if preferred_method == "eating" else "eating"
+	var attempts := [preferred_method, alternate_method]
+
+	for method in attempts:
+		var attempt_key := instance_id + ":" + method
+		if attempted_interactions.has(attempt_key):
+			continue
+		attempted_interactions[attempt_key] = true
+		if method == "eating":
+			registry.attempt_eat(character_profile, character_state, object)
+		else:
+			registry.attempt_break(character_profile, object)
+		return true
+	return false
+
+
+func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := INF
+	var fruit_candidate: Node3D
+	var fruit_distance := INF
+	for object in visible_objects:
+		if not is_instance_valid(object) or object == self:
+			continue
+		if str(object.get_meta("object_type_id", "")) == "meeple":
+			continue
+		var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+		var eating_key := instance_id + ":eating"
+		var breaking_key := instance_id + ":breaking"
+		if attempted_interactions.has(eating_key) and attempted_interactions.has(breaking_key):
+			continue
+		var distance := global_position.distance_to(object.global_position)
+		if distance < nearest_distance:
+			nearest = object
+			nearest_distance = distance
+		var observation: Dictionary = object.get_meta("observation_data", {})
+		var visual_hints: Array = observation.get("visual_hints", [])
+		if character_state.hunger >= 10.0 and visual_hints.has("fruit_like") and not attempted_interactions.has(eating_key):
+			if distance < fruit_distance:
+				fruit_candidate = object
+				fruit_distance = distance
+	return fruit_candidate if fruit_candidate != null else nearest
 
 
 func _choose_new_target() -> void:

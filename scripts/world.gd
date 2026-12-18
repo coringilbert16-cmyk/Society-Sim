@@ -99,11 +99,13 @@ func _create_resources() -> void:
 	for i in range(90):
 		var bush: Node3D = Node3D.new()
 		bush.set_script(BerryBushScript)
+		bush.set("berries_remaining", 9)
 		bush.name = "BerryBush_%02d" % i
 		bush.add_to_group("perceivable")
 		bush.set_meta("object_type_id", "berry_bush")
 		bush.set_meta("discovery_instance_id", "berry_bush_%02d" % i)
-		bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits"})
+		bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
+		bush.set_meta("break_yields", {"plant_fiber": 2, "wood": 1})
 		var x: float = rng.randf_range(-48.0, 48.0)
 		var z: float = rng.randf_range(-58.0, 58.0)
 		if absf(x - _river_center(z)) < 5.0:
@@ -132,7 +134,8 @@ func _create_resources() -> void:
 		rock.add_to_group("perceivable")
 		rock.set_meta("object_type_id", "rock")
 		rock.set_meta("discovery_instance_id", "rock_%02d" % i)
-		rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid"})
+		rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
+		rock.set_meta("break_yields", {"stone": 2})
 		rock.material_override = rock_material
 		rock.position = Vector3(x, get_terrain_height(x, z) + 0.35, z)
 		rock.rotation.y = rng.randf_range(0.0, TAU)
@@ -166,7 +169,8 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		berry.add_to_group("perceivable")
 		berry.set_meta("object_type_id", "berry")
 		berry.set_meta("discovery_instance_id", "%s_berry_%02d" % [str(parent.get_meta("discovery_instance_id")), berry_index + 1])
-		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit"})
+		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit", "visual_hints": ["small", "red", "fruit_like"]})
+		berry.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
 		var berry_mesh := SphereMesh.new()
 		berry_mesh.radius = 0.09
 		berry_mesh.height = 0.18
@@ -181,7 +185,8 @@ func _add_tree(at: Vector3, scale_factor: float) -> void:
 	tree.add_to_group("perceivable")
 	tree.set_meta("object_type_id", "tree")
 	tree.set_meta("discovery_instance_id", "tree_%d" % tree.get_instance_id())
-	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown"})
+	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown", "visual_hints": ["tall", "woody", "leafy"]})
+	tree.set_meta("break_yields", {"wood": 3, "plant_fiber": 1})
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
 	add_child(tree)

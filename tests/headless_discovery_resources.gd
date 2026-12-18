@@ -96,6 +96,7 @@ func _run_tests() -> void:
 		if child is Node3D and str(child.get_meta("resource_material_id", "")) == "plant_fiber":
 			first_pickup = child
 			break
+	var second_fiber := world.spawn_resource_pickup("plant_fiber", first_pickup.position + Vector3(0.2, 0.0, 0.2))
 	var collected := registry.attempt_pickup(first, first_pickup, 2)
 	await process_frame
 	_check(collected == 2, "stronger pickup batch collects two actual nearby pieces")

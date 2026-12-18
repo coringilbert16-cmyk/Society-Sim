@@ -256,9 +256,23 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 	var material_id := str(object.get_meta("resource_material_id", ""))
 	if material_id.is_empty():
 		return 0
-	var amount := maxi(1, maximum_items)
-	profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
-	object.queue_free()
+	var amount := 0
+	var world := get_parent()
+	if world == null:
+		return 0
+	for candidate in world.get_children():
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		if str(candidate.get_meta("resource_material_id", "")) != material_id:
+			continue
+		if candidate.global_position.distance_to(object.global_position) > 1.25:
+			continue
+		candidate.queue_free()
+		amount += 1
+		if amount >= maxi(1, maximum_items):
+			break
+	if amount > 0:
+		profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
 	return amount
 
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:

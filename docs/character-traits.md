@@ -14,7 +14,7 @@ Trait values represent an individual's natural baseline characteristics. Health 
 | Endurance | Capacity to sustain physical exertion over time, resist fatigue, and maintain performance as fatigue increases |
 | Agility | Coordination and controlled maneuverability, including dodging, navigating difficult terrain and narrow spaces, jumping, and climbing |
 | Constitution | Resistance to illness and disease; resilience to physical injury; recovery from illness and injury; general physical resilience under adverse conditions; rate at which the exposure meter fills and drains |
-| Speed | How quickly an individual can move from one place to another |
+| Speed | Maximum natural movement pace; establishes the upper limit on how quickly an individual can move |
 
 Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
 
@@ -50,6 +50,14 @@ Constitution is an innate baseline trait describing general physical resilience.
 - **Exposure meter:** how quickly exposure accumulates (fills) and dissipates (drains).
 
 The exposure meter's specific meaning and mechanics, as well as Constitution's exact influence on its fill and drain rates, remain to be defined. No numeric scale, weighting, or formula has been selected.
+
+#### Speed
+
+Speed is an innate baseline trait defining an individual's **maximum movement pace**. It establishes the upper limit on how quickly a meeple can move; an individual may move at any slower pace but cannot exceed this limit.
+
+Current movement speed may be lower than this maximum due to factors including health, fatigue, agility, terrain, weather, and injury. These factors affect current performance, not the underlying Speed trait. Agility may influence how effectively an individual maneuvers and uses available movement capacity, but it does not raise the Speed ceiling.
+
+Speed does not define acceleration, deceleration, or maneuverability. No numeric scale, weighting, or movement formula has been selected.
 
 ### Perception
 

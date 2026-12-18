@@ -187,9 +187,18 @@ func _add_voxel_block(surface: SurfaceTool, center: Vector3, size: Vector3, colo
 
 
 func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
-	for point in [a, b, c, a, c, d]:
-		surface.set_color(color)
-		surface.add_vertex(point)
+	surface.set_color(color)
+	surface.add_vertex(a)
+	surface.set_color(color)
+	surface.add_vertex(b)
+	surface.set_color(color)
+	surface.add_vertex(c)
+	surface.set_color(color)
+	surface.add_vertex(a)
+	surface.set_color(color)
+	surface.add_vertex(c)
+	surface.set_color(color)
+	surface.add_vertex(d)
 
 
 func _voxel_material() -> StandardMaterial3D:

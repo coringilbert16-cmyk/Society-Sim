@@ -10,6 +10,7 @@ var walk_speed := 2.0
 var villager_id := 0
 
 func setup(world_node: Node3D, spawn: Vector3, id: int) -> void:
+	add_to_group("perceivable")
 	world = world_node
 	villager_id = id
 	position = spawn

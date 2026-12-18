@@ -296,7 +296,7 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 	var fatigue_recovery := maxf(0.0, float(effect.get("fatigue_recovery", 0.0)))
 	var poisonous := bool(effect.get("poisonous", damage > 0.0))
 	state.hunger = maxf(0.0, state.hunger - nutrition)
-	state.recover_fatigue(food_amount = fatigue_recovery)
+	state.recover_fatigue(0.0, fatigue_recovery, 0.0)
 	if damage > 0.0:
 		state.apply_damage(damage)
 

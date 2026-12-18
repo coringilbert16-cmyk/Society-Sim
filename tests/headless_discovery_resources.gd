@@ -1,7 +1,7 @@
 extends SceneTree
 
 class TestWorld:
-	extends Node
+	extends Node3D
 
 	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 		var pickup := Node3D.new()
@@ -58,8 +58,9 @@ func _run_tests() -> void:
 	var faster_meeple := Node3D.new()
 	faster_meeple.set_script(load("res://scripts/villager.gd"))
 	root.add_child(faster_meeple)
-	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0})
+	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75})
 	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
+	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
 	faster_meeple.queue_free()
 
 	var strength_profile := CharacterProfile.new()

@@ -74,6 +74,7 @@ func _run_tests() -> void:
 	_check(is_equal_approx(anatomy_state.fatigue, 40.0), "fatigue compatibility property reads and writes its health condition severity")
 	anatomy_state.exposure = 25.0
 	_check(is_equal_approx(anatomy_state.exposure, 25.0), "exposure compatibility property reads and writes its health condition severity")
+	anatomy_state.fatigue = 0.0
 	anatomy_state.apply_labor_fatigue(2.0, 10.0, 0.0)
 	var low_endurance_fatigue := anatomy_state.fatigue
 	anatomy_state.fatigue = 0.0

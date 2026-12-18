@@ -11,6 +11,9 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_material: StandardMaterial3D
 var river_material: StandardMaterial3D
 var berry_material: StandardMaterial3D
+var camera_rig: Node3D
+var camera_move_speed: float = 55.0
+var camera_rotate_speed: float = 1.4
 
 func _ready() -> void:
 	rng.seed = 481516
@@ -239,12 +242,40 @@ func _create_villagers() -> void:
 
 
 func _setup_camera() -> void:
+	camera_rig = Node3D.new()
+	camera_rig.name = "CameraRig"
+	add_child(camera_rig)
+
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 205.0, 275.0)
 	camera.fov = 48.0
 	camera.look_at(Vector3(0.0, 5.0, 0.0), Vector3.UP)
 	camera.current = true
-	add_child(camera)
+	camera_rig.add_child(camera)
+
+
+func _process(delta: float) -> void:
+	if camera_rig == null:
+		return
+
+	var movement := Vector3.ZERO
+	if Input.is_key_pressed(KEY_W):
+		movement.z -= 1.0
+	if Input.is_key_pressed(KEY_S):
+		movement.z += 1.0
+	if Input.is_key_pressed(KEY_A):
+		movement.x -= 1.0
+	if Input.is_key_pressed(KEY_D):
+		movement.x += 1.0
+
+	if movement.length_squared() > 0.0:
+		movement = movement.normalized()
+		camera_rig.global_position += camera_rig.global_basis * Vector3(movement.x, 0.0, movement.z) * camera_move_speed * delta
+
+	if Input.is_key_pressed(KEY_Q):
+		camera_rig.rotate_y(camera_rotate_speed * delta)
+	if Input.is_key_pressed(KEY_E):
+		camera_rig.rotate_y(-camera_rotate_speed * delta)
 
 
 func _material(color: Color) -> StandardMaterial3D:

@@ -47,15 +47,15 @@ func _run_tests() -> void:
 	_check(condition_state.add_health_condition(fall_condition), "a context-specific condition can affect the body parts identified by its source")
 	_check(condition_state.get_body_part("left_foot").conditions.has(fall_condition) and condition_state.get_body_part("right_foot").conditions.has(fall_condition), "one condition instance can be shared by multiple affected body parts")
 	_check(condition_state.get_body_part("left_hand").conditions.is_empty(), "a fall condition does not automatically affect unrelated body parts")
-	_check(condition_state.remove_health_condition(0), "a multi-part condition can be removed from the individual")
+	_check(condition_state.remove_health_condition(2), "a multi-part condition can be removed from the individual")
 	_check(condition_state.get_body_part("left_foot").conditions.is_empty() and condition_state.get_body_part("right_foot").conditions.is_empty(), "removing a condition clears all of its body-part references")
 	var systemic_condition := HealthConditionState.new()
 	systemic_condition.condition_id = "systemic_illness"
 	systemic_condition.is_systemic = true
 	_check(condition_state.add_health_condition(systemic_condition), "systemic conditions can exist without a localized body part")
-	_check(condition_state.health_conditions.size() == 1 and condition_state.get_body_part("left_foot").conditions.is_empty(), "systemic conditions are tracked at individual level")
+	_check(condition_state.health_conditions.size() == 3 and condition_state.get_body_part("left_foot").conditions.is_empty(), "systemic conditions are tracked at individual level")
 	_check(not condition_state.add_health_condition(HealthConditionState.new()), "a condition without a location must be explicitly systemic")
-	_check(condition_state.remove_health_condition(0), "systemic conditions can be removed")
+	_check(condition_state.remove_health_condition(2), "systemic conditions can be removed")
 	var invalid_condition := HealthConditionState.new()
 	invalid_condition.affected_body_parts = ["unknown_part"]
 	_check(not condition_state.add_health_condition(invalid_condition), "conditions cannot reference undefined anatomy")
@@ -85,7 +85,9 @@ func _run_tests() -> void:
 	_check(is_equal_approx(anatomy_state.fatigue, low_endurance_fatigue * 0.5 - 9.0), "rest, food, and water each reduce fatigue")
 	anatomy_state.fatigue = 98.0
 	anatomy_state.recover_fatigue(10.0)
-	_check(is_equal_approx(anatomy_state.fatigue, 88.0), "fatigue recovery cannot exceed its zero lower bound")
+	_check(is_equal_approx(anatomy_state.fatigue, 88.0), "rest reduces accumulated fatigue")
+	anatomy_state.recover_fatigue(200.0)
+	_check(is_equal_approx(anatomy_state.fatigue, 0.0), "fatigue recovery is clamped at zero")
 	anatomy_state.fatigue = 0.0
 	var progressing_condition := HealthConditionState.new()
 	progressing_condition.condition_id = "test_progression"

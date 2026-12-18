@@ -58,7 +58,6 @@ func _run_tests() -> void:
 	var invalid_condition := HealthConditionState.new()
 	invalid_condition.affected_body_parts = ["unknown_part"]
 	_check(not anatomy_state.add_health_condition(invalid_condition), "conditions cannot reference undefined anatomy")
-	var left_hand = anatomy_state.get_body_part("left_hand")
 	left_hand.set_integrity(-0.5)
 	left_hand.set_efficiency(1.5)
 	_check(is_equal_approx(left_hand.integrity, 0.0) and is_equal_approx(left_hand.efficiency, 1.0), "integrity and efficiency remain within their normalized bounds")

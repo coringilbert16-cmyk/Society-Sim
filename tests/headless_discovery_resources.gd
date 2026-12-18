@@ -68,8 +68,8 @@ func _run_tests() -> void:
 
 
 	_check(anatomy_state.health_conditions.size() == 2, "fatigue and exposure are initialized as systemic health conditions")
-	_check(anatomy_state.health_conditions.any(func(condition): return condition.condition_id == "fatigue" and condition.is_systemic), "fatigue is represented as a systemic health condition")
-	_check(anatomy_state.health_conditions.any(func(condition): return condition.condition_id == "exposure" and condition.is_systemic), "exposure is represented as a systemic health condition")
+	_check(anatomy_state.health_conditions[0].condition_id == "fatigue" and anatomy_state.health_conditions[0].is_systemic, "fatigue is represented as a systemic health condition")
+	_check(anatomy_state.health_conditions[1].condition_id == "exposure" and anatomy_state.health_conditions[1].is_systemic, "exposure is represented as a systemic health condition")
 	anatomy_state.fatigue = 40.0
 	_check(is_equal_approx(anatomy_state.fatigue, 40.0), "fatigue compatibility property reads and writes its health condition severity")
 	anatomy_state.exposure = 25.0

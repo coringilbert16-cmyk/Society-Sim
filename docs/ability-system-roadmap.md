@@ -25,31 +25,27 @@
 
 ### Stage 1 — Data foundation
 
-**Scope**
-- Add a resource representing one dynamically acquired ability.
-- Add a resource representing one contextual experience.
-- Extend the character profile to store acquired abilities and experience records.
-- Keep knowledge separate from practical abilities.
-- Document the system boundaries.
+**Status: merged into main.**
 
-**Acceptance criteria**
-- A character can store zero or many acquired abilities.
-- An ability can be recorded without registering it in a global catalog.
-- An ability can reference supporting experience records and related abilities.
-- An experience can describe an unfamiliar activity without requiring a predefined activity or occupation ID.
-- No learning formulas, numeric proficiency scale, skill gates, or automatic progression are introduced.
+- Added dynamic resources for developed abilities and contextual experiences.
+- Extended the character profile to store abilities, experience, knowledge, memories, and relationships separately.
+- Documented the system boundaries.
 
 ### Stage 2 — Experience tracking
 
 **Scope**
-- Record attempts and their context consistently.
-- Capture actions, outcomes, tools, materials, participants, and observations.
-- Associate relevant experience with abilities and knowledge where justified.
+- Record attempts and their context consistently, whether or not the individual already has a related ability.
+- Capture actions, outcome category and explanation, tools, materials, participants, observations, and optional circumstance snapshots.
+- Give records stable per-character identifiers and a timestamp.
+- Reject duplicate record identifiers.
+- Keep experience recording separate from learning or ability creation.
 
 **Acceptance criteria**
-- Successful, partial, failed, and inconclusive attempts can be represented.
-- Experience is recorded independently of whether an ability already exists.
-- Records preserve enough context for later learning systems without assuming that every attempt teaches something.
+- Successful, partial, failed, and inconclusive attempts can be represented, as can attempts whose result has not yet been assessed.
+- A profile can add, find, and check experience records by ID.
+- A record can be stored without an existing ability or predefined activity type.
+- Records preserve context without assuming that every attempt teaches something.
+- No learning formulas, proficiency scores, automatic ability creation, or villager behavior are introduced.
 
 ### Stage 3 — Ability development
 
@@ -100,7 +96,7 @@
 - Different individuals can choose different approaches to similar problems.
 - Observed specialization emerges from behavior rather than predefined roles.
 
-## Explicitly out of scope until later stages
+## Explicitly out of scope
 
 - Fixed occupation or career systems.
 - A mandatory master list of abilities.

@@ -27,3 +27,41 @@ extends Resource
 
 ## Relationship records keyed by another character's ID.
 @export var relationships: Dictionary = {}
+
+
+## Adds an experience record without requiring an existing ability.
+## Missing IDs are generated per character; duplicate IDs are rejected.
+func add_experience_record(experience: CharacterExperience) -> bool:
+	if experience == null:
+		return false
+
+	if experience.experience_id.strip_edges().is_empty():
+		var sequence := experience_records.size() + 1
+		var prefix := character_id if not character_id.is_empty() else "character"
+		var generated_id := "%s_experience_%04d" % [prefix, sequence]
+		while has_experience_record(generated_id):
+			sequence += 1
+			generated_id = "%s_experience_%04d" % [prefix, sequence]
+		experience.experience_id = generated_id
+	elif has_experience_record(experience.experience_id):
+		return false
+
+	if experience.recorded_at_unix <= 0:
+		experience.recorded_at_unix = int(Time.get_unix_time_from_system())
+
+	experience_records.append(experience)
+	return true
+
+
+func has_experience_record(experience_id: String) -> bool:
+	for record in experience_records:
+		if record != null and record.experience_id == experience_id:
+			return true
+	return false
+
+
+func get_experience_record(experience_id: String) -> CharacterExperience:
+	for record in experience_records:
+		if record != null and record.experience_id == experience_id:
+			return record
+	return null

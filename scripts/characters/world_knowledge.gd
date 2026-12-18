@@ -147,6 +147,37 @@ func record_discovery_evidence(
 	return true
 
 
+func _record_material_discovery(profile: CharacterProfile, material_id: String) -> String:
+	var type_id := "material_" + material_id
+	var is_new_type := not object_types.has(type_id)
+	if is_new_type:
+		object_types[type_id] = {
+			"object_type_id": type_id,
+			"universal_name": LanguageScript.generate_object_name(profile.character_id + ":" + type_id),
+			"first_discoverer_id": profile.character_id,
+			"evidence": []
+		}
+	var personal_record: Dictionary = profile.knowledge.get(type_id, _empty_personal_record(type_id))
+	if is_new_type:
+		personal_record["known_name"] = str(object_types[type_id]["universal_name"])
+	var observation := {
+		"visible_form": "A recovered constituent material",
+		"material_id": material_id,
+		"observed_at_unix": int(Time.get_unix_time_from_system())
+	}
+	personal_record["observations"].append(observation)
+	profile.knowledge[type_id] = personal_record
+	var global_record: Dictionary = object_types[type_id]
+	global_record["evidence"].append({
+		"individual_id": profile.character_id,
+		"method": "breaking",
+		"material_observed": material_id,
+		"recorded_at_unix": int(Time.get_unix_time_from_system())
+	})
+	object_types[type_id] = global_record
+	return str(personal_record["known_name"])
+
+
 func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
 	if profile == null or not is_instance_valid(object):
 		return false
@@ -172,6 +203,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D) -> bool:
 		var current := int(profile.inventory.get(str(material), 0))
 		profile.inventory[str(material)] = current + amount
 		recovered[str(material)] = amount
+		recovered[str(material) + "_name"] = _record_material_discovery(profile, str(material))
 
 	if recovered.is_empty():
 		return false
@@ -218,6 +250,9 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 		outcome = "nourishing"
 
 	object.set_meta("consumed", true)
+	var source_bush := object.get_parent()
+	if source_bush != null and source_bush.has_method("harvest"):
+		source_bush.call("harvest", 1)
 	record_discovery_evidence(profile, type_id, "eating", {
 		"outcome": outcome,
 		"nutrition": nutrition,

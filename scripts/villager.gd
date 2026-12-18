@@ -54,7 +54,8 @@ func _record_visible_discoveries() -> void:
 	var registry := world.get("world_knowledge") as WorldKnowledge
 	if registry == null:
 		return
-	for object in vision.call("get_visible_objects") as Array[Node3D]:
+	var visible_objects: Array[Node3D] = vision.call("get_visible_objects")
+	for object in visible_objects:
 		registry.observe_object(character_profile, object)
 
 

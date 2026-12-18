@@ -31,6 +31,18 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run_tests() -> void:
+	var physical_traits := TraitCatalog.get_trait_ids("physical")
+	var perception_traits := TraitCatalog.get_trait_ids("perception")
+	_check(physical_traits.has("strength") and physical_traits.has("speed"), "Strength and Speed are physical traits")
+	_check(not physical_traits.has("sight") and not physical_traits.has("hearing") and not physical_traits.has("smell"), "sensory traits are not classified as physical")
+	_check(perception_traits.has("sight") and perception_traits.has("hearing") and perception_traits.has("smell"), "Sight, Hearing, and Smell belong to Perception")
+
+	var strength_profile := CharacterProfile.new()
+	strength_profile.innate_traits["strength"] = 4.5
+	_check(is_equal_approx(strength_profile.get_strength(), 4.5), "character profile exposes its baseline Strength")
+	var default_strength_profile := CharacterProfile.new()
+	_check(is_equal_approx(default_strength_profile.get_strength(), 2.0), "Strength accessor preserves the existing prototype fallback")
+
 	var world := TestWorld.new()
 	root.add_child(world)
 	var registry := WorldKnowledge.new()

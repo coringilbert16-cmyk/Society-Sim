@@ -55,6 +55,12 @@ func _run_tests() -> void:
 	var default_agility_profile := CharacterProfile.new()
 	_check(is_equal_approx(default_agility_profile.get_agility(), 2.0), "Agility accessor preserves the prototype fallback")
 
+	var speed_profile := CharacterProfile.new()
+	speed_profile.innate_traits["speed"] = 4.5
+	_check(is_equal_approx(speed_profile.get_speed(), 4.5), "character profile exposes baseline Speed")
+	var default_speed_profile := CharacterProfile.new()
+	_check(is_equal_approx(default_speed_profile.get_speed(), 2.0), "Speed accessor preserves the existing prototype fallback")
+
 	var constitution_profile := CharacterProfile.new()
 	constitution_profile.innate_traits["constitution"] = 4.5
 	_check(is_equal_approx(constitution_profile.get_constitution(), 4.5), "character profile exposes baseline Constitution")

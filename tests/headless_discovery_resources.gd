@@ -41,12 +41,14 @@ func _run_tests() -> void:
 	var condition_state := CharacterState.new()
 	var fall_condition := HealthConditionState.new()
 	fall_condition.condition_id = "fall_injury"
-	fall_condition.severity = 1.0
+	fall_condition.severity = 50.0
+	fall_condition.efficiency_impact = 0.4
 	fall_condition.progression_rate = 0.0
 	fall_condition.affected_body_parts = ["left_thigh", "left_lower_leg", "left_foot", "right_thigh", "right_lower_leg", "right_foot"]
 	_check(condition_state.add_health_condition(fall_condition), "a context-specific condition can affect the body parts identified by its source")
 	_check(condition_state.get_body_part("left_foot").conditions.has(fall_condition) and condition_state.get_body_part("right_foot").conditions.has(fall_condition), "one condition instance can be shared by multiple affected body parts")
 	_check(condition_state.get_body_part("left_hand").conditions.is_empty(), "a fall condition does not automatically affect unrelated body parts")
+	_check(is_equal_approx(condition_state.get_body_part("left_foot").get_effective_efficiency(), 0.8), "condition severity and impact reduce affected body-part efficiency")
 	_check(condition_state.remove_health_condition(2), "a multi-part condition can be removed from the individual")
 	_check(condition_state.get_body_part("left_foot").conditions.is_empty() and condition_state.get_body_part("right_foot").conditions.is_empty(), "removing a condition clears all of its body-part references")
 	var systemic_condition := HealthConditionState.new()
@@ -247,14 +249,16 @@ func _run_tests() -> void:
 	var food := Node3D.new()
 	food.set_meta("object_type_id", "food_test")
 	food.set_meta("discovery_instance_id", "food_1")
-	food.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
+	food.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0, "fatigue_recovery": 5.0})
 	world.add_child(food)
 	registry.observe_object(first, food)
 	var state := CharacterState.new()
 	state.hunger = 40.0
+	state.fatigue = 10.0
 	var ate := registry.attempt_eat(first, state, food)
 	_check(ate and food.is_queued_for_deletion(), "food can be eaten")
 	_check(is_equal_approx(state.hunger, 25.0), "eating applies the nutrition effect")
+	_check(is_equal_approx(state.fatigue, 5.0), "food applies its configured fatigue recovery")
 	_check(first.knowledge["food_test"]["evidence"].size() == 1, "eating records individual evidence")
 
 	world.free()

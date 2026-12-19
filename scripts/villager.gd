@@ -82,7 +82,7 @@ func _record_visible_discoveries() -> void:
 			continue
 		if global_position.distance_to(object.global_position) <= 2.2:
 			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
-			var gathered := registry.attempt_pickup(character_profile, object, pickup_batch)
+			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 			if gathered > 0:
 				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 				interaction_clock = 0.8
@@ -124,10 +124,10 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		var observation: Dictionary = object.get_meta("observation_data", {})
 		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
 		if method == "eating":
-			var ate := registry.attempt_eat(character_profile, character_state, object)
+			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
 			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:
-			var broke := registry.attempt_break(character_profile, object, _get_physical_strength())
+			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
 			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
 		return true
 	return false

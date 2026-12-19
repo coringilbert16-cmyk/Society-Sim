@@ -22,7 +22,7 @@ var camera_rotate_speed: float = 1.4
 var mouse_look_sensitivity: float = 0.005
 var camera_dragging: bool = false
 var camera_pitch: float = 0.0
-var camera_distance: float = 145.0
+var camera_distance: float = 132.0
 var selected_meeple: Node3D
 var selection_beam: MeshInstance3D
 var hud_layer: CanvasLayer
@@ -304,16 +304,18 @@ func _setup_camera() -> void:
 	camera_rig = Node3D.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
+	# The rig is positioned at the camera itself, so yaw rotates in place
+	# instead of orbiting the world or making the map appear to spin.
 	camera_rig.top_level = true
-	camera_rig.global_position = Vector3.ZERO
+	camera_rig.global_position = Vector3(0.0, 78.0, 105.0)
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
 	camera_rig.add_child(camera_pivot)
 	world_camera = Camera3D.new()
 	world_camera.name = "WorldCamera"
-	world_camera.position = Vector3(0.0, 78.0, 105.0)
+	world_camera.position = Vector3.ZERO
 	world_camera.fov = 48.0
-	world_camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
+	world_camera.look_at(Vector3(0.0, 12.0, 0.0) - camera_rig.global_position, Vector3.UP)
 	world_camera.current = true
 	camera_pivot.add_child(world_camera)
 	_setup_selection_hud()
@@ -341,7 +343,7 @@ func _input(event: InputEvent) -> void:
 
 func _zoom_camera(amount: float) -> void:
 	camera_distance = clampf(camera_distance + amount, 75.0, 900.0)
-	world_camera.position = world_camera.position.normalized() * camera_distance
+	camera_rig.global_position += world_camera.global_basis * Vector3(0.0, 0.0, amount)
 
 
 func _process(delta: float) -> void:

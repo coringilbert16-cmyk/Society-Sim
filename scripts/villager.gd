@@ -15,6 +15,14 @@ var attempted_interactions: Dictionary = {}
 var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var villager_id := 0
 var current_activity: String = ""
+var meeple_visual: Node3D
+var hop_duration := 0.30
+var landing_pause := 0.09
+var hop_height := 0.12
+var hop_timer := 0.0
+var hop_start := Vector3.ZERO
+var hop_end := Vector3.ZERO
+var is_landing := true
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -50,15 +58,50 @@ func _process(delta: float) -> void:
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
 		_choose_new_target()
 
-	var direction := Vector3(wander_target.x - position.x, 0.0, wander_target.z - position.z)
-	if direction.length() > 0.1:
-		direction = direction.normalized()
-		position.x += direction.x * walk_speed * delta
-		position.z += direction.z * walk_speed * delta
-		position.y = world.get_terrain_height(position.x, position.z)
-		rotation.y = atan2(-direction.x, -direction.z)
+	_update_hopping_movement(delta)
 
 	_record_visible_discoveries()
+
+
+func _update_hopping_movement(delta: float) -> void:
+	if is_landing:
+		hop_timer -= delta
+		if hop_timer <= 0.0:
+			_start_hop()
+		return
+
+	hop_timer += delta
+	var progress := clampf(hop_timer / hop_duration, 0.0, 1.0)
+	position.x = lerpf(hop_start.x, hop_end.x, progress)
+	position.z = lerpf(hop_start.z, hop_end.z, progress)
+	position.y = world.get_terrain_height(position.x, position.z)
+	if meeple_visual != null:
+		meeple_visual.position.y = sin(progress * PI) * hop_height
+
+	if progress >= 1.0:
+		position.x = hop_end.x
+		position.z = hop_end.z
+		position.y = world.get_terrain_height(position.x, position.z)
+		if meeple_visual != null:
+			meeple_visual.position.y = 0.0
+		is_landing = true
+		hop_timer = landing_pause
+
+
+func _start_hop() -> void:
+	var direction := Vector3(wander_target.x - position.x, 0.0, wander_target.z - position.z)
+	if direction.length() <= 0.1:
+		hop_timer = landing_pause
+		return
+	direction = direction.normalized()
+	rotation.y = atan2(-direction.x, -direction.z)
+	hop_start = position
+	var remaining_distance := Vector2(wander_target.x - position.x, wander_target.z - position.z).length()
+	var hop_distance := minf(walk_speed * hop_duration, remaining_distance)
+	hop_end = position + direction * hop_distance
+	hop_end.y = world.get_terrain_height(hop_end.x, hop_end.z)
+	hop_timer = 0.0
+	is_landing = false
 
 
 func _record_visible_discoveries() -> void:
@@ -221,7 +264,8 @@ func _create_appearance() -> void:
 
 	visual.name = "MeepleVisual"
 	visual.scale = Vector3.ONE * 0.7
-	visual.position = Vector3(0.0, 0.0, 0.0)
+	visual.position = Vector3.ZERO
+	meeple_visual = visual
 	add_child(visual)
 
 

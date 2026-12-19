@@ -1,6 +1,7 @@
 extends Node3D
 
 const VisionScript = preload("res://scripts/characters/vision.gd")
+const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -59,7 +60,7 @@ func _process(delta: float) -> void:
 func _record_visible_discoveries() -> void:
 	if vision == null or character_profile == null:
 		return
-	var registry := world.get("world_knowledge") as WorldKnowledge
+	var registry := world.get("world_knowledge") as Node
 	if registry == null:
 		return
 
@@ -100,7 +101,7 @@ func _record_visible_discoveries() -> void:
 		interaction_clock = 2.0
 
 
-func _attempt_experiment(object: Node3D, registry: WorldKnowledge) -> bool:
+func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 	var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 	var preferred_method := "eating" if character_state.hunger >= 10.0 else "breaking"
 	var alternate_method := "breaking" if preferred_method == "eating" else "eating"

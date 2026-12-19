@@ -3,6 +3,7 @@ extends Node3D
 const VillagerScript = preload("res://scripts/villager.gd")
 const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
+const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 
 const WORLD_HALF_WIDTH := 96.0
 const WORLD_HALF_LENGTH := 64.0
@@ -11,7 +12,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 ## Optional per-meeple innate trait dictionaries, indexed by villager spawn order.
 @export var villager_trait_profiles: Array[Dictionary] = []
-var world_knowledge: WorldKnowledge
+var world_knowledge: Node
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -26,7 +27,7 @@ var camera_distance: float = 145.0
 
 func _ready() -> void:
 	rng.seed = 481516
-	world_knowledge = WorldKnowledge.new()
+	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
 	_setup_lighting()

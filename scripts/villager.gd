@@ -272,11 +272,11 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		var observation: Dictionary = object.get_meta("observation_data", {})
 		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
 		if method == "eating":
-			_play_action_animation("eat")
+			play_action_animation("eat")
 			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
 			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:
-			_play_action_animation("break")
+			play_action_animation("break")
 			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
 			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
 		return true

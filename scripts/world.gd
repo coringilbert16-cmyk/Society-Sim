@@ -374,6 +374,7 @@ func _process(delta: float) -> void:
 		camera_rig.global_position.y += ground_height + 3.0 - camera_position.y
 	camera_rig.position.x = clampf(camera_rig.position.x, -WORLD_HALF_WIDTH + 8.0, WORLD_HALF_WIDTH - 8.0)
 	camera_rig.position.z = clampf(camera_rig.position.z, -WORLD_HALF_LENGTH + 8.0, WORLD_HALF_LENGTH - 8.0)
+	_update_selected_hud()
 
 
 func _select_meeple_at(screen_position: Vector2) -> void:

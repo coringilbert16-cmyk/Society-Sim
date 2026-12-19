@@ -178,7 +178,7 @@ func play_action_animation(action: String) -> void:
 			meeple_articulation.call("shoulder_outward", 1, 8.0, 0.16)
 		"rest":
 			meeple_articulation.call("return_to_neutral", 0.2)
-		"withstand_stress":
+		"withstand_stress", "withstand_physical_stress":
 			meeple_articulation.call("bend_waist_forward", 8.0, 0.16)
 			meeple_articulation.call("shoulder_outward", 0, 30.0, 0.16)
 			meeple_articulation.call("shoulder_outward", 1, 30.0, 0.16)
@@ -195,9 +195,6 @@ func play_action_animation(action: String) -> void:
 			meeple_articulation.call("shoulder_backward", 1, 35.0, 0.12)
 			meeple_articulation.call("shoulder_outward", 0, 15.0, 0.12)
 			meeple_articulation.call("shoulder_outward", 1, 15.0, 0.12)
-		"change_direction":
-			meeple_articulation.call("shoulder_forward", 0, -10.0, 0.12)
-			meeple_articulation.call("shoulder_forward", 1, 10.0, 0.12)
 		_:
 			return
 	await get_tree().create_timer(0.38).timeout

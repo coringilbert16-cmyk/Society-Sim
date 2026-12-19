@@ -208,44 +208,21 @@ func _create_click_target() -> void:
 
 
 func _create_appearance() -> void:
-	var clothing_colors := [
-		Color(0.48, 0.24, 0.17),
-		Color(0.25, 0.34, 0.48),
-		Color(0.55, 0.43, 0.22),
-		Color(0.32, 0.42, 0.31),
-		Color(0.48, 0.36, 0.43),
-		Color(0.62, 0.49, 0.34)
-	]
-	var clothing := _material(clothing_colors[villager_id % clothing_colors.size()])
-	var skin := _material(Color(0.72, 0.53, 0.39).lerp(Color(0.36, 0.23, 0.17), float(villager_id % 4) / 5.0))
-	var hair := _material(Color(0.16, 0.12, 0.09))
+	const MEEPLE_SCENE_PATH := "res://assets/characters/meeple.glb"
+	var meeple_scene := load(MEEPLE_SCENE_PATH) as PackedScene
+	if meeple_scene == null:
+		push_error("Could not load meeple model at %s. Confirm the GLB is committed at this path." % MEEPLE_SCENE_PATH)
+		return
 
-	var body := MeshInstance3D.new()
-	var body_mesh := CapsuleMesh.new()
-	body_mesh.radius = 0.38
-	body_mesh.height = 1.35
-	body.mesh = body_mesh
-	body.material_override = clothing
-	body.position.y = 0.88
-	add_child(body)
+	var visual := meeple_scene.instantiate() as Node3D
+	if visual == null:
+		push_error("The imported meeple GLB root is not a Node3D.")
+		return
 
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.29
-	head_mesh.height = 0.58
-	head.mesh = head_mesh
-	head.material_override = skin
-	head.position.y = 1.78
-	add_child(head)
-
-	var hair_cap := MeshInstance3D.new()
-	var hair_mesh := SphereMesh.new()
-	hair_mesh.radius = 0.30
-	hair_mesh.height = 0.30
-	hair_cap.mesh = hair_mesh
-	hair_cap.material_override = hair
-	hair_cap.position = Vector3(0.0, 1.99, -0.025)
-	add_child(hair_cap)
+	visual.name = "MeepleVisual"
+	visual.scale = Vector3.ONE * 0.7
+	visual.position = Vector3(0.0, 0.0, 0.0)
+	add_child(visual)
 
 
 func _material(color: Color) -> StandardMaterial3D:

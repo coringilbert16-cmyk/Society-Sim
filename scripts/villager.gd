@@ -2,6 +2,7 @@ extends Node3D
 
 const VisionScript = preload("res://scripts/characters/vision.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
+const MeepleArticulationScript = preload("res://scripts/characters/meeple_articulation.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -16,6 +17,10 @@ var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var villager_id := 0
 var current_activity: String = ""
 var meeple_visual: Node3D
+var meeple_articulation: Node
+var hop_count := 0
+var action_animation_token := 0
+var action_animation_active := false
 var hop_duration := 0.30
 var landing_pause := 0.09
 var hop_height := 0.12
@@ -102,6 +107,39 @@ func _start_hop() -> void:
 	hop_end.y = world.get_terrain_height(hop_end.x, hop_end.z)
 	hop_timer = 0.0
 	is_landing = false
+	hop_count += 1
+	if meeple_articulation != null and not action_animation_active:
+		var swing := 20.0 if hop_count % 2 == 0 else -20.0
+		meeple_articulation.call("shoulder_forward", 0, swing, 0.12)
+		meeple_articulation.call("shoulder_forward", 1, -swing, 0.12)
+
+
+func _play_action_animation(action: String) -> void:
+	if meeple_articulation == null or not is_instance_valid(meeple_articulation):
+		return
+	action_animation_token += 1
+	var token := action_animation_token
+	action_animation_active = true
+	match action:
+		"gather":
+			meeple_articulation.call("bend_waist_forward", 25.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 0, 40.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 1, 30.0, 0.18)
+		"eat":
+			meeple_articulation.call("bend_waist_forward", 5.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 1, 35.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 1, 8.0, 0.16)
+		"break":
+			meeple_articulation.call("bend_waist_forward", 10.0, 0.12)
+			meeple_articulation.call("shoulder_outward", 1, 25.0, 0.12)
+			meeple_articulation.call("shoulder_forward", 1, 65.0, 0.12)
+	await get_tree().create_timer(0.38).timeout
+	if token != action_animation_token or not is_instance_valid(meeple_articulation):
+		return
+	meeple_articulation.call("return_to_neutral", 0.2)
+	await get_tree().create_timer(0.2).timeout
+	if token == action_animation_token:
+		action_animation_active = false
 
 
 func _record_visible_discoveries() -> void:
@@ -128,6 +166,7 @@ func _record_visible_discoveries() -> void:
 			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
 			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 			if gathered > 0:
+				_play_action_animation("gather")
 				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 				interaction_clock = 0.8
 				return
@@ -168,9 +207,11 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		var observation: Dictionary = object.get_meta("observation_data", {})
 		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
 		if method == "eating":
+			_play_action_animation("eat")
 			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
 			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:
+			_play_action_animation("break")
 			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
 			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
 		return true
@@ -267,6 +308,9 @@ func _create_appearance() -> void:
 	visual.position = Vector3.ZERO
 	meeple_visual = visual
 	add_child(visual)
+	meeple_articulation = MeepleArticulationScript.new()
+	meeple_articulation.name = "MeepleArticulation"
+	visual.add_child(meeple_articulation)
 
 
 func _material(color: Color) -> StandardMaterial3D:

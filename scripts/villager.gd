@@ -175,7 +175,11 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		var observation: Dictionary = object.get_meta("observation_data", {})
 		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
 		if method == "eating":
+			var source_bush := object.get_parent()
+			var harvests_source := source_bush != null and source_bush.has_method("harvest")
 			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
+			if ate and harvests_source:
+				_record_action("harvest", "success", {"source": object_name, "quantity": 1})
 			_record_action("eat", "success" if ate else "failure", {"target": object_name})
 			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:

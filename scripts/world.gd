@@ -382,21 +382,29 @@ func _process(delta: float) -> void:
 func _select_meeple_at(screen_position: Vector2) -> void:
 	if world_camera == null:
 		return
-	var ray_origin := world_camera.project_ray_origin(screen_position)
-	var ray_direction := world_camera.project_ray_normal(screen_position).normalized()
+	# Test against each meeple's projected on-screen body bounds. A narrow
+	# world-space ray misses frequently at the current camera distance.
 	var best_meeple: Node3D
-	var best_distance := INF
+	var best_depth := INF
 	for candidate in get_tree().get_nodes_in_group("meeple"):
 		if not candidate is Node3D or not is_instance_valid(candidate):
 			continue
-		var target := (candidate as Node3D).global_position + Vector3.UP * 1.0
-		var along_ray := (target - ray_origin).dot(ray_direction)
-		if along_ray < 0.0:
+		var meeple := candidate as Node3D
+		var body_center := meeple.global_position + Vector3.UP * 1.0
+		var camera_depth := -world_camera.to_local(body_center).z
+		if camera_depth <= 0.0:
 			continue
-		var closest_point := ray_origin + ray_direction * along_ray
-		if closest_point.distance_to(target) <= 0.72 and along_ray < best_distance:
-			best_distance = along_ray
-			best_meeple = candidate
+		var screen_center := world_camera.unproject_position(body_center)
+		var screen_right := world_camera.unproject_position(body_center + world_camera.global_basis.x * 0.48)
+		var screen_top := world_camera.unproject_position(meeple.global_position + Vector3.UP * 2.15)
+		var screen_bottom := world_camera.unproject_position(meeple.global_position + Vector3.UP * 0.2)
+		var radius_x := maxf(14.0, screen_center.distance_to(screen_right))
+		var radius_y := maxf(18.0, absf(screen_top.y - screen_bottom.y) * 0.58)
+		var normalized_x := (screen_position.x - screen_center.x) / radius_x
+		var normalized_y := (screen_position.y - screen_center.y) / radius_y
+		if normalized_x * normalized_x + normalized_y * normalized_y <= 1.0 and camera_depth < best_depth:
+			best_depth = camera_depth
+			best_meeple = meeple
 	_set_selected_meeple(best_meeple)
 
 

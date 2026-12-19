@@ -14,11 +14,13 @@ var interaction_clock := 0.0
 var attempted_interactions: Dictionary = {}
 var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var villager_id := 0
+var current_activity: String = ""
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
 func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictionary = {}) -> void:
 	add_to_group("perceivable")
+	add_to_group("meeple")
 	world = world_node
 	villager_id = id
 	position = spawn
@@ -33,10 +35,12 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
+	_create_click_target()
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
 	add_child(vision)
 	_choose_new_target()
+	_record_activity("Entered the world")
 
 
 func _process(delta: float) -> void:
@@ -79,7 +83,9 @@ func _record_visible_discoveries() -> void:
 			continue
 		if global_position.distance_to(object.global_position) <= 2.2:
 			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
-			if registry.attempt_pickup(character_profile, object, pickup_batch) > 0:
+			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
+			if gathered > 0:
+				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 				interaction_clock = 0.8
 				return
 
@@ -94,6 +100,8 @@ func _record_visible_discoveries() -> void:
 	if global_position.distance_to(target.global_position) > 2.2:
 		wander_target = target.global_position
 		wander_clock = 3.0
+		var observation: Dictionary = target.get_meta("observation_data", {})
+		_record_activity("Investigating " + str(observation.get("visible_form", "an unfamiliar object")))
 		return
 
 	# Each individual tries each method at most once per object instance.
@@ -114,10 +122,14 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		if attempted_interactions.has(attempt_key):
 			continue
 		attempted_interactions[attempt_key] = true
+		var observation: Dictionary = object.get_meta("observation_data", {})
+		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
 		if method == "eating":
-			registry.attempt_eat(character_profile, character_state, object)
+			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
+			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:
-			registry.attempt_break(character_profile, object, _get_physical_strength())
+			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
+			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
 		return true
 	return false
 
@@ -155,6 +167,18 @@ func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 	return fruit_candidate if fruit_candidate != null else nearest
 
 
+func _record_activity(activity: String) -> void:
+	if character_profile == null or activity == current_activity:
+		return
+	current_activity = activity
+	character_profile.activity_history.append({
+		"activity": activity,
+		"recorded_at_unix": int(Time.get_unix_time_from_system())
+	})
+	while character_profile.activity_history.size() > 100:
+		character_profile.activity_history.pop_front()
+
+
 func _choose_new_target() -> void:
 	wander_clock = randf_range(3.0, 8.0)
 	wander_target = Vector3(
@@ -162,6 +186,25 @@ func _choose_new_target() -> void:
 		0.0,
 		clampf(position.z + randf_range(-10.0, 10.0), -27.0, 27.0)
 	)
+	_record_activity("Wandering")
+
+
+func _create_click_target() -> void:
+	var click_area := Area3D.new()
+	click_area.name = "MeepleClickTarget"
+	click_area.collision_layer = 2
+	click_area.collision_mask = 0
+	click_area.monitoring = false
+	click_area.monitorable = true
+	add_child(click_area)
+
+	var hit_shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.62
+	capsule.height = 2.35
+	hit_shape.shape = capsule
+	hit_shape.position.y = 1.15
+	click_area.add_child(hit_shape)
 
 
 func _create_appearance() -> void:

@@ -19,6 +19,9 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
 
+## Timestamped activity entries shown in the individual's activity HUD.
+@export var activity_history: Array[Dictionary] = []
+
 
 ## Assigns supplied innate values without generating or changing unspecified traits.
 func set_innate_traits(traits: Dictionary) -> bool:

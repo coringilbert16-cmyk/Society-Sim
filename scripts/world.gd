@@ -163,8 +163,8 @@ func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 	pickup.set_meta("discovery_instance_id", "resource_%s_%d" % [material_id, pickup.get_instance_id()])
 	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
 	pickup.add_to_group("perceivable")
-	pickup.global_position = at
 	add_child(pickup)
+	pickup.global_position = at
 	return pickup
 
 

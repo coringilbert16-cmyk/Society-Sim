@@ -208,7 +208,7 @@ func _create_click_target() -> void:
 
 
 func _create_appearance() -> void:
-	const MEEPLE_SCENE_PATH := "res://assets/characters/meeple.glb"
+	const MEEPLE_SCENE_PATH := "res://blender/Meeple/Meeple Base.glb"
 	var meeple_scene := load(MEEPLE_SCENE_PATH) as PackedScene
 	if meeple_scene == null:
 		push_error("Could not load meeple model at %s. Confirm the GLB is committed at this path." % MEEPLE_SCENE_PATH)

@@ -2,6 +2,7 @@ extends Node3D
 
 const VisionScript = preload("res://scripts/characters/vision.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
+const PhysicalActionCatalogScript = preload("res://scripts/characters/physical_action_catalog.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -23,6 +24,7 @@ var hop_timer := 0.0
 var hop_start := Vector3.ZERO
 var hop_end := Vector3.ZERO
 var is_landing := true
+var movement_action_recorded := false
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -95,6 +97,9 @@ func _start_hop() -> void:
 		return
 	direction = direction.normalized()
 	rotation.y = atan2(-direction.x, -direction.z)
+	if not movement_action_recorded:
+		_record_action("move", "started", {"speed_mps": walk_speed})
+		movement_action_recorded = true
 	hop_start = position
 	var remaining_distance := Vector2(wander_target.x - position.x, wander_target.z - position.z).length()
 	var hop_distance := minf(walk_speed * hop_duration, remaining_distance)
@@ -128,6 +133,7 @@ func _record_visible_discoveries() -> void:
 			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
 			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 			if gathered > 0:
+				_record_action("gather", "success", {"material_id": material_id, "quantity": gathered})
 				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 				interaction_clock = 0.8
 				return
@@ -143,6 +149,7 @@ func _record_visible_discoveries() -> void:
 	if global_position.distance_to(target.global_position) > 2.2:
 		wander_target = target.global_position
 		wander_clock = 3.0
+		movement_action_recorded = false
 		var observation: Dictionary = target.get_meta("observation_data", {})
 		_record_activity("Investigating " + str(observation.get("visible_form", "an unfamiliar object")))
 		return
@@ -169,9 +176,11 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
 		if method == "eating":
 			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
+			_record_action("eat", "success" if ate else "failure", {"target": object_name})
 			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:
 			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
+			_record_action("break", "success" if broke else "failure", {"target": object_name})
 			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
 		return true
 	return false
@@ -210,6 +219,25 @@ func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 	return fruit_candidate if fruit_candidate != null else nearest
 
 
+func _record_action(action_id: String, outcome: String, details: Dictionary = {}) -> void:
+	if character_profile == null:
+		return
+	var definition: Dictionary = PhysicalActionCatalogScript.get_action(action_id)
+	if definition.is_empty():
+		push_warning("Unknown base action: %s" % action_id)
+		return
+	character_profile.action_history.append({
+		"action_id": action_id,
+		"display_name": str(definition.get("display_name", action_id)),
+		"outcome": outcome,
+		"trait_demands": definition.get("traits", {}).duplicate(true),
+		"details": details.duplicate(true),
+		"recorded_at_unix": int(Time.get_unix_time_from_system())
+	})
+	while character_profile.action_history.size() > 100:
+		character_profile.action_history.pop_front()
+
+
 func _record_activity(activity: String) -> void:
 	if character_profile == null or activity == current_activity:
 		return
@@ -223,6 +251,7 @@ func _record_activity(activity: String) -> void:
 
 
 func _choose_new_target() -> void:
+	movement_action_recorded = false
 	wander_clock = randf_range(3.0, 8.0)
 	wander_target = Vector3(
 		clampf(position.x + randf_range(-12.0, 12.0), -55.0, 55.0),

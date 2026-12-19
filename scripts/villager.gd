@@ -35,6 +35,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
+	_create_click_target()
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
 	add_child(vision)
@@ -186,6 +187,24 @@ func _choose_new_target() -> void:
 		clampf(position.z + randf_range(-10.0, 10.0), -27.0, 27.0)
 	)
 	_record_activity("Wandering")
+
+
+func _create_click_target() -> void:
+	var click_area := Area3D.new()
+	click_area.name = "MeepleClickTarget"
+	click_area.collision_layer = 2
+	click_area.collision_mask = 0
+	click_area.monitoring = false
+	click_area.monitorable = true
+	add_child(click_area)
+
+	var hit_shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.62
+	capsule.height = 2.35
+	hit_shape.shape = capsule
+	hit_shape.position.y = 1.15
+	click_area.add_child(hit_shape)
 
 
 func _create_appearance() -> void:

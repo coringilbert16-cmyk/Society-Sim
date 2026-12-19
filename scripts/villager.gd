@@ -114,25 +114,92 @@ func _start_hop() -> void:
 		meeple_articulation.call("shoulder_forward", 1, -swing, 0.12)
 
 
-func _play_action_animation(action: String) -> void:
+func play_action_animation(action: String) -> void:
 	if meeple_articulation == null or not is_instance_valid(meeple_articulation):
 		return
 	action_animation_token += 1
 	var token := action_animation_token
 	action_animation_active = true
 	match action:
-		"gather":
-			meeple_articulation.call("bend_waist_forward", 25.0, 0.18)
-			meeple_articulation.call("shoulder_forward", 0, 40.0, 0.18)
+		"move":
+			meeple_articulation.call("shoulder_forward", 0, 20.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 1, -20.0, 0.16)
+		"change_direction":
+			meeple_articulation.call("shoulder_forward", 0, -10.0, 0.12)
+			meeple_articulation.call("shoulder_forward", 1, 10.0, 0.12)
+		"navigate_terrain":
+			meeple_articulation.call("bend_waist_forward", 15.0, 0.18)
+			meeple_articulation.call("shoulder_outward", 0, 12.0, 0.18)
+			meeple_articulation.call("shoulder_outward", 1, 12.0, 0.18)
+		"jump":
+			meeple_articulation.call("bend_waist_forward", 10.0, 0.12)
+			meeple_articulation.call("shoulder_outward", 0, 35.0, 0.12)
+			meeple_articulation.call("shoulder_outward", 1, 35.0, 0.12)
+		"climb":
+			meeple_articulation.call("bend_waist_forward", 20.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 0, 55.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 1, 25.0, 0.18)
+		"pick_up":
+			meeple_articulation.call("bend_waist_forward", 60.0, 0.2)
+			meeple_articulation.call("shoulder_forward", 0, 45.0, 0.2)
+			meeple_articulation.call("shoulder_forward", 1, 45.0, 0.2)
+		"carry":
+			meeple_articulation.call("bend_waist_forward", 5.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 0, 30.0, 0.18)
 			meeple_articulation.call("shoulder_forward", 1, 30.0, 0.18)
-		"eat":
-			meeple_articulation.call("bend_waist_forward", 5.0, 0.16)
-			meeple_articulation.call("shoulder_forward", 1, 35.0, 0.16)
-			meeple_articulation.call("shoulder_outward", 1, 8.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 0, 8.0, 0.18)
+			meeple_articulation.call("shoulder_outward", 1, 8.0, 0.18)
+		"put_down":
+			meeple_articulation.call("bend_waist_forward", 60.0, 0.2)
+			meeple_articulation.call("shoulder_forward", 0, 35.0, 0.2)
+			meeple_articulation.call("shoulder_forward", 1, 35.0, 0.2)
+		"push":
+			meeple_articulation.call("bend_waist_forward", 20.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 0, 70.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 1, 70.0, 0.16)
+		"pull":
+			meeple_articulation.call("bend_waist_backward", 8.0, 0.16)
+			meeple_articulation.call("shoulder_backward", 0, 50.0, 0.16)
+			meeple_articulation.call("shoulder_backward", 1, 50.0, 0.16)
 		"break":
 			meeple_articulation.call("bend_waist_forward", 10.0, 0.12)
 			meeple_articulation.call("shoulder_outward", 1, 25.0, 0.12)
 			meeple_articulation.call("shoulder_forward", 1, 65.0, 0.12)
+		"gather":
+			meeple_articulation.call("bend_waist_forward", 25.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 0, 40.0, 0.18)
+			meeple_articulation.call("shoulder_forward", 1, 30.0, 0.18)
+		"harvest":
+			meeple_articulation.call("bend_waist_forward", 20.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 1, 55.0, 0.16)
+		"eat", "drink":
+			meeple_articulation.call("bend_waist_forward", 5.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 1, 35.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 1, 8.0, 0.16)
+		"rest":
+			meeple_articulation.call("return_to_neutral", 0.2)
+		"withstand_stress":
+			meeple_articulation.call("bend_waist_forward", 8.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 0, 30.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 1, 30.0, 0.16)
+		"strike":
+			meeple_articulation.call("bend_waist_forward", 8.0, 0.1)
+			meeple_articulation.call("shoulder_forward", 1, 80.0, 0.1)
+		"block":
+			meeple_articulation.call("shoulder_forward", 0, 25.0, 0.16)
+			meeple_articulation.call("shoulder_forward", 1, 25.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 0, 45.0, 0.16)
+			meeple_articulation.call("shoulder_outward", 1, 45.0, 0.16)
+		"struggle":
+			meeple_articulation.call("shoulder_forward", 0, 45.0, 0.12)
+			meeple_articulation.call("shoulder_backward", 1, 35.0, 0.12)
+			meeple_articulation.call("shoulder_outward", 0, 15.0, 0.12)
+			meeple_articulation.call("shoulder_outward", 1, 15.0, 0.12)
+		"change_direction":
+			meeple_articulation.call("shoulder_forward", 0, -10.0, 0.12)
+			meeple_articulation.call("shoulder_forward", 1, 10.0, 0.12)
+		_:
+			return
 	await get_tree().create_timer(0.38).timeout
 	if token != action_animation_token or not is_instance_valid(meeple_articulation):
 		return
@@ -166,7 +233,7 @@ func _record_visible_discoveries() -> void:
 			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
 			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 			if gathered > 0:
-				_play_action_animation("gather")
+				play_action_animation("gather")
 				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 				interaction_clock = 0.8
 				return

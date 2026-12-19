@@ -23,6 +23,13 @@ var mouse_look_sensitivity: float = 0.005
 var camera_dragging: bool = false
 var camera_pitch: float = 0.0
 var camera_distance: float = 145.0
+var selected_meeple: Node3D
+var selection_beam: MeshInstance3D
+var hud_layer: CanvasLayer
+var hud_panel: PanelContainer
+var hud_title: Label
+var hud_content: Label
+var active_hud_tab: String = "health"
 
 
 func _ready() -> void:
@@ -297,6 +304,8 @@ func _setup_camera() -> void:
 	camera_rig = Node3D.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
+	camera_rig.top_level = true
+	camera_rig.global_position = Vector3.ZERO
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
 	camera_rig.add_child(camera_pivot)
@@ -307,6 +316,7 @@ func _setup_camera() -> void:
 	world_camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
 	world_camera.current = true
 	camera_pivot.add_child(world_camera)
+	_setup_selection_hud()
 
 
 func _input(event: InputEvent) -> void:
@@ -319,6 +329,9 @@ func _input(event: InputEvent) -> void:
 			_zoom_camera(-24.0)
 		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom_camera(24.0)
+		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT and not camera_dragging:
+			if hud_panel == null or not hud_panel.get_global_rect().has_point(mouse_button.position):
+				_select_meeple_at(mouse_button.position)
 	elif event is InputEventMouseMotion and camera_dragging:
 		var mouse_motion := event as InputEventMouseMotion
 		camera_rig.rotate_y(-mouse_motion.relative.x * mouse_look_sensitivity)
@@ -361,6 +374,172 @@ func _process(delta: float) -> void:
 		camera_rig.global_position.y += ground_height + 3.0 - camera_position.y
 	camera_rig.position.x = clampf(camera_rig.position.x, -WORLD_HALF_WIDTH + 8.0, WORLD_HALF_WIDTH - 8.0)
 	camera_rig.position.z = clampf(camera_rig.position.z, -WORLD_HALF_LENGTH + 8.0, WORLD_HALF_LENGTH - 8.0)
+
+
+func _select_meeple_at(screen_position: Vector2) -> void:
+	if world_camera == null:
+		return
+	var ray_origin := world_camera.project_ray_origin(screen_position)
+	var ray_direction := world_camera.project_ray_normal(screen_position).normalized()
+	var best_meeple: Node3D
+	var best_distance := INF
+	for candidate in get_tree().get_nodes_in_group("meeple"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		var target := (candidate as Node3D).global_position + Vector3.UP * 1.0
+		var along_ray := (target - ray_origin).dot(ray_direction)
+		if along_ray < 0.0:
+			continue
+		var closest_point := ray_origin + ray_direction * along_ray
+		if closest_point.distance_to(target) <= 0.72 and along_ray < best_distance:
+			best_distance = along_ray
+			best_meeple = candidate
+	_set_selected_meeple(best_meeple)
+
+
+func _set_selected_meeple(meeple: Node3D) -> void:
+	if selection_beam != null and is_instance_valid(selection_beam):
+		selection_beam.queue_free()
+	selection_beam = null
+	selected_meeple = meeple
+	if selected_meeple == null:
+		hud_panel.visible = false
+		return
+	var beam_mesh := CylinderMesh.new()
+	beam_mesh.top_radius = 0.035
+	beam_mesh.bottom_radius = 0.72
+	beam_mesh.height = 7.0
+	beam_mesh.radial_segments = 24
+	selection_beam = MeshInstance3D.new()
+	selection_beam.name = "SelectionLightBeam"
+	selection_beam.mesh = beam_mesh
+	selection_beam.position = Vector3(0.0, 4.0, 0.0)
+	selection_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var beam_material := StandardMaterial3D.new()
+	beam_material.albedo_color = Color(1.0, 0.82, 0.28, 0.22)
+	beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_material.emission_enabled = true
+	beam_material.emission = Color(1.0, 0.72, 0.16)
+	beam_material.emission_energy_multiplier = 0.7
+	selection_beam.material_override = beam_material
+	selected_meeple.add_child(selection_beam)
+	hud_panel.visible = true
+	_refresh_meeple_hud()
+
+
+func _setup_selection_hud() -> void:
+	hud_layer = CanvasLayer.new()
+	hud_layer.name = "MeepleHUD"
+	add_child(hud_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_layer.add_child(root)
+	hud_panel = PanelContainer.new()
+	hud_panel.name = "MeepleInfoPanel"
+	hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	hud_panel.position = Vector2(-370.0, 18.0)
+	hud_panel.size = Vector2(350.0, 430.0)
+	hud_panel.visible = false
+	hud_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(hud_panel)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.075, 0.085, 0.095, 0.96)
+	panel_style.border_color = Color(0.55, 0.58, 0.62, 0.9)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(8)
+	panel_style.content_margin_left = 14.0
+	panel_style.content_margin_right = 14.0
+	panel_style.content_margin_top = 12.0
+	panel_style.content_margin_bottom = 12.0
+	hud_panel.add_theme_stylebox_override("panel", panel_style)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 10)
+	hud_panel.add_child(layout)
+	var header := HBoxContainer.new()
+	layout.add_child(header)
+	hud_title = Label.new()
+	hud_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_title.add_theme_font_size_override("font_size", 20)
+	header.add_child(hud_title)
+	var close_button := Button.new()
+	close_button.text = "×"
+	close_button.custom_minimum_size = Vector2(32.0, 30.0)
+	close_button.pressed.connect(_set_selected_meeple.bind(null))
+	header.add_child(close_button)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 5)
+	layout.add_child(tabs)
+	for tab in ["health", "stats", "activity"]:
+		var tab_button := Button.new()
+		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity"}[tab]
+		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab_button.pressed.connect(_change_hud_tab.bind(tab))
+		tabs.add_child(tab_button)
+	layout.add_child(HSeparator.new())
+	hud_content = Label.new()
+	hud_content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hud_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hud_content.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	hud_content.add_theme_font_size_override("font_size", 15)
+	layout.add_child(hud_content)
+
+
+func _change_hud_tab(tab: String) -> void:
+	active_hud_tab = tab
+	_refresh_meeple_hud()
+
+
+func _refresh_meeple_hud() -> void:
+	if selected_meeple == null or not is_instance_valid(selected_meeple):
+		hud_panel.visible = false
+		return
+	var profile: Resource = selected_meeple.get("character_profile")
+	var state: Resource = selected_meeple.get("character_state")
+	if profile == null or state == null:
+		return
+	hud_title.text = str(profile.get("display_name"))
+	if active_hud_tab == "health":
+		var injuries: Array = state.get("injuries")
+		var injury_text := "None"
+		if not injuries.is_empty():
+			var injury_names := PackedStringArray()
+			for injury in injuries:
+				injury_names.append(str(injury.get("name", injury.get("type", "Injury"))))
+			injury_text = ", ".join(injury_names)
+		hud_content.text = "HEALTH\n%.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nInjuries: %s" % [
+			float(state.get("health")), float(state.get("hunger")), float(state.get("thirst")),
+			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")), injury_text
+		]
+	elif active_hud_tab == "stats":
+		var traits: Dictionary = profile.get("innate_traits")
+		var lines := PackedStringArray(["PHYSICAL TRAITS"])
+		for trait_id in ["strength", "endurance", "agility", "constitution", "speed"]:
+			var value: Variant = traits.get(trait_id, 1.4 if trait_id == "speed" else 50)
+			if trait_id == "speed":
+				lines.append("Speed: %.2f m/s" % float(value))
+			else:
+				lines.append("%s: %s / 100" % [trait_id.capitalize(), str(value)])
+		hud_content.text = "\n".join(lines)
+	else:
+		var history: Array = profile.get("activity_history")
+		var lines := PackedStringArray(["RECENT ACTIVITY"])
+		if history.is_empty():
+			lines.append("No recorded activities yet.")
+		else:
+			for index in range(history.size() - 1, maxi(-1, history.size() - 16), -1):
+				var entry: Dictionary = history[index]
+				lines.append("• " + str(entry.get("activity", "Activity")))
+				var stamp := int(entry.get("recorded_at_unix", 0))
+				if stamp > 0:
+					lines.append("  " + Time.get_datetime_string_from_unix_time(stamp, true))
+		hud_content.text = "\n".join(lines)
+
+
+func _update_selected_hud() -> void:
+	if selected_meeple != null and is_instance_valid(selected_meeple) and hud_panel.visible:
+		_refresh_meeple_hud()
 
 
 func _material(color: Color) -> StandardMaterial3D:

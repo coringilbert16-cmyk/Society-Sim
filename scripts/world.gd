@@ -382,30 +382,26 @@ func _process(delta: float) -> void:
 func _select_meeple_at(screen_position: Vector2) -> void:
 	if world_camera == null:
 		return
-	# Test against each meeple's projected on-screen body bounds. A narrow
-	# world-space ray misses frequently at the current camera distance.
-	var best_meeple: Node3D
-	var best_depth := INF
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		var meeple := candidate as Node3D
-		var body_center := meeple.global_position + Vector3.UP * 1.0
-		var camera_depth := -world_camera.to_local(body_center).z
-		if camera_depth <= 0.0:
-			continue
-		var screen_center := world_camera.unproject_position(body_center)
-		var screen_right := world_camera.unproject_position(body_center + world_camera.global_basis.x * 0.48)
-		var screen_top := world_camera.unproject_position(meeple.global_position + Vector3.UP * 2.15)
-		var screen_bottom := world_camera.unproject_position(meeple.global_position + Vector3.UP * 0.2)
-		var radius_x := maxf(14.0, screen_center.distance_to(screen_right))
-		var radius_y := maxf(18.0, absf(screen_top.y - screen_bottom.y) * 0.58)
-		var normalized_x := (screen_position.x - screen_center.x) / radius_x
-		var normalized_y := (screen_position.y - screen_center.y) / radius_y
-		if normalized_x * normalized_x + normalized_y * normalized_y <= 1.0 and camera_depth < best_depth:
-			best_depth = camera_depth
-			best_meeple = meeple
-	_set_selected_meeple(best_meeple)
+	# Each meeple owns a dedicated Area3D hit target. Raycasting against those
+	# targets uses the same camera ray as the visible scene, independent of
+	# projected screen-size estimates.
+	var ray_origin := world_camera.project_ray_origin(screen_position)
+	var ray_end := ray_origin + world_camera.project_ray_normal(screen_position) * 2000.0
+	var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
+	query.collision_mask = 2
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit_object: Object = hit.get("collider")
+	var meeple: Node3D
+	if hit_object is Node:
+		var node := hit_object as Node
+		while node != null:
+			if node.is_in_group("meeple"):
+				meeple = node as Node3D
+				break
+			node = node.get_parent()
+	_set_selected_meeple(meeple)
 
 
 func _set_selected_meeple(meeple: Node3D) -> void:

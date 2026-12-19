@@ -196,6 +196,7 @@ func play_action_animation(action: String) -> void:
 			meeple_articulation.call("shoulder_outward", 0, 15.0, 0.12)
 			meeple_articulation.call("shoulder_outward", 1, 15.0, 0.12)
 		_:
+			action_animation_active = false
 			return
 	await get_tree().create_timer(0.38).timeout
 	if token != action_animation_token or not is_instance_valid(meeple_articulation):

@@ -22,6 +22,9 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 ## Timestamped activity entries shown in the individual's activity HUD.
 @export var activity_history: Array[Dictionary] = []
 
+## Timestamped records of base actions invoked by this individual.
+@export var action_history: Array[Dictionary] = []
+
 
 ## Assigns supplied innate values without generating or changing unspecified traits.
 func set_innate_traits(traits: Dictionary) -> bool:

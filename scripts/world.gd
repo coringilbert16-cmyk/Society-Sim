@@ -6,6 +6,8 @@ const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
+const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 
 const WORLD_SEED := 481516
 const WORLD_HALF_WIDTH := 96.0
@@ -18,6 +20,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_knowledge: Node
 var voxel_terrain: Node3D
 var chunk_manager: Node3D
+var world_state_store: Node
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -39,6 +42,9 @@ var active_hud_tab: String = "health"
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
+	world_state_store = WorldStateStoreScript.new() as Node
+	world_state_store.name = "WorldStateStore"
+	add_child(world_state_store)
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
@@ -130,13 +136,16 @@ func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
 			bush.set_script(BerryBushScript)
 			bush.set("berries_remaining", 9)
 			bush.name = object_id
-			bush.add_to_group("perceivable")
 			bush.set_meta("object_type_id", "berry_bush")
 			bush.set_meta("discovery_instance_id", object_id)
 			bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
 			bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
 			bush.set_meta("break_stage", "intact")
 			bush.position = object_position
+			if not restore_chunk_object_state(bush, object_id):
+				bush.free()
+				return
+			bush.add_to_group("perceivable")
 			chunk.add_child(bush)
 			_add_voxel_bush(bush)
 		"tree":
@@ -146,7 +155,6 @@ func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
 			var rock_mesh := BoxMesh.new()
 			rock_mesh.size = record["size"]
 			rock.mesh = rock_mesh
-			rock.add_to_group("perceivable")
 			rock.set_meta("object_type_id", "rock")
 			rock.set_meta("discovery_instance_id", object_id)
 			rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
@@ -154,21 +162,70 @@ func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
 			rock.material_override = _material(Color(0.43, 0.46, 0.45))
 			rock.position = object_position + Vector3(0.0, 0.35, 0.0)
 			rock.rotation.y = float(record["rotation"])
+			if not restore_chunk_object_state(rock, object_id):
+				rock.free()
+				return
+			rock.add_to_group("perceivable")
 			chunk.add_child(rock)
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
+	var object_id := str(world_state_store.call("create_dynamic_object", material_id, at))
+	var coordinate := WorldCoordinatesScript.world_to_chunk(at)
+	var chunk := chunk_manager.call("load_chunk", coordinate) as Node3D
+	if chunk == null:
+		world_state_store.call("remove_dynamic_object", object_id)
+		return null
+	return _instantiate_resource_pickup(chunk, object_id, material_id, at)
+
+
+func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
 	var pickup := Node3D.new()
 	pickup.name = "Resource_%s" % material_id.capitalize()
 	pickup.set_script(load("res://scripts/resource_pickup.gd"))
 	pickup.set_meta("resource_material_id", material_id)
 	pickup.set_meta("object_type_id", "material_" + material_id)
-	pickup.set_meta("discovery_instance_id", "resource_%s_%d" % [material_id, pickup.get_instance_id()])
+	pickup.set_meta("discovery_instance_id", object_id)
 	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
 	pickup.add_to_group("perceivable")
-	add_child(pickup)
+	pickup.add_to_group("resource_pickup")
+	parent.add_child(pickup)
 	pickup.global_position = at
 	return pickup
+
+
+func restore_chunk_dynamic_objects(chunk: Node3D, coordinate: Vector2i) -> void:
+	var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", coordinate)
+	for record in records:
+		_instantiate_resource_pickup(
+			chunk,
+			str(record["id"]),
+			str(record["material_id"]),
+			record["position"]
+		)
+
+
+func restore_chunk_object_state(object: Node3D, object_id: String) -> bool:
+	return bool(world_state_store.call("apply_object_state", object, object_id))
+
+
+func persist_object_state(object: Node3D) -> void:
+	world_state_store.call("record_object_state", object)
+
+
+func remove_world_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	world_state_store.call("mark_object_removed", object_id)
+
+
+func remove_dynamic_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	world_state_store.call("remove_dynamic_object", object_id)
+
 
 
 func _add_voxel_bush(parent: Node3D) -> void:
@@ -195,7 +252,6 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		var angle := float(berry_index) * TAU / 9.0
 		var berry := MeshInstance3D.new()
 		berry.name = "Berry_%02d" % (berry_index + 1)
-		berry.add_to_group("perceivable")
 		berry.set_meta("object_type_id", "berry")
 		berry.set_meta("discovery_instance_id", "%s_berry_%02d" % [str(parent.get_meta("discovery_instance_id")), berry_index + 1])
 		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit", "visual_hints": ["small", "red", "fruit_like"]})
@@ -207,12 +263,16 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		berry.mesh = berry_mesh
 		berry.material_override = berry_material
 		berry.position = Vector3(cos(angle) * 0.62, 0.48 + float(berry_index % 3) * 0.28, sin(angle) * 0.62)
+		var berry_id := str(berry.get_meta("discovery_instance_id"))
+		if not restore_chunk_object_state(berry, berry_id):
+			berry.free()
+			continue
+		berry.add_to_group("perceivable")
 		parent.add_child(berry)
 
 
 func _add_tree(parent: Node3D, at: Vector3, scale_factor: float, stable_id: String) -> void:
 	var tree := Node3D.new()
-	tree.add_to_group("perceivable")
 	tree.set_meta("object_type_id", "tree")
 	tree.set_meta("discovery_instance_id", stable_id)
 	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown", "visual_hints": ["tall", "woody", "leafy"]})
@@ -221,6 +281,10 @@ func _add_tree(parent: Node3D, at: Vector3, scale_factor: float, stable_id: Stri
 	tree.set_meta("break_resistance", 2.0)
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
+	if not restore_chunk_object_state(tree, stable_id):
+		tree.free()
+		return
+	tree.add_to_group("perceivable")
 	parent.add_child(tree)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)

@@ -10,6 +10,21 @@ The first streaming attempt is visibly laggy, does not provide a seamless reveal
 
 A code review confirmed that `world.gd` does call `update_interest_sources()` after spawning Meeples and every 0.5 seconds. The issue is not missing wiring. The current 24 m load radius and 40 m retention radius are applied independently around all 30 Meeples, whose starting positions span a broad area; their combined retention footprint can therefore keep a large region loaded. Chunk creation is synchronous, and each created chunk immediately builds its full terrain mesh, river segment, and all environmental objects. Vision separately scans the global `perceivable` group every 0.2 seconds. The current system streams chunks, but it does not yet provide progressive visibility or bounded generation work.
 
+## World model correction — unbounded procedural world
+
+The finite starter valley is no longer the intended world model. The world must be an unbounded, continuous procedural landscape, not a preset valley or a finite map expanded by streaming.
+
+- **No map bounds:** there is no fixed width, length, rectangle, edge, or pre-authored valley. Signed world coordinates continue in every direction.
+- **Coordinate-deterministic generation:** terrain and environmental content are derived from the world seed and absolute world coordinates. Revisiting a coordinate reproduces the same baseline world, independent of generation order or which other regions have been visited.
+- **No fixed geographic bands:** vegetation, rocks, water features, and other environmental content must not be constrained to hard-coded X/Z strips or a finite starter region. Their distribution should arise from seeded procedural rules.
+- **Demand existence:** generation rules define the world, but terrain meshes and environmental scene objects do not need to be instantiated until a Meeple's vision reveals their locations.
+- **Continuous boundaries:** generated terrain must meet seamlessly across cell, patch, and chunk boundaries. Chunk coordinates are internal storage/processing units, not map edges or visible map regions.
+- **Shared discovery:** all Meeples reveal the same world. A location generated or discovered by one Meeple is the same location another Meeple can later revisit.
+- **Camera independence:** moving or zooming the camera does not reveal or generate terrain. Discovery is driven by Meeple perception.
+- **Initial population placement is not a world boundary:** Meeples may start in a compact initial area, but they must be able to wander indefinitely without coordinate clamping.
+
+The existing terrain function is still a fixed valley/mountain profile, environmental placement still uses fixed X bands, and camera movement still clamps to the old map rectangle. Those are implementation gaps, not intended constraints. The old river path is also a fixed geographic feature; any retained water network must be generated deterministically from the seed rather than tied to the old valley.
+
 ## Desired world states
 
 Visibility, discovery, rendering, and simulation must be separate concepts.
@@ -56,39 +71,46 @@ The transition from Unknown to Remembered occurs only when a Meeple reveals that
 
 ## Implementation sequence
 
-### Initial performance correction — implemented, awaiting CI/runtime check
+### Initial performance correction — implemented
 - Reduced default chunk load radius from 24 m to 12 m and retention radius from 40 m to 16 m.
 - Reduced Meeple vision range from 18 m to 12 m to keep perception aligned with the smaller reveal footprint.
 - Changed interest updates to queue missing chunks nearest-first instead of synchronously generating every requested chunk in one update.
-- Runtime generation budget defaults to one chunk per frame; queued work is cancelled when no Meeple retains that location.
+- Process one queued chunk per frame by default; queued work is cancelled when no Meeple retains that location.
 - Added headless coverage that drains the queue and verifies overlapping/separated Meeple neighborhoods still share and release chunks.
 
 This reduces the size and burstiness of chunk work, but one full chunk is still generated synchronously when its queue item is processed. It does not yet provide tile-level progressive reveal.
 
-1. **Instrumentation and unload verification**
+1. **Unbounded procedural terrain and content**
+   - Replace the fixed valley/mountain height profile with a seed-driven continuous terrain function.
+   - Remove finite X/Z placement bands; generate content from coordinate-seeded rules across the world.
+   - Remove camera coordinate clamps and any other finite-world assumptions.
+   - Replace or remove the fixed river path; any water network retained must be seed-driven and continuous across chunk boundaries.
+   - Test negative and very distant coordinates, deterministic regeneration, generation-order independence, and seamless chunk boundaries.
+
+2. **Instrumentation and unload verification**
    - Confirm the runtime build matches the tested branch revision.
    - Instrument active/remembered/unknown cells, queued generation work, and live chunks.
    - Confirm release occurs when the last Meeple leaves an area and tune the combined footprint.
 
-2. **Hex visibility model**
+3. **Hex visibility model**
    - Add world-grid coordinate helpers for hex distance and hexagonal footprints.
    - Track per-cell discovery and active ownership separately from 16 m chunk ownership.
    - Add tests for hex shape, overlap between Meeples, state transitions, and signed coordinates.
 
-3. **Progressive reveal**
+4. **Progressive reveal**
    - Queue terrain generation at sub-chunk resolution.
    - Process a bounded number of tiles per frame, nearest-first.
    - Reveal unknown cells only when requested by a Meeple.
    - Keep previously revealed cells as dark, non-updating memory.
 
-4. **Active object representation**
+5. **Active object representation**
    - Generate/instantiate environmental objects only for active revealed cells.
    - Restore persistent mutations before adding objects to perception registries.
    - Replace global perceivable-group scans with active spatial registries.
 
-5. **Runtime tuning**
+6. **Runtime tuning**
    - Tune the smaller hex footprint, generation budget, and transition behavior using the running simulation.
-   - Verify no popping/stalls, correct darkness for remembered terrain, no representation of unknown terrain, correct unloading/deactivation, and shared areas for multiple Meeples.
+   - Verify no popping/stalls, correct darkness for remembered terrain, no representation of unknown terrain, correct deactivation/unloading, and shared areas for multiple Meeples.
 
 ## Explicit non-goals
 

@@ -101,8 +101,9 @@ func _create_terrain() -> void:
 
 
 func _river_center(z: float) -> float:
-	var progress := (z + WORLD_HALF_LENGTH) / (WORLD_HALF_LENGTH * 2.0)
-	return lerpf(10.0, -10.0, progress) + sin(progress * PI * 2.0) * 4.5
+	# Algebraically equivalent to the original centerline on [-64, 64],
+	# but defined directly in world coordinates for every signed chunk.
+	return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
 
 
 func _create_resources() -> void:

@@ -22,7 +22,6 @@ var camera_distance: float = 132.0
 
 
 func setup(
-	world: Node3D,
 	terrain_height: Callable,
 	half_width: float,
 	half_length: float

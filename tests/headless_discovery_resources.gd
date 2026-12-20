@@ -86,6 +86,45 @@ func _run_tests() -> void:
 	_check(edge_chunks.size() == 2 and edge_chunks.has(Vector2i(0, 0)) and edge_chunks.has(Vector2i(1, 0)), "interest-radius query includes chunks intersecting a circle across a boundary")
 	var negative_edge_chunks: Array[Vector2i] = WorldCoordinatesScript.chunks_intersecting_circle(Vector3(-0.5, 0.0, 8.0), 1.0)
 	_check(negative_edge_chunks.size() == 2 and negative_edge_chunks.has(Vector2i(-1, 0)) and negative_edge_chunks.has(Vector2i(0, 0)), "interest-radius query works across negative chunk coordinates")
+	const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
+	const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
+	var hex_samples := [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 1), Vector2i(12, -7), Vector2i(-31, -19)]
+	for hex_cell in hex_samples:
+		var hex_center: Vector2 = WorldHexGridScript.cell_center(hex_cell)
+		_check(WorldHexGridScript.world_to_hex(Vector3(hex_center.x, 0.0, hex_center.y)) == hex_cell, "hex center round-trips at signed coordinate %s" % WorldHexGridScript.cell_id(hex_cell))
+	_check(WorldHexGridScript.hex_distance(Vector2i.ZERO, Vector2i(3, -2)) == 3, "axial hex distance uses the canonical six-neighbor metric")
+	_check(WorldHexGridScript.neighbors(Vector2i.ZERO).size() == 6, "every hex has six canonical neighbors")
+	var origin_neighbors := WorldHexGridScript.neighbors(Vector2i.ZERO)
+	for neighbor in origin_neighbors:
+		_check(WorldHexGridScript.hex_distance(Vector2i.ZERO, neighbor) == 1, "neighbor offsets are exactly one hex from the origin")
+	var radius_two_footprint := WorldHexGridScript.hex_footprint(Vector2i.ZERO, 2)
+	_check(radius_two_footprint.size() == 19, "radius-two hex footprint contains 19 cells")
+	var footprint_is_hexagonal := true
+	for cell in radius_two_footprint:
+		if WorldHexGridScript.hex_distance(Vector2i.ZERO, cell) > 2:
+			footprint_is_hexagonal = false
+	_check(footprint_is_hexagonal, "hex footprint contains no cells outside its requested radius")
+	var shared_edge_midpoint := WorldHexGridScript.cell_center(Vector2i.ZERO).lerp(WorldHexGridScript.cell_center(Vector2i(1, 0)), 0.5)
+	var toward_origin := shared_edge_midpoint.lerp(WorldHexGridScript.cell_center(Vector2i.ZERO), 0.01)
+	var toward_neighbor := shared_edge_midpoint.lerp(WorldHexGridScript.cell_center(Vector2i(1, 0)), 0.01)
+	_check(WorldHexGridScript.world_to_hex(Vector3(toward_origin.x, 0.0, toward_origin.y)) == Vector2i.ZERO, "world-to-hex resolves positions on one side of a shared boundary")
+	_check(WorldHexGridScript.world_to_hex(Vector3(toward_neighbor.x, 0.0, toward_neighbor.y)) == Vector2i(1, 0), "world-to-hex resolves positions on the opposite side of a shared boundary")
+	var hex_registry := WorldHexRegistryScript.new()
+	var meeple_a_cells := WorldHexGridScript.hex_footprint(Vector2i.ZERO, 2)
+	var meeple_b_cells := WorldHexGridScript.hex_footprint(Vector2i(2, 0), 2)
+	hex_registry.reconcile_active_footprints({"meeple_a": meeple_a_cells, "meeple_b": meeple_b_cells})
+	var overlap_cell := Vector2i(1, 0)
+	_check(hex_registry.get_cell_state(overlap_cell) == "active", "a cell in overlapping Meeple footprints is active")
+	_check(hex_registry.get_active_owner_ids(overlap_cell).size() == 2, "overlapping Meeples share one cell with two active owners")
+	var discovered_before_release := hex_registry.get_discovered_cell_count()
+	hex_registry.reconcile_active_footprints({"meeple_b": meeple_b_cells})
+	_check(hex_registry.get_cell_state(overlap_cell) == "active", "a shared cell remains active while one Meeple still owns it")
+	_check(hex_registry.get_active_owner_ids(overlap_cell) == ["meeple_b"], "reconciliation releases only the departed Meeple's ownership")
+	hex_registry.reconcile_active_footprints({})
+	_check(hex_registry.get_cell_state(overlap_cell) == "remembered", "a discovered cell becomes remembered after its final owner leaves")
+	_check(hex_registry.get_discovered_cell_count() == discovered_before_release, "discovery history persists after all active owners leave")
+	_check(hex_registry.get_cell_state(Vector2i(1000, -1000)) == "unknown", "unvisited signed world cells remain unknown")
+
 	var terrain_generator_a := WorldTerrainGeneratorScript.new()
 	terrain_generator_a.configure(481516)
 	var terrain_generator_b := WorldTerrainGeneratorScript.new()

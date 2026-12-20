@@ -9,9 +9,9 @@ const SEED_MODULUS := 2147483647
 
 # Preserve approximate starting-area densities, but apply them uniformly
 # instead of restricting each resource type to a geographic X band.
-const BUSH_DENSITY := 90.0 / (96.0 * 116.0)
-const TREE_DENSITY := 110.0 / (2.0 * 15.0 * 120.0)
-const ROCK_DENSITY := 70.0 / (2.0 * 43.0 * 122.0)
+const BUSH_DENSITY := 90.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
+const TREE_DENSITY := 110.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
+const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 
 
 static func generate_environment_records(

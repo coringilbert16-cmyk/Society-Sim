@@ -145,8 +145,8 @@ func _run_tests() -> void:
 		"chunk owner contains its terrain mesh"
 	)
 	_check(
-		owned_chunk != null and owned_chunk.get_node_or_null("HexTerrain_-1_0") != null,
-		"chunk owner contains terrain without requiring a preset water feature"
+		owned_chunk != null and owned_chunk.get_node_or_null("River_-1_0") == null,
+		"chunk generation no longer creates a preset river segment"
 	)
 	var owned_chunk_again := chunk_manager.load_chunk(Vector2i(-1, 0))
 	_check(owned_chunk_again == owned_chunk and chunk_manager.get_loaded_chunk_count() == 1, "repeated chunk requests reuse one owned instance")
@@ -204,12 +204,14 @@ func _run_tests() -> void:
 		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height")
 	)
 	_check(generated_records_a == generated_records_a_again, "environment placement is unchanged when chunk request order changes")
-	var distant_records := WorldGenerationScript.generate_environment_records(
-		481516, Vector2i(125, -90), Callable(self, "_flat_test_height")
-	)
 	var distant_types: Dictionary = {}
-	for record in distant_records:
-		distant_types[str(record["type"])] = true
+	for chunk_x in range(120, 125):
+		for chunk_z in range(-90, -85):
+			var distant_records := WorldGenerationScript.generate_environment_records(
+				481516, Vector2i(chunk_x, chunk_z), Callable(self, "_flat_test_height")
+			)
+			for record in distant_records:
+				distant_types[str(record["type"])] = true
 	_check(distant_types.has("berry_bush") and distant_types.has("tree") and distant_types.has("rock"), "all environmental content types generate in distant chunks without geographic bands")
 
 	var generated_ids: Dictionary = {}

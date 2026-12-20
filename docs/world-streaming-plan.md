@@ -136,7 +136,7 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 - [x] Persist berry harvest counts/visibility, fallen-tree state, removed generated objects, and dynamic resource pickup records.
 - [x] Restore saved object mutations before generated objects join the perceivable group; restore dynamic pickups under their owning chunk.
 - [x] Keep knowledge records keyed by stable world IDs and clear all Meeple Vision node caches before chunk release.
-- [ ] Add an end-to-end unload/reload test that mutates a generated object, releases its chunk, reloads it, and verifies both mutation and dynamic pickup restoration.
+- [x] Add an end-to-end unload/reload test that mutates a generated object, releases its chunk, reloads it, and verifies both mutation and dynamic pickup restoration. CI passed: [run #292](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647508011).
 
 **Scope note:** the state store currently persists for the lifetime of the running world session. Disk save/load across application restarts is not implemented.
 
@@ -169,12 +169,12 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 4 — mutation storage and safe chunk-release foundation implemented; automatic Meeple-interest streaming remains disabled.
+- **Current stage:** Stage 2 — mutation persistence and safe chunk release are verified; interest-driven streaming is next.
 - **Current branch:** `feature/procedural-world-streaming`
 - **Recent implementation:** `WorldStateStore` records object mutations and dynamic resources; interaction-created pickups and released berries are chunk-owned. Generated objects restore state before becoming perceivable. `WorldChunkManager.unload_chunk` clears all Meeple Vision caches before freeing a chunk.
-- **Tests:** headless CI passed for mutation-store behavior, dynamic-resource records, safe chunk release, and fresh chunk regeneration: [run #285](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647321787).
-- **Safety:** automatic unloading is not enabled. The state store is in-memory for the current world session; an end-to-end mutation-plus-pickup unload/reload test remains before streaming activation.
-- **Next action:** add that end-to-end persistence test, then implement configurable interest-radius loading for one Meeple before registering all Meeples.
+- **Tests:** headless CI verifies mutation and dynamic-pickup restoration across an actual chunk release/reload: [run #292](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647508011).
+- **Scope:** state persists for the running world session; disk save/load across application restarts is not implemented. Automatic interest-driven unloading is still disabled.
+- **Next action:** implement configurable interest-radius loading and retention for one Meeple, test it, then extend the required-set calculation to all Meeples.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries

@@ -93,7 +93,7 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 ### Stage 1 — deterministic coordinate generation
 
-- [ ] Introduce signed world chunk coordinates and coordinate conversion helpers.
+- [x] Introduce signed world chunk coordinates and coordinate conversion helpers.
 - [ ] Make terrain generation request one chunk at arbitrary coordinates instead of building a fixed grid.
 - [ ] Make terrain and river rules stable across all chunk coordinates.
 - [ ] Move resource/vegetation placement to deterministic chunk-local generation.
@@ -160,11 +160,11 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 0 complete. Object-reference lifecycle and initial ownership boundaries are documented above.
+- **Current stage:** Stage 1 in progress. Signed chunk-coordinate utilities and focused headless tests are added.
 - **Current branch:** `feature/procedural-world-streaming`
-- **Implementation commits:** none yet.
-- **Tests:** none run for this feature; no runtime code has been changed.
-- **Next action:** begin Stage 1 with signed chunk-coordinate helpers and deterministic coordinate-based generation. Keep streaming/unloading disabled until persistent ownership is implemented.
+- **Implementation commits:** `af2ac44` (coordinate utilities), `06629c6` (coordinate tests); documentation audit `a9a9db5`.
+- **Tests:** coordinate tests added to the existing CI headless suite; execution result pending. No runtime scene behavior changed.
+- **Next action:** refactor terrain to build a requested signed-coordinate chunk on demand. Keep streaming/unloading disabled until persistent ownership is implemented.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries
@@ -193,3 +193,12 @@ These are implementation boundaries to validate in Stage 1, not a commitment to 
 - **Object access:** keep the existing discovery/interaction APIs where possible, but route dynamic object creation and nearby pickup queries through world/chunk ownership rather than direct world-root children.
 
 **Stage 0 exit:** ownership and reference hazards are now understood. Stage 1 can begin with coordinate utilities and deterministic generation; do not start unloading live objects until chunk ownership and mutation restoration exist.
+
+
+### Stage 1 progress — coordinate foundation
+
+- Added `scripts/world_coordinates.gd` with canonical floor-based X/Z world-to-chunk conversion, signed chunk origins/centers, and a circle-vs-chunk intersection query for future Meeple interest areas.
+- Added headless checks to `tests/headless_discovery_resources.gd` for origin mapping, positive and negative boundaries, exact boundaries, signed origins/centers, and interest circles crossing chunk boundaries.
+- This is only the coordinate foundation. Terrain, river, and environmental placement are not yet converted to deterministic chunk generation.
+- The existing CI workflow imports the Godot project and runs the expanded headless discovery/resource test script. Runtime verification is still required; no Godot executable is available in this work session.
+- **Next action:** convert terrain generation from the eager fixed grid to a callable single-chunk builder, preserving the current height function and mesh appearance. Then test adjacent chunk edge consistency before touching object placement or unloading.

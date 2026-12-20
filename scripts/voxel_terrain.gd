@@ -50,6 +50,55 @@ func _ensure_materials() -> void:
 		water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 
+
+func generate_river_chunk(
+	chunk_coord: Vector2i,
+	height_function: Callable,
+	river_center_function: Callable
+) -> MeshInstance3D:
+	_ensure_materials()
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var min_x := float(chunk_coord.x) * CHUNK_SIZE_METRES
+	var max_x := min_x + CHUNK_SIZE_METRES
+	var min_z := float(chunk_coord.y) * CHUNK_SIZE_METRES
+	var max_z := min_z + CHUNK_SIZE_METRES
+	var row_min := int(floor(min_z / LAYER_HEIGHT))
+	var row_max := int(ceil(max_z / LAYER_HEIGHT))
+	var cell_count := 0
+
+	# The river grid is anchored to world zero, not to a chunk. Each water
+	# cell is assigned to exactly one chunk by its center point.
+	for row in range(row_min, row_max):
+		var z := float(row) * LAYER_HEIGHT
+		var center_x := float(river_center_function.call(z))
+		var water_y := float(height_function.call(center_x, z)) + 0.55
+		for column in range(12):
+			var x := center_x - 1.2 + float(column) * LAYER_HEIGHT
+			var cell_center_x := x + LAYER_HEIGHT * 0.5
+			var cell_center_z := z + LAYER_HEIGHT * 0.5
+			if cell_center_x < min_x or cell_center_x >= max_x:
+				continue
+			if cell_center_z < min_z or cell_center_z >= max_z:
+				continue
+			var a := Vector3(x, water_y, z)
+			var b := Vector3(x, water_y, z + LAYER_HEIGHT)
+			var c := Vector3(x + LAYER_HEIGHT, water_y, z + LAYER_HEIGHT)
+			var d := Vector3(x + LAYER_HEIGHT, water_y, z)
+			var variation := 0.92 + float(posmod(row * 7 + column * 3, 9)) * 0.018
+			_add_quad(surface, a, b, c, d, Color(0.035, 0.48, 0.68) * variation)
+			cell_count += 1
+
+	if cell_count == 0:
+		return null
+	surface.generate_normals()
+	var river_mesh := MeshInstance3D.new()
+	river_mesh.name = "River_%d_%d" % [chunk_coord.x, chunk_coord.y]
+	river_mesh.mesh = surface.commit()
+	river_mesh.material_override = water_material
+	return river_mesh
+
+
 func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)

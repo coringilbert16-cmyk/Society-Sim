@@ -25,6 +25,7 @@ The world controller is intentionally the current integration point. Its respons
 | Character data | `scripts/characters/character_profile.gd`, `character_state.gd`, `character_experience.gd` | Stores profile, current state, and accumulated experience |
 | Traits and abilities | `scripts/characters/trait_catalog.gd`, `trait_generator.gd`, `developed_ability.gd` | Defines and generates traits and stores developed abilities |
 | Vision and knowledge | `scripts/characters/vision.gd`, `world_knowledge.gd`, `discovery_language.gd` | Observes objects and maintains individual discovery/knowledge records |
+| Physical interactions | `scripts/characters/world_interactions.gd` | Applies breaking, pickup, and eating effects while sending evidence to the discovery registry |
 | World objects | `scripts/berry_bush.gd`, `scripts/resource_pickup.gd` | Implements berry harvesting and loose material pickup visuals |
 | Automated checks | `tests/` | Contains headless discovery/resource checks and meeple articulation verification |
 

@@ -124,7 +124,6 @@ func _run_tests() -> void:
 		for vertex in right_vertices:
 			if absf(vertex.z) < 0.001:
 				right_row_min_x = minf(right_row_min_x, vertex.x)
-		print("River X seam bounds: ", left_row_max_x, " / ", right_row_min_x)
 		_check(
 			is_equal_approx(left_row_max_x, right_row_min_x),
 			"river cells meet across the shared X chunk boundary on the same world-grid row"

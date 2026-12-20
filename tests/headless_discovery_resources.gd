@@ -15,6 +15,7 @@ class TestWorld:
 		pickup.set_meta("discovery_instance_id", "test_resource_" + material_id + "_" + str(get_child_count()))
 		pickup.set_meta("observation_data", {"visible_form": "A loose piece"})
 		pickup.add_to_group("perceivable")
+		pickup.add_to_group("resource_pickup")
 		pickup.position = at
 		add_child(pickup)
 		return pickup

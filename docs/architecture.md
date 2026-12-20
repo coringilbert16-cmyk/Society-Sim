@@ -50,7 +50,7 @@ Some of these responsibilities still cross script boundaries through node metada
 - `.godot/`: local Godot editor/import cache; do not commit it.
 - Blender backup files (for example, `.blend1`) are local working artifacts; do not commit them.
 
-Use `meeple` for new user-facing terminology and new identifiers where practical. Some existing script names and identifiers now use `meeple`; 
+Use `meeple` terminology consistently in runtime script names, identifiers, and user-facing text.
 
 ## Validation
 

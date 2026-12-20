@@ -1,6 +1,6 @@
 extends Node3D
 
-const VillagerScript = preload("res://scripts/villager.gd")
+const MeepleScript = preload("res://scripts/meeple.gd")
 const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
@@ -10,8 +10,8 @@ const WORLD_HALF_LENGTH := 64.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-## Optional per-meeple innate trait dictionaries, indexed by villager spawn order.
-@export var villager_trait_profiles: Array[Dictionary] = []
+## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
+@export var meeple_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
 var berry_material: StandardMaterial3D
 var world_camera: Camera3D
@@ -25,7 +25,7 @@ func _ready() -> void:
 	_setup_lighting()
 	_create_terrain()
 	_create_resources()
-	_create_villagers()
+	_create_meeples()
 	_setup_camera()
 
 
@@ -271,18 +271,18 @@ func _voxel_material() -> StandardMaterial3D:
 	return material
 
 
-func _create_villagers() -> void:
+func _create_meeples() -> void:
 	for i in range(30):
-		var villager := Node3D.new()
-		villager.name = "Villager_%02d" % (i + 1)
-		villager.set_script(VillagerScript)
+		var meeple := Node3D.new()
+		meeple.name = "Meeple_%02d" % (i + 1)
+		meeple.set_script(MeepleScript)
 		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
 		add_child(villager)
 		var initial_traits: Dictionary = {}
-		if i < villager_trait_profiles.size():
-			initial_traits = villager_trait_profiles[i]
-		villager.call("setup", self, spawn, i, initial_traits)
+		if i < meeple_trait_profiles.size():
+			initial_traits = meeple_trait_profiles[i]
+		meeple.call("setup", self, spawn, i, initial_traits)
 
 
 func _setup_camera() -> void:

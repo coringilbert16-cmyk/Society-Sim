@@ -24,6 +24,10 @@ func _initialize() -> void:
 	_run_tests()
 
 
+func _flat_test_height(_x: float, _z: float) -> float:
+	return 2.0
+
+
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		failures.append(message)
@@ -43,6 +47,18 @@ func _run_tests() -> void:
 	_check(edge_chunks.size() == 2 and edge_chunks.has(Vector2i(0, 0)) and edge_chunks.has(Vector2i(1, 0)), "interest-radius query includes chunks intersecting a circle across a boundary")
 	var negative_edge_chunks: Array[Vector2i] = WorldCoordinatesScript.chunks_intersecting_circle(Vector3(-0.5, 0.0, 8.0), 1.0)
 	_check(negative_edge_chunks.size() == 2 and negative_edge_chunks.has(Vector2i(-1, 0)) and negative_edge_chunks.has(Vector2i(0, 0)), "interest-radius query works across negative chunk coordinates")
+	var terrain_script: Script = load("res://scripts/voxel_terrain.gd")
+	var terrain := terrain_script.new() as Node3D
+	root.add_child(terrain)
+	var generated_chunk := terrain.call(
+		"generate_chunk",
+		Vector2i(-1, 0),
+		Callable(self, "_flat_test_height")
+	) as MeshInstance3D
+	_check(generated_chunk != null and generated_chunk.name == "HexTerrain_-1_0", "terrain can generate a chunk at a signed coordinate")
+	_check(generated_chunk != null and generated_chunk.mesh != null, "on-demand terrain generation returns a mesh")
+	_check(generated_chunk != null and generated_chunk.get_parent() == null, "generated terrain mesh is returned for its chunk owner to attach")
+	terrain.free()
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")

@@ -5,6 +5,7 @@ const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
+const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 
 const WORLD_SEED := 481516
 const WORLD_HALF_WIDTH := 96.0
@@ -15,6 +16,8 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Optional per-meeple innate trait dictionaries, indexed by villager spawn order.
 @export var villager_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
+var voxel_terrain: Node3D
+var chunk_manager: Node3D
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -96,10 +99,9 @@ func _setup_lighting() -> void:
 
 
 func _create_terrain() -> void:
-	var voxel_terrain: Node3D = VoxelTerrainScript.new() as Node3D
+	voxel_terrain = VoxelTerrainScript.new() as Node3D
 	voxel_terrain.name = "HexPrismTerrain"
 	add_child(voxel_terrain)
-	voxel_terrain.call("generate", Callable(self, "get_terrain_height"), Callable(self, "_river_center"))
 
 
 func _river_center(z: float) -> float:
@@ -109,52 +111,50 @@ func _river_center(z: float) -> float:
 
 
 func _create_resources() -> void:
-	# Keep the initial playable area eager for now, but source every object
-	# from the same deterministic chunk-local records used by future streaming.
-	var rock_material := _material(Color(0.43, 0.46, 0.45))
-	for chunk_z in range(-4, 4):
-		for chunk_x in range(-6, 6):
-			var chunk_coord := Vector2i(chunk_x, chunk_z)
-			var records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
-				WORLD_SEED,
-				chunk_coord,
-				Callable(self, "get_terrain_height"),
-				Callable(self, "_river_center")
-			)
-			for record in records:
-				var object_id := str(record["id"])
-				var object_position: Vector3 = record["position"]
-				match str(record["type"]):
-					"berry_bush":
-						var bush: Node3D = Node3D.new()
-						bush.set_script(BerryBushScript)
-						bush.set("berries_remaining", 9)
-						bush.name = object_id
-						bush.add_to_group("perceivable")
-						bush.set_meta("object_type_id", "berry_bush")
-						bush.set_meta("discovery_instance_id", object_id)
-						bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
-						bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
-						bush.set_meta("break_stage", "intact")
-						bush.position = object_position
-						add_child(bush)
-						_add_voxel_bush(bush)
-					"tree":
-						_add_tree(object_position, float(record["scale"]), object_id)
-					"rock":
-						var rock := MeshInstance3D.new()
-						var rock_mesh := BoxMesh.new()
-						rock_mesh.size = record["size"]
-						rock.mesh = rock_mesh
-						rock.add_to_group("perceivable")
-						rock.set_meta("object_type_id", "rock")
-						rock.set_meta("discovery_instance_id", object_id)
-						rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
-						rock.set_meta("break_yields", {"stone": 2})
-						rock.material_override = rock_material
-						rock.position = object_position + Vector3(0.0, 0.35, 0.0)
-						rock.rotation.y = float(record["rotation"])
-						add_child(rock)
+	# Preserve the original playable area while routing construction through
+	# explicit chunk owners. Streaming/unloading remains disabled at this stage.
+	var manager := WorldChunkManagerScript.new()
+	manager.name = "WorldChunkManager"
+	add_child(manager)
+	chunk_manager = manager
+	manager.setup(self, voxel_terrain)
+	manager.load_initial_region(Vector2i(-6, -4), Vector2i(5, 3))
+
+
+func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
+	var object_id := str(record["id"])
+	var object_position: Vector3 = record["position"]
+	match str(record["type"]):
+		"berry_bush":
+			var bush: Node3D = Node3D.new()
+			bush.set_script(BerryBushScript)
+			bush.set("berries_remaining", 9)
+			bush.name = object_id
+			bush.add_to_group("perceivable")
+			bush.set_meta("object_type_id", "berry_bush")
+			bush.set_meta("discovery_instance_id", object_id)
+			bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
+			bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
+			bush.set_meta("break_stage", "intact")
+			bush.position = object_position
+			chunk.add_child(bush)
+			_add_voxel_bush(bush)
+		"tree":
+			_add_tree(chunk, object_position, float(record["scale"]), object_id)
+		"rock":
+			var rock := MeshInstance3D.new()
+			var rock_mesh := BoxMesh.new()
+			rock_mesh.size = record["size"]
+			rock.mesh = rock_mesh
+			rock.add_to_group("perceivable")
+			rock.set_meta("object_type_id", "rock")
+			rock.set_meta("discovery_instance_id", object_id)
+			rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
+			rock.set_meta("break_yields", {"stone": 2})
+			rock.material_override = _material(Color(0.43, 0.46, 0.45))
+			rock.position = object_position + Vector3(0.0, 0.35, 0.0)
+			rock.rotation.y = float(record["rotation"])
+			chunk.add_child(rock)
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
@@ -210,7 +210,7 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		parent.add_child(berry)
 
 
-func _add_tree(at: Vector3, scale_factor: float, stable_id: String) -> void:
+func _add_tree(parent: Node3D, at: Vector3, scale_factor: float, stable_id: String) -> void:
 	var tree := Node3D.new()
 	tree.add_to_group("perceivable")
 	tree.set_meta("object_type_id", "tree")
@@ -221,7 +221,7 @@ func _add_tree(at: Vector3, scale_factor: float, stable_id: String) -> void:
 	tree.set_meta("break_resistance", 2.0)
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
-	add_child(tree)
+	parent.add_child(tree)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for y in range(10):

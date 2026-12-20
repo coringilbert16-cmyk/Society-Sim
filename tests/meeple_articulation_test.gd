@@ -4,9 +4,10 @@ extends Node3D
 ## Adjust MEEPLE_PATH to wherever the exported GLB lives in the project.
 
 const MEEPLE_PATH := "res://blender/Meeple/Meeple Base.glb"
+const MeepleArticulationScript = preload("res://scripts/characters/meeple_articulation.gd")
 
 var meeple: Node
-var rig: MeepleArticulation
+var rig: Node
 
 
 func _ready() -> void:
@@ -16,7 +17,7 @@ func _ready() -> void:
 		return
 	meeple = packed.instantiate()
 	add_child(meeple)
-	rig = MeepleArticulation.new()
+	rig = MeepleArticulationScript.new()
 	meeple.add_child(rig)
 	await get_tree().process_frame
 	if not is_instance_valid(rig) or not rig.is_inside_tree():
@@ -31,8 +32,8 @@ func _wait(tw: Tween) -> void:
 
 
 func _run() -> void:
-	var L: int = MeepleArticulation.Side.LEFT
-	var R: int = MeepleArticulation.Side.RIGHT
+	var L: int = 0
+	var R: int = 1
 
 	print("-- neutral (compare with the original model)")
 	await _wait(rig.return_to_neutral(0.0))

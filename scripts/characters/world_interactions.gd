@@ -117,6 +117,7 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 		profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
 	return amount
 
+
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
 	if profile == null or state == null or not is_instance_valid(object):
 		return false

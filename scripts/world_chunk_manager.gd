@@ -1,7 +1,7 @@
 extends Node3D
 ## One world-level registry for chunk ownership and shared Meeple interest.
-## Interest updates reconcile the union of load-radius areas and wider retention
-## areas; release invalidates Vision caches before freeing chunk-owned nodes.
+## Missing chunks are generated from a nearest-first queue, one per frame, so a
+## multi-Meeple interest update cannot synchronously build the entire region.
 
 const WorldChunkScript = preload("res://scripts/world_chunk.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
@@ -9,15 +9,27 @@ const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 var world: Node3D
 var terrain: Node3D
 var world_seed := 0
-@export_range(18.0, 128.0, 1.0) var load_radius_metres := 24.0
-@export_range(18.0, 192.0, 1.0) var retention_radius_metres := 40.0
+@export_range(4.0, 128.0, 1.0) var load_radius_metres := 12.0
+@export_range(4.0, 192.0, 1.0) var retention_radius_metres := 16.0
+@export_range(1, 8, 1) var chunks_per_frame := 1
 var loaded_chunks: Dictionary = {}
+var pending_chunks: Dictionary = {}
+var generation_queue: Array[Vector2i] = []
+var retained_chunks: Dictionary = {}
+var interest_positions: Array[Vector3] = []
 
 
 func setup(world_node: Node3D, terrain_node: Node3D, seed: int) -> void:
 	world = world_node
 	terrain = terrain_node
 	world_seed = seed
+
+
+func _process(_delta: float) -> void:
+	for _index in range(chunks_per_frame):
+		if generation_queue.is_empty():
+			break
+		process_generation_budget()
 
 
 func load_chunk(coordinate: Vector2i) -> Node3D:
@@ -27,6 +39,8 @@ func load_chunk(coordinate: Vector2i) -> Node3D:
 		push_error("WorldChunkManager must be configured before loading chunks.")
 		return null
 
+	pending_chunks.erase(coordinate)
+	generation_queue.erase(coordinate)
 	var chunk := WorldChunkScript.new() as Node3D
 	add_child(chunk)
 	chunk.call("configure", world, terrain, coordinate, world_seed)
@@ -44,8 +58,7 @@ func unload_chunk(coordinate: Vector2i) -> bool:
 	if not loaded_chunks.has(coordinate):
 		return false
 	var chunk := loaded_chunks[coordinate] as Node3D
-	# Vision is the only subsystem that caches live world-object Nodes across
-	# scan ticks. Clear every Meeple cache before the chunk is freed.
+	# Clear live Vision references before freeing chunk-owned scene nodes.
 	if world != null and world.has_method("clear_vision_references"):
 		world.call("clear_vision_references")
 	loaded_chunks.erase(coordinate)
@@ -53,12 +66,13 @@ func unload_chunk(coordinate: Vector2i) -> bool:
 		chunk.free()
 	return true
 
-## Reconcile loaded chunks against the union of all Meeple interest areas.
-## The load radius covers the 18 m Vision range; the larger retention radius
-## prevents churn as a Meeple moves near a chunk edge.
+
+## Reconcile the union of all Meeple neighborhoods. New chunks are queued;
+## chunks are released only when outside every Meeple's retention area.
 func update_interest_sources(positions: Array[Vector3]) -> void:
+	interest_positions = positions.duplicate()
 	var required_chunks: Dictionary = {}
-	var retained_chunks: Dictionary = {}
+	retained_chunks.clear()
 	var safe_retention_radius := maxf(load_radius_metres, retention_radius_metres)
 	for position in positions:
 		for coordinate in WorldCoordinatesScript.chunks_intersecting_circle(position, load_radius_metres):
@@ -67,7 +81,18 @@ func update_interest_sources(positions: Array[Vector3]) -> void:
 			retained_chunks[coordinate] = true
 
 	for coordinate in required_chunks:
-		load_chunk(coordinate)
+		if not loaded_chunks.has(coordinate):
+			_queue_chunk(coordinate)
+
+	# Cancel work that is no longer near any Meeple before it reaches the
+	# generation queue, avoiding stale reveal work after a source moves away.
+	var stale_queue: Array[Vector2i] = []
+	for coordinate in generation_queue:
+		if not retained_chunks.has(coordinate):
+			stale_queue.append(coordinate)
+	for coordinate in stale_queue:
+		generation_queue.erase(coordinate)
+		pending_chunks.erase(coordinate)
 
 	var chunks_to_unload: Array[Vector2i] = []
 	for coordinate in loaded_chunks:
@@ -77,6 +102,34 @@ func update_interest_sources(positions: Array[Vector3]) -> void:
 		unload_chunk(coordinate)
 
 
+func _queue_chunk(coordinate: Vector2i) -> void:
+	if loaded_chunks.has(coordinate) or pending_chunks.has(coordinate):
+		return
+	pending_chunks[coordinate] = true
+	generation_queue.append(coordinate)
+
+
+## Public deterministic work step for headless tests; runtime calls this from
+## _process, bounded by chunks_per_frame.
+func process_generation_budget() -> void:
+	if generation_queue.is_empty():
+		return
+	generation_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return _distance_to_nearest_interest(a) < _distance_to_nearest_interest(b)
+	)
+	var coordinate: Vector2i = generation_queue.pop_front()
+	pending_chunks.erase(coordinate)
+	if not retained_chunks.has(coordinate) or loaded_chunks.has(coordinate):
+		return
+	load_chunk(coordinate)
+
+
+func _distance_to_nearest_interest(coordinate: Vector2i) -> float:
+	var center := WorldCoordinatesScript.chunk_center(coordinate)
+	var nearest := INF
+	for position in interest_positions:
+		nearest = minf(nearest, center.distance_squared_to(Vector2(position.x, position.z)))
+	return nearest
 
 
 func get_chunk(coordinate: Vector2i) -> Node3D:
@@ -85,6 +138,10 @@ func get_chunk(coordinate: Vector2i) -> Node3D:
 
 func get_loaded_chunk_count() -> int:
 	return loaded_chunks.size()
+
+
+func get_pending_chunk_count() -> int:
+	return pending_chunks.size()
 
 
 func get_loaded_chunk_coordinates() -> Array[Vector2i]:

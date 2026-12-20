@@ -206,21 +206,31 @@ func _run_tests() -> void:
 	chunk_manager.set("retention_radius_metres", 34.0)
 	var single_source_positions: Array[Vector3] = [Vector3(15.0, 0.0, 8.0)]
 	chunk_manager.call("update_interest_sources", single_source_positions)
+	while int(chunk_manager.call("get_pending_chunk_count")) > 0:
+		chunk_manager.call("process_generation_budget")
 	var single_source_chunk := chunk_manager.get_chunk(Vector2i(2, 0))
 	_check(single_source_chunk != null, "single-Meeple interest loads chunks intersecting the full Vision radius across boundaries")
 	var shared_chunk_before := chunk_manager.get_chunk(Vector2i(1, 0))
 	var overlapping_positions: Array[Vector3] = [Vector3(15.0, 0.0, 8.0), Vector3(17.0, 0.0, 8.0)]
 	chunk_manager.call("update_interest_sources", overlapping_positions)
+	while int(chunk_manager.call("get_pending_chunk_count")) > 0:
+		chunk_manager.call("process_generation_budget")
+	while int(chunk_manager.call("get_pending_chunk_count")) > 0:
+		chunk_manager.call("process_generation_budget")
 	var shared_chunk_after := chunk_manager.get_chunk(Vector2i(1, 0))
 	_check(shared_chunk_before != null and shared_chunk_after == shared_chunk_before, "overlapping Meeple interest sources share one chunk instance")
 	var separated_positions: Array[Vector3] = [Vector3(15.0, 0.0, 8.0), Vector3(160.0, 0.0, 160.0)]
 	chunk_manager.call("update_interest_sources", separated_positions)
+	while int(chunk_manager.call("get_pending_chunk_count")) > 0:
+		chunk_manager.call("process_generation_budget")
 	_check(chunk_manager.get_chunk(Vector2i(0, 0)) != null and chunk_manager.get_chunk(Vector2i(10, 10)) != null, "separated Meeples retain both independent neighborhoods")
 	_check(chunk_manager.get_chunk(Vector2i(5, 5)) == null, "chunks between separated Meeples are not retained unnecessarily")
 	chunk_manager.call("update_interest_sources", overlapping_positions)
 	_check(chunk_manager.get_chunk(Vector2i(10, 10)) == null, "reuniting Meeples releases the abandoned distant neighborhood")
 	var distant_positions: Array[Vector3] = [Vector3(160.0, 0.0, 160.0)]
 	chunk_manager.call("update_interest_sources", distant_positions)
+	while int(chunk_manager.call("get_pending_chunk_count")) > 0:
+		chunk_manager.call("process_generation_budget")
 	_check(chunk_manager.get_chunk(Vector2i(0, 0)) == null, "chunks outside every Meeple retention area are released")
 	_check(chunk_manager.get_chunk(Vector2i(10, 10)) != null, "moving an interest source loads its new neighborhood")
 	chunk_manager.free()

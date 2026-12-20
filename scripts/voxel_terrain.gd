@@ -25,7 +25,7 @@ func generate(height_function: Callable, river_center_function: Callable) -> voi
 	for chunk_z in range(CHUNKS_Z):
 		for chunk_x in range(CHUNKS_X):
 			var chunk_coord := Vector2i(chunk_x - 6, chunk_z - 4)
-			_build_chunk(chunk_coord, height_function)
+			add_child(_build_chunk(chunk_coord, height_function))
 	_build_river(height_function, river_center_function)
 
 
@@ -74,7 +74,6 @@ func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInsta
 	chunk_mesh.name = "HexTerrain_%d_%d" % [chunk_coord.x, chunk_coord.y]
 	chunk_mesh.mesh = surface.commit()
 	chunk_mesh.material_override = terrain_material
-	add_child(chunk_mesh)
 	return chunk_mesh
 
 

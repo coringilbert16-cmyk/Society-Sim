@@ -346,6 +346,10 @@ func _run_tests() -> void:
 	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75})
 	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
 	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
+	faster_meeple.position = Vector3(100.0, 2.0, 100.0)
+	faster_meeple.call("_choose_new_target")
+	var distant_wander_target: Vector3 = faster_meeple.get("wander_target")
+	_check(absf(distant_wander_target.x) > 55.0 and absf(distant_wander_target.z) > 27.0, "Meeple wandering is no longer clamped to the original finite map")
 	faster_meeple.queue_free()
 
 	var strength_profile := CharacterProfile.new()

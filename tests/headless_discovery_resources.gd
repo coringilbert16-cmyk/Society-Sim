@@ -75,13 +75,19 @@ func _run_tests() -> void:
 		Callable(self, "_flat_test_height"),
 		Callable(self, "_flat_test_river_center")
 	) as MeshInstance3D
+	var river_left := terrain.call(
+		"generate_river_chunk",
+		Vector2i(-1, 0),
+		Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	) as MeshInstance3D
 	var river_b := terrain.call(
 		"generate_river_chunk",
 		Vector2i(-1, 1),
 		Callable(self, "_flat_test_height"),
 		Callable(self, "_flat_test_river_center")
 	) as MeshInstance3D
-	_check(river_a != null and river_b != null, "river segments can be generated independently for adjacent chunks")
+	_check(river_a != null and river_left != null and river_b != null, "river segments split across signed X chunks and continue into adjacent Z chunks")
 	if river_a != null and river_a_repeat != null:
 		var river_a_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var repeated_vertices: PackedVector3Array = river_a_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

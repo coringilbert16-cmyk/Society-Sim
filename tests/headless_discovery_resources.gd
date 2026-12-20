@@ -77,7 +77,7 @@ func _run_tests() -> void:
 	) as MeshInstance3D
 	var river_b := terrain.call(
 		"generate_river_chunk",
-		Vector2i(0, 1),
+		Vector2i(-1, 1),
 		Callable(self, "_flat_test_height"),
 		Callable(self, "_flat_test_river_center")
 	) as MeshInstance3D

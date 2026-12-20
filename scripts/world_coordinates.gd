@@ -52,7 +52,7 @@ static func chunks_intersecting_circle(
 				clampf(center.x, origin.x, origin.x + chunk_size),
 				clampf(center.z, origin.y, origin.y + chunk_size)
 			)
-		var center_xz := Vector2(center.x, center.z)
-		if center_xz.distance_squared_to(closest) <= radius * radius:
-			result.append(chunk)
+			var center_xz := Vector2(center.x, center.z)
+			if center_xz.distance_squared_to(closest) <= radius * radius:
+				result.append(chunk)
 	return result

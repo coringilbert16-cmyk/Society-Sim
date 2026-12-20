@@ -5,6 +5,7 @@ const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 
+const WORLD_SEED := 481516
 const WORLD_HALF_WIDTH := 96.0
 const WORLD_HALF_LENGTH := 64.0
 
@@ -33,7 +34,7 @@ var active_hud_tab: String = "health"
 
 
 func _ready() -> void:
-	rng.seed = 481516
+	rng.seed = WORLD_SEED
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
@@ -114,7 +115,7 @@ func _create_resources() -> void:
 		for chunk_x in range(-6, 6):
 			var chunk_coord := Vector2i(chunk_x, chunk_z)
 			var records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
-				481516,
+				WORLD_SEED,
 				chunk_coord,
 				Callable(self, "get_terrain_height"),
 				Callable(self, "_river_center")

@@ -3,6 +3,7 @@ extends SceneTree
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
+const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 
 class TestWorld:
 	extends Node3D
@@ -209,6 +210,33 @@ func _run_tests() -> void:
 		) != generated_records_a,
 		"neighboring chunks generate independent environment records"
 	)
+
+	var state_store := WorldStateStoreScript.new()
+	root.add_child(state_store)
+	var mutable_bush := Node3D.new()
+	mutable_bush.set_script(load("res://scripts/berry_bush.gd"))
+	mutable_bush.set_meta("discovery_instance_id", "test_bush_state")
+	mutable_bush.set_meta("break_stage", "fallen")
+	mutable_bush.set_meta("observation_data", {"visible_form": "Harvested bush"})
+	mutable_bush.set("berries_remaining", 4)
+	mutable_bush.visible = false
+	mutable_bush.rotation.z = 0.5
+	state_store.call("record_object_state", mutable_bush)
+	mutable_bush.set("berries_remaining", 9)
+	mutable_bush.visible = true
+	mutable_bush.rotation.z = 0.0
+	_check(bool(state_store.call("apply_object_state", mutable_bush, "test_bush_state")), "world state restores a mutated object")
+	_check(int(mutable_bush.get("berries_remaining")) == 4 and not mutable_bush.visible, "world state restores bush harvest count and visibility")
+	_check(is_equal_approx(mutable_bush.rotation.z, 0.5), "world state restores object rotation")
+	state_store.call("mark_object_removed", "test_bush_state")
+	_check(not bool(state_store.call("apply_object_state", mutable_bush, "test_bush_state")), "removed generated objects are suppressed during regeneration")
+	var dynamic_id := str(state_store.call("create_dynamic_object", "sticks", Vector3(-17.0, 0.0, 3.0)))
+	var dynamic_records: Array[Dictionary] = state_store.call("get_dynamic_objects_for_chunk", Vector2i(-2, 0))
+	_check(dynamic_records.size() == 1 and str(dynamic_records[0]["id"]) == dynamic_id, "dynamic resources are stored under their signed world chunk")
+	state_store.call("remove_dynamic_object", dynamic_id)
+	_check((state_store.call("get_dynamic_objects_for_chunk", Vector2i(-2, 0)) as Array).is_empty(), "collected dynamic resources are removed from persistent chunk state")
+	mutable_bush.free()
+	state_store.free()
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")

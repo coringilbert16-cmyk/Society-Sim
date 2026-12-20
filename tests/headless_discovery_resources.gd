@@ -105,9 +105,21 @@ func _run_tests() -> void:
 			different_seed_changes_terrain = true
 	_check(terrain_samples_repeat, "seeded terrain sampling repeats at negative, origin, and distant positive coordinates")
 	_check(different_seed_changes_terrain, "changing the world seed changes terrain")
-	var boundary_height_a: float = terrain_generator_a.sample_height(16.0 - 0.01, -32.0)
-	var boundary_height_b: float = terrain_generator_a.sample_height(16.0 + 0.01, -32.0)
-	_check(absf(boundary_height_a - boundary_height_b) < 0.2, "terrain height remains continuous across a chunk boundary")
+	var terrain_generator_reverse := WorldTerrainGeneratorScript.new()
+	terrain_generator_reverse.configure(481516)
+	var generation_order_is_irrelevant := true
+	for point_index in range(sample_points.size() - 1, -1, -1):
+		var point: Vector2 = sample_points[point_index]
+		if not is_equal_approx(terrain_generator_a.sample_height(point.x, point.y), terrain_generator_reverse.sample_height(point.x, point.y)):
+			generation_order_is_irrelevant = false
+	_check(generation_order_is_irrelevant, "terrain samples are independent of coordinate request order")
+	var terrain_seams_are_continuous := true
+	for boundary_x in [0.17320508, 8.0, 16.0]:
+		var height_before: float = terrain_generator_a.sample_height(boundary_x - 0.01, -32.0)
+		var height_after: float = terrain_generator_a.sample_height(boundary_x + 0.01, -32.0)
+		if absf(height_before - height_after) >= 0.2:
+			terrain_seams_are_continuous = false
+	_check(terrain_seams_are_continuous, "terrain sampling remains continuous across hex-cell, patch-scale, and chunk-scale boundaries")
 	var far_height: float = terrain_generator_a.sample_height(-100000.0, 85000.0)
 	_check(far_height >= 0.2 and is_finite(far_height), "terrain can be sampled at distant signed coordinates without map bounds")
 

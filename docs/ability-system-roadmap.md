@@ -3,12 +3,12 @@
 ## Design principles
 
 - No predefined occupations, career paths, or fixed catalog of occupation skills.
-- Villagers may attempt unfamiliar tasks; task feasibility is evaluated rather than gated by skill unlocks.
-- Innate traits influence learning and performance but do not individually determine what a villager can attempt.
+- Meeples may attempt unfamiliar tasks; task feasibility is evaluated rather than gated by skill unlocks.
+- Innate traits influence learning and performance but do not individually determine what a meeple can attempt.
 - Developed abilities emerge through practice, observation, experimentation, and experience.
 - Successful and unsuccessful attempts can both produce learning.
 - Individuals develop at different rates; abilities may deteriorate through disuse.
-- Learning may transfer between related activities, and villagers may share knowledge and techniques.
+- Learning may transfer between related activities, and meeples may share knowledge and techniques.
 - Knowledge (what an individual understands) remains distinct from practical ability (what they can do).
 - Complex activities such as hunting and farming are combinations of relevant traits, abilities, knowledge, tools, and circumstances—not standalone skills.
 - Different methods may achieve the same goal.
@@ -45,7 +45,7 @@
 - A profile can add, find, and check experience records by ID.
 - A record can be stored without an existing ability or predefined activity type.
 - Records preserve context without assuming that every attempt teaches something.
-- No learning formulas, proficiency scores, automatic ability creation, or villager behavior are introduced.
+- No learning formulas, proficiency scores, automatic ability creation, or meeple behavior are introduced.
 
 ### Stage 3 — Ability development
 
@@ -83,15 +83,15 @@
 - The learner's traits, prior knowledge, practice, and circumstances influence what is acquired.
 - Social interaction can result in no learning, partial learning, or useful learning.
 
-### Stage 6 — Autonomous villager use
+### Stage 6 — Autonomous meeple use
 
 **Scope**
-- Let villagers identify needs and opportunities, generate possible tasks, evaluate approaches, and choose actions.
+- Let meeples identify needs and opportunities, generate possible tasks, evaluate approaches, and choose actions.
 - Use acquired abilities and knowledge as influences, not rigid role assignments.
 - Allow specialization and new activities to emerge from individual and social histories.
 
 **Acceptance criteria**
-- Villagers are not assigned fixed occupations.
+- Meeples are not assigned fixed occupations.
 - They can attempt unfamiliar tasks when circumstances and motivations support doing so.
 - Different individuals can choose different approaches to similar problems.
 - Observed specialization emerges from behavior rather than predefined roles.

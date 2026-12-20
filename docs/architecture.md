@@ -20,7 +20,7 @@ The world controller is intentionally the current integration point. Its respons
 |---|---|---|
 | World orchestration | `scripts/world.gd` | Creates and connects the runtime world, population, camera, and selection UI |
 | Terrain | `scripts/voxel_terrain.gd` | Builds chunked hex-prism terrain and the river surface |
-| Meeple runtime | `scripts/villager.gd` | Initializes an individual and coordinates its current movement, actions, perception, and interactions |
+| Meeple runtime | `scripts/meeple.gd` | Initializes an individual and coordinates its current movement, actions, perception, and interactions |
 | Meeple articulation | `scripts/characters/meeple_articulation.gd` | Applies simple waist and shoulder poses to the imported skeleton |
 | Character data | `scripts/characters/character_profile.gd`, `character_state.gd`, `character_experience.gd` | Stores profile, current state, and accumulated experience |
 | Traits and abilities | `scripts/characters/trait_catalog.gd`, `trait_generator.gd`, `developed_ability.gd` | Defines and generates traits and stores developed abilities |
@@ -50,7 +50,7 @@ Some of these responsibilities still cross script boundaries through node metada
 - `.godot/`: local Godot editor/import cache; do not commit it.
 - Blender backup files (for example, `.blend1`) are local working artifacts; do not commit them.
 
-Use `meeple` for new user-facing terminology and new identifiers where practical. Some existing script names and identifiers still use `villager`; renaming those requires a coordinated reference update and is deliberately not part of repository housekeeping.
+Use `meeple` terminology consistently in runtime script names, identifiers, and user-facing text.
 
 ## Validation
 

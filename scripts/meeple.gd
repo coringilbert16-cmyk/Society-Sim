@@ -16,7 +16,7 @@ var wander_clock := 0.0
 var interaction_clock := 0.0
 var attempted_interactions: Dictionary = {}
 var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
-var villager_id := 0
+var meeple_id := 0
 var current_activity: String = ""
 var meeple_visual: Node3D
 var meeple_articulation: Node
@@ -29,7 +29,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	add_to_group("perceivable")
 	add_to_group("meeple")
 	world = world_node
-	villager_id = id
+	meeple_id = id
 	position = spawn
 	character_state = CharacterState.new()
 	character_profile = CharacterProfile.new()

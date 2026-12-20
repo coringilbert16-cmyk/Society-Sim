@@ -14,15 +14,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 @export var villager_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
 var berry_material: StandardMaterial3D
-var camera_rig: Node3D
-var camera_pivot: Node3D
 var world_camera: Camera3D
-var camera_move_speed: float = 48.0
-var camera_rotate_speed: float = 1.4
-var mouse_look_sensitivity: float = 0.005
-var camera_dragging: bool = false
-var camera_pitch: float = 0.0
-var camera_distance: float = 132.0
 var selected_meeple: Node3D
 var selection_beam: MeshInstance3D
 var hud_layer: CanvasLayer
@@ -301,81 +293,29 @@ func _create_villagers() -> void:
 
 
 func _setup_camera() -> void:
-	camera_rig = Node3D.new()
-	camera_rig.name = "CameraRig"
-	add_child(camera_rig)
-	# The rig is positioned at the camera itself, so yaw rotates in place
-	# instead of orbiting the world or making the map appear to spin.
-	camera_rig.top_level = true
-	camera_rig.global_position = Vector3(0.0, 78.0, 105.0)
-	camera_pivot = Node3D.new()
-	camera_pivot.name = "CameraPivot"
-	camera_rig.add_child(camera_pivot)
-	world_camera = Camera3D.new()
-	world_camera.name = "WorldCamera"
-	world_camera.position = Vector3.ZERO
-	world_camera.fov = 48.0
-	world_camera.look_at(Vector3(0.0, 12.0, 0.0) - camera_rig.global_position, Vector3.UP)
-	world_camera.current = true
-	camera_pivot.add_child(world_camera)
+	var camera_controller := Node.new()
+	camera_controller.set_script(load("res://scripts/world_camera_controller.gd"))
+	camera_controller.name = "WorldCameraController"
+	add_child(camera_controller)
+	camera_controller.call(
+		"setup",
+		Callable(self, "get_terrain_height"),
+		WORLD_HALF_WIDTH,
+		WORLD_HALF_LENGTH
+	)
+	world_camera = camera_controller.call("get_camera") as Camera3D
 	_setup_selection_hud()
 
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
-		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
-			camera_dragging = mouse_button.pressed
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if camera_dragging else Input.MOUSE_MODE_VISIBLE
-		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_camera(-24.0)
-		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_camera(24.0)
-		elif mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT and not camera_dragging:
+		if mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT:
 			if hud_panel == null or not hud_panel.get_global_rect().has_point(mouse_button.position):
 				_select_meeple_at(mouse_button.position)
-	elif event is InputEventMouseMotion and camera_dragging:
-		var mouse_motion := event as InputEventMouseMotion
-		camera_rig.rotate_y(-mouse_motion.relative.x * mouse_look_sensitivity)
-		camera_pitch = clampf(camera_pitch - mouse_motion.relative.y * mouse_look_sensitivity, -1.35, 1.35)
-		camera_pivot.rotation.x = camera_pitch
 
 
-func _zoom_camera(amount: float) -> void:
-	camera_distance = clampf(camera_distance + amount, 75.0, 900.0)
-	camera_rig.global_position += world_camera.global_basis * Vector3(0.0, 0.0, amount)
-
-
-func _process(delta: float) -> void:
-	if camera_rig == null:
-		return
-	var movement := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W):
-		movement.z -= 1.0
-	if Input.is_key_pressed(KEY_S):
-		movement.z += 1.0
-	if Input.is_key_pressed(KEY_A):
-		movement.x -= 1.0
-	if Input.is_key_pressed(KEY_D):
-		movement.x += 1.0
-	if movement.length_squared() > 0.0:
-		movement = movement.normalized()
-		camera_rig.global_position += camera_rig.global_basis * Vector3(movement.x, 0.0, movement.z) * camera_move_speed * delta
-	if Input.is_key_pressed(KEY_PAGEUP):
-		camera_rig.position.y += camera_move_speed * delta
-	if Input.is_key_pressed(KEY_PAGEDOWN):
-		camera_rig.position.y -= camera_move_speed * delta
-	if Input.is_key_pressed(KEY_Q):
-		camera_rig.rotate_y(camera_rotate_speed * delta)
-	if Input.is_key_pressed(KEY_E):
-		camera_rig.rotate_y(-camera_rotate_speed * delta)
-
-	var camera_position: Vector3 = world_camera.global_position
-	var ground_height: float = get_terrain_height(camera_position.x, camera_position.z)
-	if camera_position.y < ground_height + 3.0:
-		camera_rig.global_position.y += ground_height + 3.0 - camera_position.y
-	camera_rig.position.x = clampf(camera_rig.position.x, -WORLD_HALF_WIDTH + 8.0, WORLD_HALF_WIDTH - 8.0)
-	camera_rig.position.z = clampf(camera_rig.position.z, -WORLD_HALF_LENGTH + 8.0, WORLD_HALF_LENGTH - 8.0)
+func _process(_delta: float) -> void:
 	_update_selected_hud()
 
 

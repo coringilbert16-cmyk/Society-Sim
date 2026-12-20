@@ -1,6 +1,6 @@
 # Procedural world streaming plan
 
-**Status:** Deterministic generation and chunk ownership are implemented; runtime streaming and unloading remain disabled.  
+**Status:** Deterministic generation, chunk ownership, mutation storage, and a tested explicit unload API are implemented. Automatic Meeple-interest streaming remains disabled pending end-to-end persistence verification.  
 **Tracking issue:** [#24 — Implement persistent procedural world streaming around Meeples](https://github.com/coringilbert16-cmyk/Society-Sim/issues/24)  
 **Working branch:** `feature/procedural-world-streaming`
 
@@ -110,12 +110,13 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 - [x] Add headless checks for signed chunk ownership, terrain/river attachment, and duplicate-request reuse.
 - [ ] Load the configured neighborhood around one Meeple.
 - [ ] Unload chunks outside its retention area.
+- [x] Add an explicit chunk-release API that invalidates Meeple Vision caches before freeing nodes.
 - [x] Include terrain, river segments, and environmental objects in chunk ownership.
 - [ ] Keep camera controls and nearby discovery/interactions functional.
 - [x] Add manager accessors for loaded chunk count and coordinates.
 - [ ] Add a runtime debug readout for loaded chunk count and coordinates.
 
-**Guardrail:** Do not enable unloading until Stage 4 mutation persistence is implemented. Dynamic pickups and interaction mutations still need stable chunk ownership.
+**Guardrail:** The explicit release API is available, but do not enable automatic interest-driven unloading until unload/reload tests cover mutations and dynamic pickups together.
 
 **Exit condition:** One Meeple can cross chunk boundaries indefinitely; only nearby chunks are instantiated and previously visited terrain regenerates consistently.
 
@@ -131,11 +132,13 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 ### Stage 4 — persistent mutations
 
-- [ ] Add world-state storage keyed by stable IDs.
-- [ ] Persist resource depletion, berry harvest, object removal/breakage, and interaction changes.
-- [ ] Restore mutations during chunk generation before objects are discoverable.
-- [ ] Ensure discovery/knowledge references remain valid when scene nodes are unloaded.
-- [ ] Test unload/reload after mutations, including dynamic pickups.
+- [x] Add a world-owned state store keyed by stable IDs.
+- [x] Persist berry harvest counts/visibility, fallen-tree state, removed generated objects, and dynamic resource pickup records.
+- [x] Restore saved object mutations before generated objects join the perceivable group; restore dynamic pickups under their owning chunk.
+- [x] Keep knowledge records keyed by stable world IDs and clear all Meeple Vision node caches before chunk release.
+- [ ] Add an end-to-end unload/reload test that mutates a generated object, releases its chunk, reloads it, and verifies both mutation and dynamic pickup restoration.
+
+**Scope note:** the state store currently persists for the lifetime of the running world session. Disk save/load across application restarts is not implemented.
 
 **Exit condition:** Leaving and revisiting a chunk does not reset any world changes or lose individual knowledge.
 
@@ -166,12 +169,12 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 2 — chunk ownership implemented; single-Meeple interest-driven streaming is not enabled.
+- **Current stage:** Stage 4 — mutation storage and safe chunk-release foundation implemented; automatic Meeple-interest streaming remains disabled.
 - **Current branch:** `feature/procedural-world-streaming`
-- **Recent implementation:** `world_chunk.gd` owns one coordinate's terrain, river, and generated environment; `world_chunk_manager.gd` owns the loaded-chunk registry. `world.gd` builds the original 12 × 8 starting region through that manager.
-- **Tests:** headless checks now cover chunk owner creation, terrain/river attachment, and duplicate-request reuse. CI passed for the latest ownership commit (`a2de62c`); [run #272](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50646643226).
-- **Safety:** chunks are not unloaded. Interaction-created pickups still spawn at the world root, and mutations are not yet stored outside scene nodes.
-- **Next action:** implement a world-state store and route dynamic objects/interactions through chunk ownership before enabling unload/reload.
+- **Recent implementation:** `WorldStateStore` records object mutations and dynamic resources; interaction-created pickups and released berries are chunk-owned. Generated objects restore state before becoming perceivable. `WorldChunkManager.unload_chunk` clears all Meeple Vision caches before freeing a chunk.
+- **Tests:** headless CI passed for mutation-store behavior, dynamic-resource records, safe chunk release, and fresh chunk regeneration: [run #285](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647321787).
+- **Safety:** automatic unloading is not enabled. The state store is in-memory for the current world session; an end-to-end mutation-plus-pickup unload/reload test remains before streaming activation.
+- **Next action:** add that end-to-end persistence test, then implement configurable interest-radius loading for one Meeple before registering all Meeples.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries
@@ -181,8 +184,8 @@ Confirmed from the current scripts:
 - `Vision` scans the global `perceivable` group every 0.2 seconds and stores a short-lived `Array[Node3D]` of visible objects. It is the main persistent-in-memory cache of world-object Node references. A chunk unload must invalidate/clear any cached references before freeing its nodes; consumers already check `is_instance_valid`, but explicit clearing is safer.
 - Meeples do not retain a world-object Node as their long-term movement target. Investigation targets are copied into `wander_target: Vector3`. Per-object experiment history is keyed by `discovery_instance_id`, not by Node reference.
 - `WorldKnowledge.observe_object` stores stable instance identity and observation data in character-profile dictionaries; it does not retain the observed Node. The global registry groups discoveries by object type.
-- `WorldInteractions.attempt_break` mutates live objects. When a bush is broken, its berry child nodes are reparented to the world root. Loose resource pickups are also spawned under the world root. Both behaviors must change when chunks own dynamic objects, otherwise objects escape chunk ownership and cannot be unloaded/persisted with their location.
-- `attempt_pickup` currently searches only the world's direct children for nearby pickups of the same material. It must become a chunk/world spatial query or group/registry query once pickups are parented under chunks.
+- `WorldInteractions.attempt_break` now records mutations, reparents released berries to their owning chunk, and creates loose resource pickups under chunk ownership.
+- `attempt_pickup` now searches the world's `resource_pickup` group recursively, so it finds objects owned by any loaded chunk.
 - `attempt_eat` marks a berry consumed, calls `harvest` on its parent bush, and queues the berry for deletion. The bush's `berries_remaining` and each berry's consumed/existence state must be persisted.
 - Generated bushes, rocks, and berries already have deterministic-looking IDs, but trees currently use runtime instance IDs and loose pickups always use runtime instance IDs. All generated and interaction-created objects need stable IDs.
 - The current terrain is finite in practice: the river centerline uses normalized coordinates across the existing z bounds, and Meeple wandering targets are clamped to a small fixed rectangle. Both must be addressed for genuinely unbounded exploration.
@@ -210,8 +213,8 @@ These are implementation boundaries to validate in Stage 1, not a commitment to 
 - Added `scripts/world_generation.gd` for deterministic, chunk-local environment records. Separate random streams are derived from the world seed, signed chunk coordinate, and placement band, so requesting chunks in a different order does not change their contents.
 - The initial 12 × 8 map still loads eagerly, but `world.gd` now builds it through `WorldChunkManager`. Each `WorldChunk` owns its terrain mesh, river segment, and generated bushes, trees, and rocks. Generated environmental objects use stable IDs.
 - Tests cover signed coordinate conversion, repeatable terrain and river meshes, chunk-local/stable environment records, and river continuity across signed X/Z chunk boundaries.
-- The manager currently loads the original initial region and deduplicates requests. Interest-driven loading/unloading is not enabled. Dynamic interaction-created pickups still spawn at the world root, and mutable object state is not yet persistent.
-- **Latest Stage 1 verified code:** `d74baaa` (headless CI passed, including deterministic terrain/environment generation and river continuity across X/Z chunk boundaries).
-- **Stage 2 ownership commits:** `f15c3d4` (world integration), `6b6201a` (chunk owner), `5253c7a` (chunk manager), `a2de62c` (ownership tests). Latest ownership CI is pending.
-- **Runtime check:** user launched the simulation and reported that it looks unchanged, as intended; the starting region and appearance are preserved.
-- **Next action:** implement persistent mutation storage and dynamic-object ownership before enabling chunk unloading.
+- The manager still builds the original initial region; automatic interest-driven loading/unloading is not enabled. It now exposes an explicit release API that clears Vision caches before freeing a chunk.
+- Dynamic interaction-created pickups and released berries are owned by their coordinate chunk. The world state store retains object mutations and dynamic resource records for the running session.
+- **Latest verified persistence/release code:** `f47dd69`; headless CI passed: [run #285](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647321787).
+- **Runtime check:** the existing starting region and appearance remain unchanged; the new unload/reload path has automated coverage but has not yet been exercised in the running project.
+- **Next action:** test mutation and dynamic-pickup restoration across an actual chunk release/reload, then implement configurable single-Meeple interest streaming.

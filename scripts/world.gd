@@ -233,6 +233,15 @@ func register_dynamic_object(object: Node3D) -> void:
 	world_state_store.call("register_dynamic_object", object_id, material_id, object.global_position)
 
 
+func clear_vision_references() -> void:
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if not meeple is Node:
+			continue
+		var vision: Node = meeple.get("vision")
+		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
+			vision.call("clear_visible_objects")
+
+
 
 
 func _add_voxel_bush(parent: Node3D) -> void:

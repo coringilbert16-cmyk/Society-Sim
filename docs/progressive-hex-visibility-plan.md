@@ -56,10 +56,19 @@ The transition from Unknown to Remembered occurs only when a Meeple reveals that
 
 ## Implementation sequence
 
-1. **Correct runtime wiring and instrumentation**
+### Initial performance correction — implemented, awaiting CI/runtime check
+- Reduced default chunk load radius from 24 m to 12 m and retention radius from 40 m to 16 m.
+- Reduced Meeple vision range from 18 m to 12 m to keep perception aligned with the smaller reveal footprint.
+- Changed interest updates to queue missing chunks nearest-first instead of synchronously generating every requested chunk in one update.
+- Runtime generation budget defaults to one chunk per frame; queued work is cancelled when no Meeple retains that location.
+- Added headless coverage that drains the queue and verifies overlapping/separated Meeple neighborhoods still share and release chunks.
+
+This reduces the size and burstiness of chunk work, but one full chunk is still generated synchronously when its queue item is processed. It does not yet provide tile-level progressive reveal.
+
+1. **Instrumentation and unload verification**
    - Confirm the runtime build matches the tested branch revision.
    - Instrument active/remembered/unknown cells, queued generation work, and live chunks.
-   - Confirm release occurs when the last Meeple leaves an area; determine how much of the large combined 40 m retention footprint is preventing visible unload.
+   - Confirm release occurs when the last Meeple leaves an area and tune the combined footprint.
 
 2. **Hex visibility model**
    - Add world-grid coordinate helpers for hex distance and hexagonal footprints.

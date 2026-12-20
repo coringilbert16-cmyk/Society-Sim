@@ -56,7 +56,7 @@ func _run_tests() -> void:
 	_check(not other_profile.set_innate_traits({"speed": -0.1}), "negative Speed is rejected")
 
 	var faster_meeple := Node3D.new()
-	faster_meeple.set_script(load("res://scripts/villager.gd"))
+	faster_meeple.set_script(load("res://scripts/meeple.gd"))
 	root.add_child(faster_meeple)
 	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75})
 	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")

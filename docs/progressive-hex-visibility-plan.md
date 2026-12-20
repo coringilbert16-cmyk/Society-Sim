@@ -1,6 +1,6 @@
 # Progressive hexagonal world visibility
 
-**Status:** Design correction following runtime testing of issue #24.
+**Status:** Unbounded terrain verified at runtime; hex-cell identity and ownership foundation in progress.
 **Working branch:** `feature/procedural-world-streaming`
 **Parent tracker:** [#24 — Implement persistent procedural world streaming around Meeples](https://github.com/coringilbert16-cmyk/Society-Sim/issues/24)
 
@@ -78,7 +78,7 @@ The transition from Unknown to Remembered occurs only when a Meeple reveals that
 - [x] Keep terrain sampling and environment record generation separate from scene-node creation.
 - [x] Add automated checks for deterministic terrain sampling at negative and distant coordinates, seed variation, continuity across chunk boundaries, and environmental content outside the former bands.
 - [x] Run headless CI: [run #314](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50650781178).
-- [ ] Verify the new terrain appearance and unrestricted camera movement in the running Godot project.
+- [x] Verify the new terrain appearance and unrestricted camera movement in the running Godot project (user-confirmed 2026-12-20).
 
 ## Implementation sequence
 
@@ -129,3 +129,14 @@ This reduces the size and burstiness of chunk work, but one full chunk is still 
 - Do not implement distant background simulation. Remembered regions are inactive until seen again.
 - Do not add disk save/load as part of this visibility correction; the existing session-persistent world-state store remains the baseline.
 - Do not merge to `main` before runtime verification.
+
+
+## Milestone 2 progress
+
+- [x] Add canonical axial hex identity matching the existing terrain mesh layout.
+- [x] Add world-position conversion, stable cell IDs, six-neighbor lookup, hex distance, and bounded hex footprints.
+- [x] Add a shared cell registry with persistent discovery records and active-owner reconciliation across multiple Meeples.
+- [x] Add automated coverage for signed-coordinate round trips, shared boundaries, footprint shape, overlap, owner release, and remembered/unknown classification.
+- [x] Headless Godot CI passed: [run #318](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50651480786).
+
+**Implementation note:** The cell registry deliberately accepts per-Meeple footprints rather than choosing a reveal radius. Runtime footprint wiring and radius selection belong with the visibility behavior in Milestone 3; no arbitrary radius is being introduced here.

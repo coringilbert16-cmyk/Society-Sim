@@ -4,6 +4,7 @@ const VillagerScript = preload("res://scripts/villager.gd")
 const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
+const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 
 const WORLD_SEED := 481516
 const WORLD_HALF_WIDTH := 96.0

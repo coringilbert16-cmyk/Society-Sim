@@ -37,6 +37,12 @@ class TestChunkWorld:
 		generated.set_meta("discovery_instance_id", str(record["id"]))
 		chunk.add_child(generated)
 
+	func restore_chunk_dynamic_objects(_chunk: Node3D, _coordinate: Vector2i) -> void:
+		pass
+
+	func clear_vision_references() -> void:
+		pass
+
 var failures: Array[String] = []
 
 
@@ -175,6 +181,12 @@ func _run_tests() -> void:
 	var owned_chunk_again := chunk_manager.load_chunk(Vector2i(-1, 0))
 	_check(owned_chunk_again == owned_chunk and chunk_manager.get_loaded_chunk_count() == 1, "repeated chunk requests reuse one owned instance")
 	_check(chunk_manager.get_chunk(Vector2i(-1, 0)) == owned_chunk, "chunk registry resolves the owner by coordinate")
+
+	var original_chunk_instance_id := owned_chunk.get_instance_id()
+	_check(chunk_manager.unload_chunk(Vector2i(-1, 0)), "chunk manager releases a requested chunk")
+	_check(chunk_manager.get_loaded_chunk_count() == 0 and chunk_manager.get_chunk(Vector2i(-1, 0)) == null, "released chunks are removed from the registry")
+	var reloaded_chunk := chunk_manager.load_chunk(Vector2i(-1, 0))
+	_check(reloaded_chunk != null and reloaded_chunk.get_instance_id() != original_chunk_instance_id, "a released chunk can be regenerated as a fresh scene instance")
 	chunk_manager.free()
 	test_chunk_world.free()
 

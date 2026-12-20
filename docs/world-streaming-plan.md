@@ -169,7 +169,7 @@ Update this section and issue #24 whenever work pauses or changes stage. Keep co
 - **Current stage:** Stage 2 — chunk ownership implemented; single-Meeple interest-driven streaming is not enabled.
 - **Current branch:** `feature/procedural-world-streaming`
 - **Recent implementation:** `world_chunk.gd` owns one coordinate's terrain, river, and generated environment; `world_chunk_manager.gd` owns the loaded-chunk registry. `world.gd` builds the original 12 × 8 starting region through that manager.
-- **Tests:** headless checks now cover chunk owner creation, terrain/river attachment, and duplicate-request reuse. CI for the latest ownership commit is pending.
+- **Tests:** headless checks now cover chunk owner creation, terrain/river attachment, and duplicate-request reuse. CI passed for the latest ownership commit (`a2de62c`); [run #272](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50646643226).
 - **Safety:** chunks are not unloaded. Interaction-created pickups still spawn at the world root, and mutations are not yet stored outside scene nodes.
 - **Next action:** implement a world-state store and route dynamic objects/interactions through chunk ownership before enabling unload/reload.
 

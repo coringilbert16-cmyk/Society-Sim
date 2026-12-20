@@ -6,7 +6,7 @@ This document describes the current implementation boundaries. It is an orientat
 
 - `project.godot` selects `scenes/main.tscn`.
 - `scenes/main.tscn` provides the scene root.
-- `scripts/world.gd` currently coordinates world startup, terrain and resource creation, meeple spawning, camera controls, selection, and the selection HUD.
+- `scripts/world.gd` coordinates world startup, terrain and resource creation, meeple spawning, and setup of the camera and selection controllers.
 
 The world controller is intentionally the current integration point. Its responsibilities are known to be broad; splitting them should preserve behavior and happen as a separate, tested change.
 
@@ -20,7 +20,11 @@ The world controller is intentionally the current integration point. Its respons
 |---|---|---|
 | World orchestration | `scripts/world.gd` | Creates and connects the runtime world, population, camera, and selection UI |
 | Terrain | `scripts/voxel_terrain.gd` | Builds chunked hex-prism terrain and the river surface |
-| Meeple runtime | `scripts/meeple.gd` | Initializes an individual and coordinates its current movement, actions, perception, and interactions |
+| Meeple runtime | `scripts/meeple.gd` | Initializes an individual and coordinates perception, interaction decisions, and delegated behavior controllers |
+| Camera controls | `scripts/world_camera_controller.gd` | Owns camera setup, input, movement, zoom, terrain clearance, and world-boundary clamping |
+| Meeple selection and HUD | `scripts/meeple_selection_controller.gd` | Owns meeple hit testing, selection state, highlight beam, and information panel |
+| Meeple movement | `scripts/characters/meeple_movement_controller.gd` | Owns hop timing, interpolation, terrain following, and movement arm-swing coordination |
+| Meeple action animation | `scripts/characters/meeple_action_animation.gd` | Owns action poses, animation timing, and return to neutral |
 | Meeple articulation | `scripts/characters/meeple_articulation.gd` | Applies simple waist and shoulder poses to the imported skeleton |
 | Character data | `scripts/characters/character_profile.gd`, `character_state.gd`, `character_experience.gd` | Stores profile, current state, and accumulated experience |
 | Traits and abilities | `scripts/characters/trait_catalog.gd`, `trait_generator.gd`, `developed_ability.gd` | Defines and generates traits and stores developed abilities |

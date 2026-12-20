@@ -1,0 +1,55 @@
+extends Node3D
+## One world-level registry for chunk ownership.
+## This stage builds the existing initial region through chunk owners. Dynamic
+## interest tracking and unloading remain disabled until world mutations persist.
+
+const WorldChunkScript = preload("res://scripts/world_chunk.gd")
+
+var world: Node3D
+var terrain: Node3D
+var world_seed := 0
+var loaded_chunks: Dictionary = {}
+
+
+func setup(world_node: Node3D, terrain_node: Node3D, seed: int) -> void:
+	world = world_node
+	terrain = terrain_node
+	world_seed = seed
+
+
+func load_chunk(coordinate: Vector2i) -> Node3D:
+	if loaded_chunks.has(coordinate):
+		return loaded_chunks[coordinate] as Node3D
+	if world == null or terrain == null:
+		push_error("WorldChunkManager must be configured before loading chunks.")
+		return null
+
+	var chunk := WorldChunkScript.new() as Node3D
+	add_child(chunk)
+	chunk.call("configure", world, terrain, coordinate, world_seed)
+	loaded_chunks[coordinate] = chunk
+	return chunk
+
+
+func load_initial_region(minimum: Vector2i, maximum: Vector2i) -> void:
+	for z in range(minimum.y, maximum.y + 1):
+		for x in range(minimum.x, maximum.x + 1):
+			load_chunk(Vector2i(x, z))
+
+
+func get_chunk(coordinate: Vector2i) -> Node3D:
+	return loaded_chunks.get(coordinate) as Node3D
+
+
+func get_loaded_chunk_count() -> int:
+	return loaded_chunks.size()
+
+
+func get_loaded_chunk_coordinates() -> Array[Vector2i]:
+	var coordinates: Array[Vector2i] = []
+	for coordinate in loaded_chunks:
+		coordinates.append(coordinate)
+	coordinates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.y < b.y or (a.y == b.y and a.x < b.x)
+	)
+	return coordinates

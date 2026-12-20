@@ -37,6 +37,20 @@ func load_initial_region(minimum: Vector2i, maximum: Vector2i) -> void:
 			load_chunk(Vector2i(x, z))
 
 
+func unload_chunk(coordinate: Vector2i) -> bool:
+	if not loaded_chunks.has(coordinate):
+		return false
+	var chunk := loaded_chunks[coordinate] as Node3D
+	# Vision is the only subsystem that caches live world-object Nodes across
+	# scan ticks. Clear every Meeple cache before the chunk is freed.
+	if world != null and world.has_method("clear_vision_references"):
+		world.call("clear_vision_references")
+	loaded_chunks.erase(coordinate)
+	if chunk != null and is_instance_valid(chunk):
+		chunk.free()
+	return true
+
+
 func get_chunk(coordinate: Vector2i) -> Node3D:
 	return loaded_chunks.get(coordinate) as Node3D
 

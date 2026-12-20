@@ -1,7 +1,7 @@
 extends Node3D
-## One world-level registry for chunk ownership.
-## This stage builds the existing initial region through chunk owners. Dynamic
-## interest tracking and unloading remain disabled until world mutations persist.
+## One world-level registry for chunk ownership and shared Meeple interest.
+## Interest updates reconcile the union of load-radius areas and wider retention
+## areas; release invalidates Vision caches before freeing chunk-owned nodes.
 
 const WorldChunkScript = preload("res://scripts/world_chunk.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")

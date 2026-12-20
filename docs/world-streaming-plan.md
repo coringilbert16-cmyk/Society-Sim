@@ -87,7 +87,7 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 - [x] Inspect current world startup, terrain generation, environmental placement, Meeple movement, vision, discovery, and interactions.
 - [x] Record current ownership boundaries and streaming hazards in this document and issue #24.
-- [ ] Confirm the exact object lifecycle and references held by vision/interaction systems before implementing unload behavior.
+- [x] Confirm the object lifecycle and references held by vision/interaction systems before implementing unload behavior.
 
 **Exit condition:** A small implementation design identifies the chunk owner, chunk manager API, persistent-state API, and safe unload boundary.
 
@@ -160,8 +160,36 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 0 complete at the repository inspection level; object-reference lifecycle detail remains to be confirmed.
+- **Current stage:** Stage 0 complete. Object-reference lifecycle and initial ownership boundaries are documented above.
 - **Current branch:** `feature/procedural-world-streaming`
 - **Implementation commits:** none yet.
 - **Tests:** none run for this feature; no runtime code has been changed.
-- **Next action:** trace vision/knowledge/interactions for retained Node references and settle the chunk manager + persistent-state interfaces before writing the first runtime change.
+- **Next action:** begin Stage 1 with signed chunk-coordinate helpers and deterministic coordinate-based generation. Keep streaming/unloading disabled until persistent ownership is implemented.
+
+
+### Stage 0 findings — object lifecycle and safe ownership boundaries
+
+Confirmed from the current scripts:
+
+- `Vision` scans the global `perceivable` group every 0.2 seconds and stores a short-lived `Array[Node3D]` of visible objects. It is the main persistent-in-memory cache of world-object Node references. A chunk unload must invalidate/clear any cached references before freeing its nodes; consumers already check `is_instance_valid`, but explicit clearing is safer.
+- Meeples do not retain a world-object Node as their long-term movement target. Investigation targets are copied into `wander_target: Vector3`. Per-object experiment history is keyed by `discovery_instance_id`, not by Node reference.
+- `WorldKnowledge.observe_object` stores stable instance identity and observation data in character-profile dictionaries; it does not retain the observed Node. The global registry groups discoveries by object type.
+- `WorldInteractions.attempt_break` mutates live objects. When a bush is broken, its berry child nodes are reparented to the world root. Loose resource pickups are also spawned under the world root. Both behaviors must change when chunks own dynamic objects, otherwise objects escape chunk ownership and cannot be unloaded/persisted with their location.
+- `attempt_pickup` currently searches only the world's direct children for nearby pickups of the same material. It must become a chunk/world spatial query or group/registry query once pickups are parented under chunks.
+- `attempt_eat` marks a berry consumed, calls `harvest` on its parent bush, and queues the berry for deletion. The bush's `berries_remaining` and each berry's consumed/existence state must be persisted.
+- Generated bushes, rocks, and berries already have deterministic-looking IDs, but trees currently use runtime instance IDs and loose pickups always use runtime instance IDs. All generated and interaction-created objects need stable IDs.
+- The current terrain is finite in practice: the river centerline uses normalized coordinates across the existing z bounds, and Meeple wandering targets are clamped to a small fixed rectangle. Both must be addressed for genuinely unbounded exploration.
+- The current terrain height function itself is coordinate-based and can be sampled outside the current map bounds, but its peak placement is authored around the existing valley/mountain region. That is acceptable as an initial procedural region only if we explicitly decide how the pattern continues beyond it; it must not silently clamp or change at chunk edges.
+
+### Initial interface direction
+
+These are implementation boundaries to validate in Stage 1, not a commitment to over-engineer:
+
+- **WorldChunkManager** (one per world): owns the loaded-chunk dictionary, tracks Meeple interest sources, calculates the union of required chunk coordinates, creates missing chunks, and releases unneeded chunks.
+- **WorldChunk** (one per coordinate): owns that coordinate's terrain mesh, river segment, generated environmental objects, and dynamic objects currently located there.
+- **WorldStateStore** (one per world): stores persistent mutation records keyed by stable world-object ID. Chunk nodes are disposable views/instances reconstructed from deterministic generation plus saved mutations.
+- **World coordinate utilities:** one canonical world-position-to-signed-chunk-coordinate conversion using floor semantics, including negative positions.
+- **Interest radius:** must cover the full 18 m vision range even when a Meeple stands near a chunk edge. Keep load radius and unload/retention margin configurable; select exact values after checking runtime load counts.
+- **Object access:** keep the existing discovery/interaction APIs where possible, but route dynamic object creation and nearby pickup queries through world/chunk ownership rather than direct world-root children.
+
+**Stage 0 exit:** ownership and reference hazards are now understood. Stage 1 can begin with coordinate utilities and deterministic generation; do not start unloading live objects until chunk ownership and mutation restoration exist.

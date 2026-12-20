@@ -2,6 +2,7 @@ extends SceneTree
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
+const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 
 class TestWorld:
 	extends Node3D
@@ -17,6 +18,22 @@ class TestWorld:
 		add_child(pickup)
 		return pickup
 
+
+
+class TestChunkWorld:
+	extends Node3D
+
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 2.0
+
+	func _river_center(z: float) -> float:
+		return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
+
+	func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
+		var generated := Node3D.new()
+		generated.name = str(record["id"])
+		generated.set_meta("discovery_instance_id", str(record["id"]))
+		chunk.add_child(generated)
 
 var failures: Array[String] = []
 
@@ -138,6 +155,27 @@ func _run_tests() -> void:
 		for vertex in next_z_vertices:
 			next_min_z = minf(next_min_z, vertex.z)
 		_check(is_equal_approx(left_max_z, 16.0) and is_equal_approx(next_min_z, 16.0), "river cells meet across the shared Z chunk boundary")
+	var test_chunk_world := TestChunkWorld.new()
+	root.add_child(test_chunk_world)
+	var chunk_manager := WorldChunkManagerScript.new()
+	root.add_child(chunk_manager)
+	chunk_manager.setup(test_chunk_world, terrain, 481516)
+	var owned_chunk := chunk_manager.load_chunk(Vector2i(-1, 0))
+	_check(owned_chunk != null and owned_chunk.name == "WorldChunk_-1_0", "chunk manager creates an owner for a signed chunk")
+	_check(
+		owned_chunk != null and owned_chunk.get_node_or_null("HexTerrain_-1_0") != null,
+		"chunk owner contains its terrain mesh"
+	)
+	_check(
+		owned_chunk != null and owned_chunk.get_node_or_null("River_-1_0") != null,
+		"chunk owner contains its river segment when the river crosses it"
+	)
+	var owned_chunk_again := chunk_manager.load_chunk(Vector2i(-1, 0))
+	_check(owned_chunk_again == owned_chunk and chunk_manager.get_loaded_chunk_count() == 1, "repeated chunk requests reuse one owned instance")
+	_check(chunk_manager.get_chunk(Vector2i(-1, 0)) == owned_chunk, "chunk registry resolves the owner by coordinate")
+	chunk_manager.free()
+	test_chunk_world.free()
+
 	terrain.free()
 
 	var generated_records_a := WorldGenerationScript.generate_environment_records(

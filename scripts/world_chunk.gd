@@ -41,4 +41,5 @@ func configure(world: Node3D, terrain: Node3D, coordinate: Vector2i, seed: int) 
 
 	# Restore world-owned dynamic objects only after deterministic objects have
 	# been created, so the chunk is complete before its contents are observed.
-	world.call("restore_chunk_dynamic_objects", self, coordinate)
+	if world.has_method("restore_chunk_dynamic_objects"):
+		world.call("restore_chunk_dynamic_objects", self, coordinate)

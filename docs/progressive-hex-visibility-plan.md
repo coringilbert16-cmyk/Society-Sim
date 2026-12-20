@@ -77,7 +77,8 @@ The transition from Unknown to Remembered occurs only when a Meeple reveals that
 - [x] Remove the preset river path and its chunk mesh generation; water networks are deferred until they can be generated from world rules.
 - [x] Keep terrain sampling and environment record generation separate from scene-node creation.
 - [x] Add automated checks for deterministic terrain sampling at negative and distant coordinates, seed variation, continuity across chunk boundaries, and environmental content outside the former bands.
-- [ ] Run headless CI and verify the Godot runtime appearance and movement before closing Milestone 1.
+- [x] Run headless CI: [run #314](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50650781178).
+- [ ] Verify the new terrain appearance and unrestricted camera movement in the running Godot project.
 
 ## Implementation sequence
 

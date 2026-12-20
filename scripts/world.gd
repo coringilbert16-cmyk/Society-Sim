@@ -305,6 +305,7 @@ func _setup_camera() -> void:
 		WORLD_HALF_LENGTH
 	)
 	world_camera = camera_controller.call("get_camera") as Camera3D
+	_setup_selection_hud()
 
 
 func _input(event: InputEvent) -> void:

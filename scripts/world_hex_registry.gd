@@ -28,6 +28,14 @@ func reconcile_active_footprints(footprints: Dictionary) -> Dictionary:
 
 	var activated: Array[Vector2i] = []
 	var deactivated: Array[Vector2i] = []
+	for id in next_owners:
+		if not active_owners.has(id) or active_owners[id].is_empty():
+			activated.append(discovered_cells[id])
+	for id in active_owners:
+		if active_owners[id].is_empty():
+			continue
+		if not next_owners.has(id) or next_owners[id].is_empty():
+			deactivated.append(discovered_cells[id])
 	# Sort transition arrays for deterministic consumers and tests.
 	activated.sort_custom(_cell_order)
 	deactivated.sort_custom(_cell_order)

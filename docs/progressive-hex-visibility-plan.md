@@ -1,6 +1,6 @@
 # Progressive hexagonal world visibility
 
-**Status:** Unbounded terrain verified at runtime; hex-cell identity and ownership foundation in progress.
+**Status:** Milestone 3 in progress; runtime hex ownership tracking is wired, per-cell terrain/object lifecycle remains.
 **Working branch:** `feature/procedural-world-streaming`
 **Parent tracker:** [#24 — Implement persistent procedural world streaming around Meeples](https://github.com/coringilbert16-cmyk/Society-Sim/issues/24)
 
@@ -140,3 +140,15 @@ This reduces the size and burstiness of chunk work, but one full chunk is still 
 - [x] Headless Godot CI passed: [run #318](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50651480786).
 
 **Implementation note:** The cell registry deliberately accepts per-Meeple footprints rather than choosing a reveal radius. Runtime footprint wiring and radius selection belong with the visibility behavior in Milestone 3; no arbitrary radius is being introduced here.
+
+
+## Milestone 3 progress
+
+- [x] Wire each Meeple's position to a configurable axial-hex footprint and reconcile all footprints through the shared world registry.
+- [x] Expose deterministic activation/deactivation transition deltas and active/discovered cell lists for the presentation layer.
+- [ ] Replace chunk-wide terrain/object instantiation with per-cell terrain memory and active-only environmental objects.
+- [ ] Verify remembered terrain remains dark and inactive objects are released/restored from persistent world state.
+- [ ] Verify camera movement does not affect discovery or activation.
+- [ ] Add end-to-end state-transition tests and runtime verification.
+
+The current chunk loader still creates terrain and environmental scene nodes at chunk scope. That lifecycle must be refactored before the visual Unknown/Remembered/Active contract can be truthfully considered implemented. The initial reveal radius is exposed as a tunable setting (6 hexes); final tuning remains in Milestone 5.

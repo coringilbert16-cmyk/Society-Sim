@@ -28,20 +28,6 @@ func reconcile_active_footprints(footprints: Dictionary) -> Dictionary:
 
 	var activated: Array[Vector2i] = []
 	var deactivated: Array[Vector2i] = []
-	var newly_discovered: Array[Vector2i] = []
-	for id in next_owners:
-		if not active_owners.has(id):
-			activated.append(next_owners_cell(next_owners, id))
-	for id in active_owners:
-		if not next_owners.has(id):
-			deactivated.append(discovered_cells[id])
-	for id in discovered_cells:
-		if not active_owners.has(id) and not next_owners.has(id):
-			continue
-		if not active_owners.has(id) and next_owners.has(id):
-			continue
-		# Newly discovered is identified by comparing the previous owner set and
-		# the discovery record snapshot taken before this reconciliation.
 	# Sort transition arrays for deterministic consumers and tests.
 	activated.sort_custom(_cell_order)
 	deactivated.sort_custom(_cell_order)
@@ -51,10 +37,6 @@ func reconcile_active_footprints(footprints: Dictionary) -> Dictionary:
 		"deactivated": deactivated,
 		"active_cells": get_active_cells()
 	}
-
-
-func next_owners_cell(owners: Dictionary, id: String) -> Vector2i:
-	return discovered_cells[id]
 
 
 func _cell_order(a: Vector2i, b: Vector2i) -> bool:

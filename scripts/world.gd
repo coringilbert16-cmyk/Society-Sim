@@ -123,7 +123,7 @@ func _create_resources() -> void:
 	manager.name = "WorldChunkManager"
 	add_child(manager)
 	chunk_manager = manager
-	manager.setup(self, voxel_terrain)
+	manager.setup(self, voxel_terrain, WORLD_SEED)
 	manager.load_initial_region(Vector2i(-6, -4), Vector2i(5, 3))
 
 
@@ -170,12 +170,11 @@ func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
-	var object_id := str(world_state_store.call("create_dynamic_object", material_id, at))
 	var coordinate := WorldCoordinatesScript.world_to_chunk(at)
 	var chunk := chunk_manager.call("load_chunk", coordinate) as Node3D
 	if chunk == null:
-		world_state_store.call("remove_dynamic_object", object_id)
 		return null
+	var object_id := str(world_state_store.call("create_dynamic_object", material_id, at))
 	return _instantiate_resource_pickup(chunk, object_id, material_id, at)
 
 

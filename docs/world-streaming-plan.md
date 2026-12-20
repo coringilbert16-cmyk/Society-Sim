@@ -1,6 +1,6 @@
 # Procedural world streaming plan
 
-**Status:** Planned; no runtime implementation has started.  
+**Status:** Deterministic generation and chunk ownership are implemented; runtime streaming and unloading remain disabled.  
 **Tracking issue:** [#24 — Implement persistent procedural world streaming around Meeples](https://github.com/coringilbert16-cmyk/Society-Sim/issues/24)  
 **Working branch:** `feature/procedural-world-streaming`
 
@@ -95,21 +95,27 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 - [x] Introduce signed world chunk coordinates and coordinate conversion helpers.
 - [x] Make terrain generation request one chunk at arbitrary signed coordinates instead of building a fixed grid.
-- [x] Make terrain generation coordinate-based at arbitrary signed chunks and replace the finite river centerline with an equivalent world-coordinate formula. Chunk-addressable river mesh generation is implemented; continuity checks are being finalized.
+- [x] Make terrain generation coordinate-based at arbitrary signed chunks and replace the finite river centerline with an equivalent world-coordinate formula. Chunk-addressable river mesh generation is implemented.
 - [x] Move resource/vegetation placement to deterministic chunk-local generation records, and use those records to populate the current initial map.
 - [x] Replace runtime-instance-based IDs for generated trees and use stable chunk-local IDs for bushes, berries, and rocks.
-- [x] Add tests for repeatability, negative coordinates, and adjacent river chunk boundaries. CI is validating the expanded set.
+- [x] Add tests for repeatability, negative coordinates, and adjacent river chunk boundaries. Headless CI passed on the Stage 1 implementation.
 
 **Exit condition:** Requesting chunks in a different order produces identical terrain and object placement, with no visible seams.
 
 ### Stage 2 — single-Meeple streaming
 
-- [ ] Add a world-level chunk manager and loaded-chunk registry.
+- [x] Add a world-level chunk manager and loaded-chunk registry.
+- [x] Give each chunk ownership of its terrain mesh, river segment, and generated environmental objects.
+- [x] Build the existing initial 12 × 8 region through the chunk manager without changing its visible extent.
+- [x] Add headless checks for signed chunk ownership, terrain/river attachment, and duplicate-request reuse.
 - [ ] Load the configured neighborhood around one Meeple.
 - [ ] Unload chunks outside its retention area.
-- [ ] Include terrain, river segments, and environmental objects in chunk ownership.
+- [x] Include terrain, river segments, and environmental objects in chunk ownership.
 - [ ] Keep camera controls and nearby discovery/interactions functional.
-- [ ] Add a test or debug readout for loaded chunk count and coordinates.
+- [x] Add manager accessors for loaded chunk count and coordinates.
+- [ ] Add a runtime debug readout for loaded chunk count and coordinates.
+
+**Guardrail:** Do not enable unloading until Stage 4 mutation persistence is implemented. Dynamic pickups and interaction mutations still need stable chunk ownership.
 
 **Exit condition:** One Meeple can cross chunk boundaries indefinitely; only nearby chunks are instantiated and previously visited terrain regenerates consistently.
 
@@ -160,11 +166,12 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 1 in progress. Signed chunk-coordinate utilities and focused headless tests are added.
+- **Current stage:** Stage 2 — chunk ownership implemented; single-Meeple interest-driven streaming is not enabled.
 - **Current branch:** `feature/procedural-world-streaming`
-- **Implementation commits:** `af2ac44` (coordinate utilities), `06629c6` (coordinate tests), `ffd6dee` / `172a218` / `8312fa5` (on-demand signed terrain chunks and ownership API), `5d5c2d4` (terrain generation test); documentation audit `a9a9db5`.
-- **Tests:** coordinate and signed terrain-chunk checks added to the existing CI headless suite; latest CI result pending. The existing scene still uses the compatibility bootstrap; no runtime streaming behavior is enabled.
-- **Next action:** make river geometry chunk-addressable and verify terrain/river continuity across neighboring chunks; then convert environmental placement to deterministic chunk-local generation. Keep streaming/unloading disabled until persistent ownership is implemented.
+- **Recent implementation:** `world_chunk.gd` owns one coordinate's terrain, river, and generated environment; `world_chunk_manager.gd` owns the loaded-chunk registry. `world.gd` builds the original 12 × 8 starting region through that manager.
+- **Tests:** headless checks now cover chunk owner creation, terrain/river attachment, and duplicate-request reuse. CI for the latest ownership commit is pending.
+- **Safety:** chunks are not unloaded. Interaction-created pickups still spawn at the world root, and mutations are not yet stored outside scene nodes.
+- **Next action:** implement a world-state store and route dynamic objects/interactions through chunk ownership before enabling unload/reload.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries
@@ -201,9 +208,10 @@ These are implementation boundaries to validate in Stage 1, not a commitment to 
 - `scripts/voxel_terrain.gd` exposes `generate_chunk(Vector2i, Callable)` for terrain and `generate_river_chunk(Vector2i, Callable, Callable)` for independently owned river segments. Both return unattached mesh nodes for the owning chunk.
 - River cells use a world-zero-anchored 0.2 m grid and are assigned to one chunk by cell center. This lets segments meet exactly at chunk boundaries without gaps or duplicate cells. The river centerline formula is now defined directly in world coordinates and is algebraically equivalent to the old line inside the original [-64, 64] range.
 - Added `scripts/world_generation.gd` for deterministic, chunk-local environment records. Separate random streams are derived from the world seed, signed chunk coordinate, and placement band, so requesting chunks in a different order does not change their contents.
-- The initial 12 × 8 map still loads eagerly, but `world.gd` now populates its bushes, trees, and rocks from the same deterministic records intended for later streaming. Generated environmental objects use stable IDs; the compatibility startup path remains in place.
+- The initial 12 × 8 map still loads eagerly, but `world.gd` now builds it through `WorldChunkManager`. Each `WorldChunk` owns its terrain mesh, river segment, and generated bushes, trees, and rocks. Generated environmental objects use stable IDs.
 - Tests cover signed coordinate conversion, repeatable terrain and river meshes, chunk-local/stable environment records, and river continuity across signed X/Z chunk boundaries.
-- Chunk unloading and the streaming manager are not enabled. Dynamic interaction-created pickups and mutable object state remain Stage 2/4 work.
-- **Latest verified code commit:** `d74baaa` (river continuity tests; temporary diagnostics removed).
-- **CI:** the headless test run for `d74baaa` passed, including deterministic terrain/environment generation and river continuity across X/Z chunk boundaries. Earlier runs exposed and corrected the river test's neighboring-chunk and seam assumptions.
-- **Next action:** finish CI validation, then review terrain/river seams in the running Godot project before closing Stage 1. Do not enable unloading before chunk ownership and persistent mutation restoration exist.
+- The manager currently loads the original initial region and deduplicates requests. Interest-driven loading/unloading is not enabled. Dynamic interaction-created pickups still spawn at the world root, and mutable object state is not yet persistent.
+- **Latest Stage 1 verified code:** `d74baaa` (headless CI passed, including deterministic terrain/environment generation and river continuity across X/Z chunk boundaries).
+- **Stage 2 ownership commits:** `f15c3d4` (world integration), `6b6201a` (chunk owner), `5253c7a` (chunk manager), `a2de62c` (ownership tests). Latest ownership CI is pending.
+- **Runtime check:** user launched the simulation and reported that it looks unchanged, as intended; the starting region and appearance are preserved.
+- **Next action:** implement persistent mutation storage and dynamic-object ownership before enabling chunk unloading.

@@ -198,8 +198,7 @@ func _run_tests() -> void:
 		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height")
 	)
 	WorldGenerationScript.generate_environment_records(
-		481516, Vector2i(3, -2), Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
+		481516, Vector2i(3, -2), Callable(self, "_flat_test_height")
 	)
 	var generated_records_a_again := WorldGenerationScript.generate_environment_records(
 		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height")
@@ -226,8 +225,7 @@ func _run_tests() -> void:
 	_check(records_stay_in_chunk, "environment records have unique stable IDs and belong to their requested chunk")
 	_check(
 		WorldGenerationScript.generate_environment_records(
-			481516, Vector2i(-5, 1), Callable(self, "_flat_test_height"),
-			Callable(self, "_flat_test_river_center")
+			481516, Vector2i(-5, 1), Callable(self, "_flat_test_height")
 		) != generated_records_a,
 		"neighboring chunks generate independent environment records"
 	)

@@ -204,6 +204,6 @@ These are implementation boundaries to validate in Stage 1, not a commitment to 
 - The initial 12 × 8 map still loads eagerly, but `world.gd` now populates its bushes, trees, and rocks from the same deterministic records intended for later streaming. Generated environmental objects use stable IDs; the compatibility startup path remains in place.
 - Tests cover signed coordinate conversion, repeatable terrain and river meshes, chunk-local/stable environment records, and river continuity across signed X/Z chunk boundaries.
 - Chunk unloading and the streaming manager are not enabled. Dynamic interaction-created pickups and mutable object state remain Stage 2/4 work.
-- **Latest verified code commit:** `a4f094f` (river continuity tests); a temporary diagnostic print was removed afterward.
-- **CI:** the headless test run for `a4f094f` passed, including deterministic terrain/environment generation and river continuity across X/Z chunk boundaries. Earlier runs exposed and corrected the river test's neighboring-chunk and seam assumptions.
+- **Latest verified code commit:** `d74baaa` (river continuity tests; temporary diagnostics removed).
+- **CI:** the headless test run for `d74baaa` passed, including deterministic terrain/environment generation and river continuity across X/Z chunk boundaries. Earlier runs exposed and corrected the river test's neighboring-chunk and seam assumptions.
 - **Next action:** finish CI validation, then review terrain/river seams in the running Godot project before closing Stage 1. Do not enable unloading before chunk ownership and persistent mutation restoration exist.

@@ -38,3 +38,7 @@ func configure(world: Node3D, terrain: Node3D, coordinate: Vector2i, seed: int) 
 	)
 	for record in records:
 		world.call("create_chunk_environment_object", self, record)
+
+	# Restore world-owned dynamic objects only after deterministic objects have
+	# been created, so the chunk is complete before its contents are observed.
+	world.call("restore_chunk_dynamic_objects", self, coordinate)

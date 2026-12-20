@@ -69,6 +69,16 @@ The transition from Unknown to Remembered occurs only when a Meeple reveals that
 - Do not discard a chunk's world-state records or discovery history when its scene nodes are released.
 - Keep shared-world semantics: overlapping Meeple reveal areas must share cells, object instances, and active work.
 
+## Milestone 1 progress
+
+- [x] Replace the fixed valley/mountain height profile with seed-driven continuous terrain sampling in absolute world coordinates.
+- [x] Replace fixed geographic X/Z placement bands with deterministic chunk-coordinate-seeded content placement across the signed world.
+- [x] Remove camera coordinate clamps to the former starter-map rectangle.
+- [x] Remove the preset river path and its chunk mesh generation; water networks are deferred until they can be generated from world rules.
+- [x] Keep terrain sampling and environment record generation separate from scene-node creation.
+- [x] Add automated checks for deterministic terrain sampling at negative and distant coordinates, seed variation, continuity across chunk boundaries, and environmental content outside the former bands.
+- [ ] Run headless CI and verify the Godot runtime appearance and movement before closing Milestone 1.
+
 ## Implementation sequence
 
 ### Initial performance correction — implemented

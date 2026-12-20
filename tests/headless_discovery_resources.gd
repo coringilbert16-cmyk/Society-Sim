@@ -2,6 +2,7 @@ extends SceneTree
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
+const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 
@@ -29,9 +30,6 @@ class TestChunkWorld:
 
 	func get_terrain_height(_x: float, _z: float) -> float:
 		return 2.0
-
-	func _river_center(z: float) -> float:
-		return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
 
 	func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
 		var object_id := str(record["id"])
@@ -68,9 +66,6 @@ func _flat_test_height(_x: float, _z: float) -> float:
 	return 2.0
 
 
-func _flat_test_river_center(z: float) -> float:
-	return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
-
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:
@@ -91,6 +86,31 @@ func _run_tests() -> void:
 	_check(edge_chunks.size() == 2 and edge_chunks.has(Vector2i(0, 0)) and edge_chunks.has(Vector2i(1, 0)), "interest-radius query includes chunks intersecting a circle across a boundary")
 	var negative_edge_chunks: Array[Vector2i] = WorldCoordinatesScript.chunks_intersecting_circle(Vector3(-0.5, 0.0, 8.0), 1.0)
 	_check(negative_edge_chunks.size() == 2 and negative_edge_chunks.has(Vector2i(-1, 0)) and negative_edge_chunks.has(Vector2i(0, 0)), "interest-radius query works across negative chunk coordinates")
+	var terrain_generator_a := WorldTerrainGeneratorScript.new()
+	terrain_generator_a.configure(481516)
+	var terrain_generator_b := WorldTerrainGeneratorScript.new()
+	terrain_generator_b.configure(481516)
+	var terrain_generator_other_seed := WorldTerrainGeneratorScript.new()
+	terrain_generator_other_seed.configure(481517)
+	var sample_points := [Vector2(-16000.0, 9200.0), Vector2(0.0, 0.0), Vector2(16000.0, -12000.0)]
+	var terrain_samples_repeat := true
+	var different_seed_changes_terrain := false
+	for point in sample_points:
+		var first_sample: float = terrain_generator_a.sample_height(point.x, point.y)
+		var repeated_sample: float = terrain_generator_b.sample_height(point.x, point.y)
+		var other_seed_sample: float = terrain_generator_other_seed.sample_height(point.x, point.y)
+		if not is_equal_approx(first_sample, repeated_sample):
+			terrain_samples_repeat = false
+		if not is_equal_approx(first_sample, other_seed_sample):
+			different_seed_changes_terrain = true
+	_check(terrain_samples_repeat, "seeded terrain sampling repeats at negative, origin, and distant positive coordinates")
+	_check(different_seed_changes_terrain, "changing the world seed changes terrain")
+	var boundary_height_a: float = terrain_generator_a.sample_height(16.0 - 0.01, -32.0)
+	var boundary_height_b: float = terrain_generator_a.sample_height(16.0 + 0.01, -32.0)
+	_check(absf(boundary_height_a - boundary_height_b) < 0.2, "terrain height remains continuous across a chunk boundary")
+	var far_height: float = terrain_generator_a.sample_height(-100000.0, 85000.0)
+	_check(far_height >= 0.2 and is_finite(far_height), "terrain can be sampled at distant signed coordinates without map bounds")
+
 	var terrain_script: Script = load("res://scripts/voxel_terrain.gd")
 	var terrain := terrain_script.new() as Node3D
 	root.add_child(terrain)
@@ -113,70 +133,6 @@ func _run_tests() -> void:
 			== generated_chunk_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
 			"terrain geometry is repeatable for the same signed chunk"
 		)
-	var river_a := terrain.call(
-		"generate_river_chunk",
-		Vector2i(0, 0),
-		Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
-	) as MeshInstance3D
-	var river_a_repeat := terrain.call(
-		"generate_river_chunk",
-		Vector2i(0, 0),
-		Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
-	) as MeshInstance3D
-	var river_left := terrain.call(
-		"generate_river_chunk",
-		Vector2i(-1, 0),
-		Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
-	) as MeshInstance3D
-	var river_b := terrain.call(
-		"generate_river_chunk",
-		Vector2i(-1, 1),
-		Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
-	) as MeshInstance3D
-	_check(river_a != null and river_left != null and river_b != null, "river segments split across signed X chunks and continue into adjacent Z chunks")
-	if river_a != null and river_a_repeat != null:
-		var river_a_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var repeated_vertices: PackedVector3Array = river_a_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		_check(river_a_vertices == repeated_vertices, "river chunk geometry is repeatable for the same coordinates")
-		var river_bounds_valid := true
-		var river_min_z := INF
-		var river_max_z := -INF
-		for vertex in river_a_vertices:
-			river_min_z = minf(river_min_z, vertex.z)
-			river_max_z = maxf(river_max_z, vertex.z)
-			if vertex.z < -0.001 or vertex.z > 16.201:
-				river_bounds_valid = false
-				break
-		_check(river_bounds_valid, "river chunk vertices stay within their assigned Z chunk")
-	if river_left != null and river_a != null:
-		var left_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var right_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var left_row_max_x := -INF
-		var right_row_min_x := INF
-		for vertex in left_vertices:
-			if absf(vertex.z) < 0.001:
-				left_row_max_x = maxf(left_row_max_x, vertex.x)
-		for vertex in right_vertices:
-			if absf(vertex.z) < 0.001:
-				right_row_min_x = minf(right_row_min_x, vertex.x)
-		_check(
-			is_equal_approx(left_row_max_x, right_row_min_x),
-			"river cells meet across the shared X chunk boundary on the same world-grid row"
-		)
-	if river_left != null and river_b != null:
-		var left_z_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var next_z_vertices: PackedVector3Array = river_b.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var left_max_z := -INF
-		var next_min_z := INF
-		for vertex in left_z_vertices:
-			left_max_z = maxf(left_max_z, vertex.z)
-		for vertex in next_z_vertices:
-			next_min_z = minf(next_min_z, vertex.z)
-		_check(is_equal_approx(left_max_z, 16.0) and is_equal_approx(next_min_z, 16.0), "river cells meet across the shared Z chunk boundary")
 	var test_chunk_world := TestChunkWorld.new()
 	root.add_child(test_chunk_world)
 	var chunk_manager := WorldChunkManagerScript.new()
@@ -189,8 +145,8 @@ func _run_tests() -> void:
 		"chunk owner contains its terrain mesh"
 	)
 	_check(
-		owned_chunk != null and owned_chunk.get_node_or_null("River_-1_0") != null,
-		"chunk owner contains its river segment when the river crosses it"
+		owned_chunk != null and owned_chunk.get_node_or_null("HexTerrain_-1_0") != null,
+		"chunk owner contains terrain without requiring a preset water feature"
 	)
 	var owned_chunk_again := chunk_manager.load_chunk(Vector2i(-1, 0))
 	_check(owned_chunk_again == owned_chunk and chunk_manager.get_loaded_chunk_count() == 1, "repeated chunk requests reuse one owned instance")
@@ -239,18 +195,24 @@ func _run_tests() -> void:
 	terrain.free()
 
 	var generated_records_a := WorldGenerationScript.generate_environment_records(
-		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
+		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height")
 	)
 	WorldGenerationScript.generate_environment_records(
 		481516, Vector2i(3, -2), Callable(self, "_flat_test_height"),
 		Callable(self, "_flat_test_river_center")
 	)
 	var generated_records_a_again := WorldGenerationScript.generate_environment_records(
-		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height"),
-		Callable(self, "_flat_test_river_center")
+		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height")
 	)
 	_check(generated_records_a == generated_records_a_again, "environment placement is unchanged when chunk request order changes")
+	var distant_records := WorldGenerationScript.generate_environment_records(
+		481516, Vector2i(125, -90), Callable(self, "_flat_test_height")
+	)
+	var distant_types: Dictionary = {}
+	for record in distant_records:
+		distant_types[str(record["type"])] = true
+	_check(distant_types.has("berry_bush") and distant_types.has("tree") and distant_types.has("rock"), "all environmental content types generate in distant chunks without geographic bands")
+
 	var generated_ids: Dictionary = {}
 	var records_stay_in_chunk := true
 	for record in generated_records_a:

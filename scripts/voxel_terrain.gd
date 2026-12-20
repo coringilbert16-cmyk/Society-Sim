@@ -9,26 +9,11 @@ const HEX_RADIUS: float = 0.11547005 # 0.2 m between the two flat sides
 const HEX_X_STEP: float = HEX_RADIUS * 1.5
 const HEX_Z_STEP: float = 0.2
 const CHUNK_SIZE_METRES: float = WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
-const CHUNKS_X: int = 12
-const CHUNKS_Z: int = 8
-const INITIAL_CHUNK_MIN := Vector2i(-6, -4)
 const FACE_INSET: float = 0.006
 const SNOW_LINE: float = 48.0
 const MOUNTAIN_LINE: float = 17.0
 
 var terrain_material: StandardMaterial3D
-var water_material: StandardMaterial3D
-var world_half_length: float = 64.0
-
-
-func generate(height_function: Callable, river_center_function: Callable) -> void:
-	_ensure_materials()
-	# Preserve the existing initial map while using the new signed chunk API.
-	for chunk_z in range(CHUNKS_Z):
-		for chunk_x in range(CHUNKS_X):
-			var chunk_coord := INITIAL_CHUNK_MIN + Vector2i(chunk_x, chunk_z)
-			add_child(_build_chunk(chunk_coord, height_function))
-	_build_river(height_function, river_center_function)
 
 
 func generate_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
@@ -42,63 +27,6 @@ func _ensure_materials() -> void:
 		terrain_material.vertex_color_use_as_albedo = true
 		terrain_material.roughness = 1.0
 		terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if water_material == null:
-		water_material = StandardMaterial3D.new()
-		water_material.vertex_color_use_as_albedo = true
-		water_material.roughness = 0.28
-		water_material.metallic = 0.04
-		water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-
-
-func generate_river_chunk(
-	chunk_coord: Vector2i,
-	height_function: Callable,
-	river_center_function: Callable
-) -> MeshInstance3D:
-	_ensure_materials()
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var min_x := float(chunk_coord.x) * CHUNK_SIZE_METRES
-	var max_x := min_x + CHUNK_SIZE_METRES
-	var min_z := float(chunk_coord.y) * CHUNK_SIZE_METRES
-	var max_z := min_z + CHUNK_SIZE_METRES
-	var row_min := int(floor(min_z / LAYER_HEIGHT))
-	var row_max := int(ceil(max_z / LAYER_HEIGHT))
-	var cell_count := 0
-
-	# The river grid is anchored to world zero, not to a chunk. Each water
-	# cell is assigned to exactly one chunk by its center point.
-	for row in range(row_min, row_max):
-		var z := float(row) * LAYER_HEIGHT
-		var center_x := float(river_center_function.call(z))
-		var water_y := float(height_function.call(center_x, z)) + 0.55
-		for column in range(12):
-			var x := center_x - 1.2 + float(column) * LAYER_HEIGHT
-			var cell_center_x := x + LAYER_HEIGHT * 0.5
-			var cell_center_z := z + LAYER_HEIGHT * 0.5
-			if cell_center_x < min_x or cell_center_x >= max_x:
-				continue
-			if cell_center_z < min_z or cell_center_z >= max_z:
-				continue
-			var a := Vector3(x, water_y, z)
-			var b := Vector3(x, water_y, z + LAYER_HEIGHT)
-			var c := Vector3(x + LAYER_HEIGHT, water_y, z + LAYER_HEIGHT)
-			var d := Vector3(x + LAYER_HEIGHT, water_y, z)
-			var variation := 0.92 + float(posmod(row * 7 + column * 3, 9)) * 0.018
-			_add_quad(surface, a, b, c, d, Color(0.035, 0.48, 0.68) * variation)
-			cell_count += 1
-
-	if cell_count == 0:
-		return null
-	surface.generate_normals()
-	var river_mesh := MeshInstance3D.new()
-	river_mesh.name = "River_%d_%d" % [chunk_coord.x, chunk_coord.y]
-	river_mesh.mesh = surface.commit()
-	river_mesh.material_override = water_material
-	return river_mesh
-
-
 func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -229,26 +157,3 @@ func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vect
 	_add_triangle(surface, a, c, d, color)
 
 
-func _build_river(height_function: Callable, river_center_function: Callable) -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var row_count := int(world_half_length * 2.0 / LAYER_HEIGHT)
-	var column_count := 12
-	for row in range(row_count):
-		var z := -world_half_length + float(row) * LAYER_HEIGHT
-		var center_x := float(river_center_function.call(z))
-		var water_y := float(height_function.call(center_x, z)) + 0.55
-		for column in range(column_count):
-			var x := center_x - float(column_count) * LAYER_HEIGHT * 0.5 + float(column) * LAYER_HEIGHT
-			var a := Vector3(x, water_y, z)
-			var b := Vector3(x, water_y, z + LAYER_HEIGHT)
-			var c := Vector3(x + LAYER_HEIGHT, water_y, z + LAYER_HEIGHT)
-			var d := Vector3(x + LAYER_HEIGHT, water_y, z)
-			var variation := 0.92 + float(posmod(row * 7 + column * 3, 9)) * 0.018
-			_add_quad(surface, a, b, c, d, Color(0.035, 0.48, 0.68) * variation)
-	surface.generate_normals()
-	var river_mesh := MeshInstance3D.new()
-	river_mesh.name = "RiverSurface"
-	river_mesh.mesh = surface.commit()
-	river_mesh.material_override = water_material
-	add_child(river_mesh)

@@ -10,10 +10,9 @@ const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 
 const WORLD_SEED := 481516
-const WORLD_HALF_WIDTH := 96.0
-const WORLD_HALF_LENGTH := 64.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var terrain_generator: RefCounted
 
 ## Optional per-meeple innate trait dictionaries, indexed by villager spawn order.
 @export var villager_trait_profiles: Array[Dictionary] = []
@@ -43,6 +42,8 @@ var chunk_interest_clock := 0.0
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
+	terrain_generator = load("res://scripts/world_terrain_generator.gd").new()
+	terrain_generator.call("configure", WORLD_SEED)
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -57,29 +58,7 @@ func _ready() -> void:
 
 
 func get_terrain_height(x: float, z: float) -> float:
-	var river_distance := absf(x - _river_center(z))
-	var valley_roll := 2.2 + 0.55 * sin(z * 0.075 + x * 0.025) * cos(x * 0.035)
-	var mountain_base := 15.0 * exp(-pow((absf(x) - 78.0) / 29.0, 2.0))
-	var mountain_mask := exp(-pow((absf(x) - 82.0) / 31.0, 2.0))
-	var peaks := 0.0
-	if absf(x) > 48.0:
-		for peak_index in range(7):
-			var peak_z := -59.0 + float(peak_index) * 19.5
-			var peak_x := 78.0 + 5.0 * sin(float(peak_index) * 1.71)
-			var peak_width_x := 8.0 + float(posmod(peak_index * 7, 5))
-			var peak_width_z := 8.0 + float(posmod(peak_index * 11, 6))
-			var dx := (absf(x) - peak_x) / peak_width_x
-			var dz := (z - peak_z) / peak_width_z
-			peaks += (35.0 + float(posmod(peak_index * 13, 17))) * exp(-(dx * dx + dz * dz))
-	var jagged_ridge := mountain_mask * (
-		4.8 * absf(sin(x * 0.105 + z * 0.12) * cos(z * 0.16 - x * 0.045))
-		+ 2.2 * absf(sin(x * 0.23 - z * 0.19))
-	)
-	var mountain_height := mountain_base + peaks + jagged_ridge
-	var foothill_roughness := mountain_mask * 1.4 * absf(sin(x * 0.31 + z * 0.21) * cos(z * 0.24))
-	var river_cut := 0.9 if river_distance <= 1.0 else 0.9 * exp(-pow((river_distance - 1.0) / 0.9, 2.0))
-	return maxf(0.2, valley_roll + mountain_height + foothill_roughness - river_cut)
-
+	return float(terrain_generator.call("sample_height", x, z))
 
 func _setup_lighting() -> void:
 	var environment_node := WorldEnvironment.new()
@@ -109,12 +88,6 @@ func _create_terrain() -> void:
 	voxel_terrain = VoxelTerrainScript.new() as Node3D
 	voxel_terrain.name = "HexPrismTerrain"
 	add_child(voxel_terrain)
-
-
-func _river_center(z: float) -> float:
-	# Algebraically equivalent to the original centerline on [-64, 64],
-	# but defined directly in world coordinates for every signed chunk.
-	return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
 
 
 func _create_resources() -> void:
@@ -472,8 +445,6 @@ func _process(delta: float) -> void:
 	var ground_height: float = get_terrain_height(camera_position.x, camera_position.z)
 	if camera_position.y < ground_height + 3.0:
 		camera_rig.global_position.y += ground_height + 3.0 - camera_position.y
-	camera_rig.position.x = clampf(camera_rig.position.x, -WORLD_HALF_WIDTH + 8.0, WORLD_HALF_WIDTH - 8.0)
-	camera_rig.position.z = clampf(camera_rig.position.z, -WORLD_HALF_LENGTH + 8.0, WORLD_HALF_LENGTH - 8.0)
 	_update_selected_hud()
 
 

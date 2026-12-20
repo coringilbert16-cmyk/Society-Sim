@@ -20,6 +20,10 @@ func get_visible_objects() -> Array[Node3D]:
 	return visible_objects.duplicate()
 
 
+func clear_visible_objects() -> void:
+	visible_objects.clear()
+
+
 func can_see(target: Node3D) -> bool:
 	if not is_instance_valid(target) or target == self or target == get_parent():
 		return false

@@ -1,6 +1,6 @@
 # Procedural world streaming plan
 
-**Status:** Deterministic generation, chunk ownership, mutation storage, and a tested explicit unload API are implemented. Automatic Meeple-interest streaming remains disabled pending end-to-end persistence verification.  
+**Status:** Deterministic generation, mutation persistence, and shared Meeple-interest streaming are implemented on the working branch. Runtime verification and tuning remain.  
 **Tracking issue:** [#24 — Implement persistent procedural world streaming around Meeples](https://github.com/coringilbert16-cmyk/Society-Sim/issues/24)  
 **Working branch:** `feature/procedural-world-streaming`
 
@@ -108,11 +108,11 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 - [x] Give each chunk ownership of its terrain mesh, river segment, and generated environmental objects.
 - [x] Build the existing initial 12 × 8 region through the chunk manager without changing its visible extent.
 - [x] Add headless checks for signed chunk ownership, terrain/river attachment, and duplicate-request reuse.
-- [ ] Load the configured neighborhood around one Meeple.
-- [ ] Unload chunks outside its retention area.
+- [x] Load the configured neighborhood around Meeple interest sources; the 24 m default load radius covers the 18 m Vision range.
+- [x] Release chunks outside the union of all Meeple retention areas; default retention radius is 40 m.
 - [x] Add an explicit chunk-release API that invalidates Meeple Vision caches before freeing nodes.
 - [x] Include terrain, river segments, and environmental objects in chunk ownership.
-- [ ] Keep camera controls and nearby discovery/interactions functional.
+- [ ] Verify camera controls and nearby discovery/interactions in a running simulation.
 - [x] Add manager accessors for loaded chunk count and coordinates.
 - [ ] Add a runtime debug readout for loaded chunk count and coordinates.
 
@@ -122,11 +122,11 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 ### Stage 3 — multi-Meeple sharing
 
-- [ ] Register every Meeple as a chunk-interest source.
-- [ ] Compute the union of all required chunk neighborhoods.
-- [ ] Avoid duplicate generation when Meeple neighborhoods overlap.
-- [ ] Release a chunk only after no Meeple requires it.
-- [ ] Test Meeples moving apart and coming back together.
+- [x] Register every Meeple as a chunk-interest source.
+- [x] Compute the union of all required chunk neighborhoods.
+- [x] Avoid duplicate generation when Meeple neighborhoods overlap.
+- [x] Release a chunk only after no Meeple requires it.
+- [x] Test overlapping neighborhoods, separated Meeples, and reuniting them in the headless manager tests.
 
 **Exit condition:** Multiple Meeples can explore independently while sharing a single world and a single loaded instance of each required chunk.
 
@@ -144,12 +144,12 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 ### Stage 5 — verification and tuning
 
-- [ ] Test deterministic generation across request orders and repeated runs.
-- [ ] Test chunk boundaries, negative coordinates, and river continuity.
-- [ ] Test movement across chunk boundaries.
-- [ ] Test overlapping and separated Meeple neighborhoods.
-- [ ] Test unload/reload persistence for each mutable object type.
-- [ ] Confirm loaded node/mesh counts remain bounded by active Meeple neighborhoods.
+- [x] Test deterministic generation across request orders and repeated runs.
+- [x] Test chunk boundaries, negative coordinates, and river continuity.
+- [ ] Verify live Meeple movement across chunk boundaries in the running simulation.
+- [x] Test overlapping and separated Meeple neighborhoods.
+- [x] Test unload/reload persistence for generated mutations and dynamic pickups.
+- [ ] Confirm loaded node/mesh counts remain bounded by active Meeple neighborhoods in runtime.
 - [ ] Tune load radius, unload margin, and generation budget based on runtime behavior.
 
 **Exit condition:** The world streams reliably, retains its history, and avoids recreating the entire map.
@@ -169,12 +169,12 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 2 — mutation persistence and safe chunk release are verified; interest-driven streaming is next.
+- **Current stage:** Stage 5 — shared Meeple-interest streaming is active; runtime verification and tuning remain.
 - **Current branch:** `feature/procedural-world-streaming`
-- **Recent implementation:** `WorldStateStore` records object mutations and dynamic resources; interaction-created pickups and released berries are chunk-owned. Generated objects restore state before becoming perceivable. `WorldChunkManager.unload_chunk` clears all Meeple Vision caches before freeing a chunk.
-- **Tests:** headless CI verifies mutation and dynamic-pickup restoration across an actual chunk release/reload: [run #292](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647508011).
-- **Scope:** state persists for the running world session; disk save/load across application restarts is not implemented. Automatic interest-driven unloading is still disabled.
-- **Next action:** implement configurable interest-radius loading and retention for one Meeple, test it, then extend the required-set calculation to all Meeples.
+- **Recent implementation:** the manager reconciles the union of all 30 Meeple interest areas every 0.5 seconds. Load radius defaults to 24 m; retention radius defaults to 40 m. Meeple wandering is no longer clamped to the starter rectangle. Chunk release clears all Vision caches.
+- **Persistence:** mutations and dynamic pickups survive chunk release/reload for the running world session. Disk save/load across application restarts is not implemented.
+- **Tests:** headless CI covers single-source loading, overlapping and separated Meeple neighborhoods, retention release, unbounded wandering, and mutation/pickup restoration: [run #301](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647931134).
+- **Next action:** user runtime check of camera, discovery/interactions, Meeple boundary crossing, and loaded-chunk behavior; then tune radii if needed.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries

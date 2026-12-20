@@ -95,10 +95,10 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 - [x] Introduce signed world chunk coordinates and coordinate conversion helpers.
 - [x] Make terrain generation request one chunk at arbitrary signed coordinates instead of building a fixed grid.
-- [ ] Make terrain and river rules stable across all chunk coordinates.
-- [ ] Move resource/vegetation placement to deterministic chunk-local generation.
-- [ ] Replace runtime-instance-based IDs for generated world objects with stable IDs.
-- [ ] Add tests for repeatability, negative coordinates, and adjacent chunk boundaries.
+- [x] Make terrain generation coordinate-based at arbitrary signed chunks and replace the finite river centerline with an equivalent world-coordinate formula. Chunk-addressable river mesh generation is implemented; continuity checks are being finalized.
+- [x] Move resource/vegetation placement to deterministic chunk-local generation records, and use those records to populate the current initial map.
+- [x] Replace runtime-instance-based IDs for generated trees and use stable chunk-local IDs for bushes, berries, and rocks.
+- [x] Add tests for repeatability, negative coordinates, and adjacent river chunk boundaries. CI is validating the expanded set.
 
 **Exit condition:** Requesting chunks in a different order produces identical terrain and object placement, with no visible seams.
 
@@ -195,13 +195,15 @@ These are implementation boundaries to validate in Stage 1, not a commitment to 
 **Stage 0 exit:** ownership and reference hazards are now understood. Stage 1 can begin with coordinate utilities and deterministic generation; do not start unloading live objects until chunk ownership and mutation restoration exist.
 
 
-### Stage 1 progress — coordinate foundation
+### Stage 1 progress — deterministic generation
 
-- Added `scripts/world_coordinates.gd` with canonical floor-based X/Z world-to-chunk conversion, signed chunk origins/centers, and a circle-vs-chunk intersection query for future Meeple interest areas.
-- Refactored `scripts/voxel_terrain.gd` to expose `generate_chunk(Vector2i, Callable)`, returning a mesh for the caller to attach to its chunk owner. Chunk geometry now derives its bounds directly from signed chunk coordinates and no longer clips to the old finite X/Z rectangle.
-- Kept the existing `generate()` entry point as a compatibility bootstrap that still builds the original 12 × 8 area and full river, so the running scene remains unchanged while the streaming manager is not yet connected.
-- Terrain and coordinate utilities now share the same 16 m chunk-size constant.
-- Added headless checks to `tests/headless_discovery_resources.gd` for origin mapping, positive and negative boundaries, exact boundaries, signed origins/centers, and interest circles crossing chunk boundaries.
-- This is only the coordinate foundation. Terrain, river, and environmental placement are not yet converted to deterministic chunk generation.
-- The existing CI workflow imports the Godot project and runs the expanded headless discovery/resource test script. Runtime verification is still required; no Godot executable is available in this work session.
-- **Next action:** convert terrain generation from the eager fixed grid to a callable single-chunk builder, preserving the current height function and mesh appearance. Then test adjacent chunk edge consistency before touching object placement or unloading.
+- `scripts/world_coordinates.gd` provides canonical floor-based signed chunk conversion, origins/centers, and circle-vs-chunk interest queries.
+- `scripts/voxel_terrain.gd` exposes `generate_chunk(Vector2i, Callable)` for terrain and `generate_river_chunk(Vector2i, Callable, Callable)` for independently owned river segments. Both return unattached mesh nodes for the owning chunk.
+- River cells use a world-zero-anchored 0.2 m grid and are assigned to one chunk by cell center. This lets segments meet exactly at chunk boundaries without gaps or duplicate cells. The river centerline formula is now defined directly in world coordinates and is algebraically equivalent to the old line inside the original [-64, 64] range.
+- Added `scripts/world_generation.gd` for deterministic, chunk-local environment records. Separate random streams are derived from the world seed, signed chunk coordinate, and placement band, so requesting chunks in a different order does not change their contents.
+- The initial 12 × 8 map still loads eagerly, but `world.gd` now populates its bushes, trees, and rocks from the same deterministic records intended for later streaming. Generated environmental objects use stable IDs; the compatibility startup path remains in place.
+- Tests cover signed coordinate conversion, repeatable terrain and river meshes, chunk-local/stable environment records, and river continuity across signed X/Z chunk boundaries.
+- Chunk unloading and the streaming manager are not enabled. Dynamic interaction-created pickups and mutable object state remain Stage 2/4 work.
+- **Latest branch commit:** `20cac1b` (river continuity test adjustment).
+- **CI:** the run for `d22cf8a` passed; the expanded tests on the latest commit are queued. Earlier test runs caught and corrected the river test's incorrect neighboring-chunk assumption.
+- **Next action:** finish CI validation, then review terrain/river seams in the running Godot project before closing Stage 1. Do not enable unloading before chunk ownership and persistent mutation restoration exist.

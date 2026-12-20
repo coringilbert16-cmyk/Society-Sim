@@ -1,6 +1,7 @@
 extends SceneTree
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 
 class TestWorld:
 	extends Node3D
@@ -92,6 +93,38 @@ func _run_tests() -> void:
 				break
 		_check(river_bounds_valid, "river chunk vertices stay within their assigned Z chunk")
 	terrain.free()
+
+	var generated_records_a := WorldGenerationScript.generate_environment_records(
+		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	)
+	WorldGenerationScript.generate_environment_records(
+		481516, Vector2i(3, -2), Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	)
+	var generated_records_a_again := WorldGenerationScript.generate_environment_records(
+		481516, Vector2i(-4, 1), Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	)
+	_check(generated_records_a == generated_records_a_again, "environment placement is unchanged when chunk request order changes")
+	var generated_ids: Dictionary = {}
+	var records_stay_in_chunk := true
+	for record in generated_records_a:
+		var record_id := str(record["id"])
+		if generated_ids.has(record_id):
+			records_stay_in_chunk = false
+		generated_ids[record_id] = true
+		var record_position: Vector3 = record["position"]
+		if WorldCoordinatesScript.world_to_chunk(record_position) != Vector2i(-4, 1):
+			records_stay_in_chunk = false
+	_check(records_stay_in_chunk, "environment records have unique stable IDs and belong to their requested chunk")
+	_check(
+		WorldGenerationScript.generate_environment_records(
+			481516, Vector2i(-5, 1), Callable(self, "_flat_test_height"),
+			Callable(self, "_flat_test_river_center")
+		) != generated_records_a,
+		"neighboring chunks generate independent environment records"
+	)
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")

@@ -8,7 +8,7 @@
 
 The first streaming attempt is visibly laggy, does not provide a seamless reveal, and did not visibly unload distant chunks. The current 24 m load radius and 40 m retention radius are too broad for the intended presentation.
 
-A code review also found that the implementation status recorded in issue #24 is ahead of the checked-in runtime wiring: `WorldChunkManager.update_interest_sources()` exists, but the checked-in `world.gd` does not call it as Meeples move. Chunk creation is synchronous, and each created chunk immediately builds its full terrain mesh, river segment, and all environmental objects. Vision separately scans the global `perceivable` group every 0.2 seconds. This is not yet a working progressive-visibility system.
+A code review confirmed that `world.gd` does call `update_interest_sources()` after spawning Meeples and every 0.5 seconds. The issue is not missing wiring. The current 24 m load radius and 40 m retention radius are applied independently around all 30 Meeples, whose starting positions span a broad area; their combined retention footprint can therefore keep a large region loaded. Chunk creation is synchronous, and each created chunk immediately builds its full terrain mesh, river segment, and all environmental objects. Vision separately scans the global `perceivable` group every 0.2 seconds. The current system streams chunks, but it does not yet provide progressive visibility or bounded generation work.
 
 ## Desired world states
 
@@ -57,10 +57,9 @@ The transition from Unknown to Remembered occurs only when a Meeple reveals that
 ## Implementation sequence
 
 1. **Correct runtime wiring and instrumentation**
-   - Verify which branch/revision is actually running.
-   - Connect Meeple movement to interest updates.
-   - Add visible counters for active/remembered/unknown cells, queued generation work, and live chunks.
-   - Confirm release actually occurs when the last Meeple leaves an area.
+   - Confirm the runtime build matches the tested branch revision.
+   - Instrument active/remembered/unknown cells, queued generation work, and live chunks.
+   - Confirm release occurs when the last Meeple leaves an area; determine how much of the large combined 40 m retention footprint is preventing visible unload.
 
 2. **Hex visibility model**
    - Add world-grid coordinate helpers for hex distance and hexagonal footprints.

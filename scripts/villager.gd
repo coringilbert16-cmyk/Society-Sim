@@ -4,6 +4,7 @@ const VisionScript = preload("res://scripts/characters/vision.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const MeepleArticulationScript = preload("res://scripts/characters/meeple_articulation.gd")
 const MeepleActionAnimationScript = preload("res://scripts/characters/meeple_action_animation.gd")
+const MeepleMovementControllerScript = preload("res://scripts/characters/meeple_movement_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -19,15 +20,8 @@ var villager_id := 0
 var current_activity: String = ""
 var meeple_visual: Node3D
 var meeple_articulation: Node
-var hop_count := 0
 var action_animation_controller: Node
-var hop_duration := 0.30
-var landing_pause := 0.09
-var hop_height := 0.12
-var hop_timer := 0.0
-var hop_start := Vector3.ZERO
-var hop_end := Vector3.ZERO
-var is_landing := true
+var movement_controller: Node
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -63,55 +57,10 @@ func _process(delta: float) -> void:
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
 		_choose_new_target()
 
-	_update_hopping_movement(delta)
+	if movement_controller != null:
+		movement_controller.call("update_hopping_movement", delta, wander_target)
 
 	_record_visible_discoveries()
-
-
-func _update_hopping_movement(delta: float) -> void:
-	if is_landing:
-		hop_timer -= delta
-		if hop_timer <= 0.0:
-			_start_hop()
-		return
-
-	hop_timer += delta
-	var progress := clampf(hop_timer / hop_duration, 0.0, 1.0)
-	position.x = lerpf(hop_start.x, hop_end.x, progress)
-	position.z = lerpf(hop_start.z, hop_end.z, progress)
-	position.y = world.get_terrain_height(position.x, position.z)
-	if meeple_visual != null:
-		meeple_visual.position.y = sin(progress * PI) * hop_height
-
-	if progress >= 1.0:
-		position.x = hop_end.x
-		position.z = hop_end.z
-		position.y = world.get_terrain_height(position.x, position.z)
-		if meeple_visual != null:
-			meeple_visual.position.y = 0.0
-		is_landing = true
-		hop_timer = landing_pause
-
-
-func _start_hop() -> void:
-	var direction := Vector3(wander_target.x - position.x, 0.0, wander_target.z - position.z)
-	if direction.length() <= 0.1:
-		hop_timer = landing_pause
-		return
-	direction = direction.normalized()
-	rotation.y = atan2(-direction.x, -direction.z)
-	hop_start = position
-	var remaining_distance := Vector2(wander_target.x - position.x, wander_target.z - position.z).length()
-	var hop_distance := minf(walk_speed * hop_duration, remaining_distance)
-	hop_end = position + direction * hop_distance
-	hop_end.y = world.get_terrain_height(hop_end.x, hop_end.z)
-	hop_timer = 0.0
-	is_landing = false
-	hop_count += 1
-	if meeple_articulation != null and (action_animation_controller == null or not action_animation_controller.call("is_active")):
-		var swing := 20.0 if hop_count % 2 == 0 else -20.0
-		meeple_articulation.call("shoulder_forward", 0, swing, 0.12)
-		meeple_articulation.call("shoulder_forward", 1, -swing, 0.12)
 
 
 func play_action_animation(action: String) -> void:
@@ -292,6 +241,10 @@ func _create_appearance() -> void:
 	action_animation_controller.name = "MeepleActionAnimation"
 	add_child(action_animation_controller)
 	action_animation_controller.call("setup", meeple_articulation)
+	movement_controller = MeepleMovementControllerScript.new()
+	movement_controller.name = "MeepleMovementController"
+	add_child(movement_controller)
+	movement_controller.call("setup", self, world, meeple_visual, meeple_articulation, action_animation_controller, walk_speed)
 
 
 func _material(color: Color) -> StandardMaterial3D:

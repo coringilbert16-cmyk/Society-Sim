@@ -25,6 +25,8 @@ class TestWorld:
 class TestChunkWorld:
 	extends Node3D
 
+	var state_store: Node
+
 	func get_terrain_height(_x: float, _z: float) -> float:
 		return 2.0
 
@@ -32,13 +34,25 @@ class TestChunkWorld:
 		return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
 
 	func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
+		var object_id := str(record["id"])
 		var generated := Node3D.new()
-		generated.name = str(record["id"])
-		generated.set_meta("discovery_instance_id", str(record["id"]))
+		generated.name = object_id
+		generated.set_meta("discovery_instance_id", object_id)
+		if state_store != null and not bool(state_store.call("apply_object_state", generated, object_id)):
+			generated.free()
+			return
 		chunk.add_child(generated)
 
-	func restore_chunk_dynamic_objects(_chunk: Node3D, _coordinate: Vector2i) -> void:
-		pass
+	func restore_chunk_dynamic_objects(chunk: Node3D, coordinate: Vector2i) -> void:
+		if state_store == null:
+			return
+		var records: Array[Dictionary] = state_store.call("get_dynamic_objects_for_chunk", coordinate)
+		for record in records:
+			var dynamic := Node3D.new()
+			dynamic.name = str(record["id"])
+			dynamic.set_meta("discovery_instance_id", str(record["id"]))
+			dynamic.set_meta("resource_material_id", str(record["material_id"]))
+			chunk.add_child(dynamic)
 
 	func clear_vision_references() -> void:
 		pass
@@ -223,6 +237,44 @@ func _run_tests() -> void:
 		) != generated_records_a,
 		"neighboring chunks generate independent environment records"
 	)
+
+	# Exercise the actual chunk lifecycle with the same world-state API used by
+	# the runtime world: a mutation and a loose resource must survive release.
+	if not generated_records_a.is_empty():
+		var integration_store := WorldStateStoreScript.new()
+		root.add_child(integration_store)
+		var integration_world := TestChunkWorld.new()
+		integration_world.state_store = integration_store
+		root.add_child(integration_world)
+		var generated_id := str(generated_records_a[0]["id"])
+		var changed_object := Node3D.new()
+		changed_object.set_meta("discovery_instance_id", generated_id)
+		changed_object.visible = false
+		changed_object.rotation.z = 0.6
+		integration_store.call("record_object_state", changed_object)
+		changed_object.free()
+		var dynamic_position := Vector3(-63.0, 0.0, 20.0)
+		var persistent_pickup_id := str(integration_store.call("create_dynamic_object", "sticks", dynamic_position))
+		var integration_terrain := terrain_script.new() as Node3D
+		root.add_child(integration_terrain)
+		var integration_manager := WorldChunkManagerScript.new()
+		root.add_child(integration_manager)
+		integration_manager.setup(integration_world, integration_terrain, 481516)
+		var first_load := integration_manager.load_chunk(Vector2i(-4, 1))
+		var first_restored_object := first_load.get_node_or_null(generated_id)
+		var first_restored_pickup := first_load.get_node_or_null(persistent_pickup_id)
+		_check(first_restored_object != null and not first_restored_object.visible, "chunk generation applies saved object mutations before exposure")
+		_check(first_restored_pickup != null, "chunk generation restores dynamic pickups from world state")
+		integration_manager.unload_chunk(Vector2i(-4, 1))
+		var second_load := integration_manager.load_chunk(Vector2i(-4, 1))
+		var second_restored_object := second_load.get_node_or_null(generated_id)
+		var second_restored_pickup := second_load.get_node_or_null(persistent_pickup_id)
+		_check(second_restored_object != null and not second_restored_object.visible, "mutated generated objects retain state after chunk release and reload")
+		_check(second_restored_pickup != null, "dynamic pickups survive chunk release and reload")
+		integration_manager.free()
+		integration_terrain.free()
+		integration_world.free()
+		integration_store.free()
 
 	var state_store := WorldStateStoreScript.new()
 	root.add_child(state_store)

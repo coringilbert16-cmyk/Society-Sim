@@ -1,6 +1,6 @@
 # Procedural world streaming plan
 
-**Status:** Deterministic generation, mutation persistence, and shared Meeple-interest streaming are implemented on the working branch. Runtime verification and tuning remain.  
+**Status:** Deterministic generation and mutation persistence are implemented. The first shared circular streaming implementation failed runtime expectations for reveal shape and loading smoothness; the revised hexagonal, visibility-driven model is now the active implementation target.  
 **Tracking issue:** [#24 — Implement persistent procedural world streaming around Meeples](https://github.com/coringilbert16-cmyk/Society-Sim/issues/24)  
 **Working branch:** `feature/procedural-world-streaming`
 
@@ -154,6 +154,46 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 
 **Exit condition:** The world streams reliably, retains its history, and avoids recreating the entire map.
 
+## Revised reveal and simulation model (runtime feedback, 2026-12-20)
+
+The first runtime test confirmed that chunks appear, but reveal is visibly laggy, the active area is too large, and unloading is not apparent. Replace the original circular load/retention model with a visibility-driven model.
+
+### Three world-representation states
+
+1. **Visible / active:** A compact hexagonal reveal footprint centered on each Meeple. Terrain and environmental objects are fully represented and illuminated. Only this state receives normal nearby simulation updates.
+2. **Explored / inactive:** Content previously revealed remains part of the world's remembered map, but is dark and receives no ongoing local simulation updates while outside every Meeple's visible footprint. Keep this representation lightweight; do not retain full interactive scene trees merely to remember a place.
+3. **Unexplored:** No terrain or environmental objects are instantiated or displayed until a Meeple reveals the location. Generation remains deterministic, so first reveal is reproducible.
+
+The visible set is the union of all Meeple hex footprints. Shared chunks are represented once. A chunk leaves the active set only when no Meeple's visible footprint includes it. The camera does not reveal or activate the world.
+
+### Reveal shape and scale
+
+- Replace circular per-Meeple interest with a hexagonal footprint.
+- Make the footprint materially smaller than the previous 24 m load radius; tune its exact world-space size against the existing 18 m Vision range rather than assuming a full circular radius is needed.
+- Keep the reveal boundary hexagonal in world space; do not approximate it by loading a large square or circular neighborhood.
+- Keep chunk size at 16 m for now. If chunk granularity makes the visible edge too coarse, add a reveal mask/visibility layer rather than increasing the loaded radius.
+
+### Incremental work and state transitions
+
+- Reconcile desired visibility when Meeple positions change, not by synchronously generating every required chunk in one update.
+- Queue newly revealed chunks and prioritize the chunks nearest an observing Meeple.
+- Process a bounded number of chunk builds per frame (or a small time budget) to prevent reveal stalls.
+- Promote a chunk to visible/active only when its terrain and objects are fully generated and restored from persistent state.
+- When a chunk leaves all visible footprints, stop its local simulation and remove its full interactive representation. Preserve its explored marker and world mutations in world-owned data.
+- Re-entering an explored area restores its remembered/deterministic representation without resetting mutations.
+- Keep dynamic interactions and Vision references safe across transitions.
+
+### Acceptance checks
+
+- A single Meeple reveals a clearly hexagonal, compact area.
+- The area is fully lit and active; previously explored areas outside sight are dark and inactive; unexplored areas remain absent.
+- A Meeple moving reveals new chunks progressively without a noticeable frame hitch.
+- Chunks outside every Meeple's footprint become inactive/unloaded; the loaded count falls when Meeples separate or move away.
+- Multiple Meeples share overlapping visible chunks without duplicate generation.
+- Previously explored areas restore the same layout and all persistent mutations.
+- Automated tests cover hex membership/boundaries, visibility union, queue priority/budget, explored-vs-unexplored state, and activation/deactivation.
+- Runtime checks verify the reveal shape, lighting, loading smoothness, and visible unloading before merge.
+
 ## Constraints and non-goals
 
 - Do not create a separate world for each Meeple.
@@ -169,12 +209,12 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 Update this section and issue #24 whenever work pauses or changes stage. Keep commits small and on the working branch.
 
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
-- **Current stage:** Stage 5 — shared Meeple-interest streaming is active; runtime verification and tuning remain.
+- **Current stage:** Rework streaming around three reveal states (visible/active, explored/inactive, unexplored) with a compact hexagonal visible footprint and incremental generation.
 - **Current branch:** `feature/procedural-world-streaming`
 - **Recent implementation:** the manager reconciles the union of all 30 Meeple interest areas every 0.5 seconds. Load radius defaults to 24 m; retention radius defaults to 40 m. Meeple wandering is no longer clamped to the starter rectangle. Chunk release clears all Vision caches.
 - **Persistence:** mutations and dynamic pickups survive chunk release/reload for the running world session. Disk save/load across application restarts is not implemented.
 - **Tests:** headless CI covers single-source loading, overlapping and separated Meeple neighborhoods, retention release, unbounded wandering, and mutation/pickup restoration: [run #301](https://github.com/coringilbert16-cmyk/Society-Sim/actions/runs/50647931134).
-- **Next action:** user runtime check of camera, discovery/interactions, Meeple boundary crossing, and loaded-chunk behavior; then tune radii if needed.
+- **Runtime feedback (2026-12-20):** chunks appear but reveal is laggy; the per-Meeple area is too large; unloading was not apparent. Replace circular interest with hexagonal visibility, separate explored memory from active scene/simulation, and incrementally generate newly revealed chunks. See the revised model and acceptance checks above.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries

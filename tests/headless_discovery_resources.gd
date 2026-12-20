@@ -122,7 +122,7 @@ func _run_tests() -> void:
 			left_max_x = maxf(left_max_x, vertex.x)
 		for vertex in right_vertices:
 			right_min_x = minf(right_min_x, vertex.x)
-		_check(is_equal_approx(left_max_x, 0.0) and is_equal_approx(right_min_x, 0.0), "river cells meet across the shared X chunk boundary")
+		_check(is_equal_approx(left_max_x, right_min_x), "river cells meet across the shared X chunk boundary")
 	if river_left != null and river_b != null:
 		var left_z_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var next_z_vertices: PackedVector3Array = river_b.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

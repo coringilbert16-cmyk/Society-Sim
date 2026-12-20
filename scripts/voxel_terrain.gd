@@ -2,20 +2,22 @@ extends Node3D
 ## Hex-prism terrain. Each vertical layer is 0.2 metres high.
 ## Flat-top hexagons are tightly packed in a staggered axial grid.
 
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+
 const LAYER_HEIGHT: float = 0.2
 const HEX_RADIUS: float = 0.11547005 # 0.2 m between the two flat sides
 const HEX_X_STEP: float = HEX_RADIUS * 1.5
 const HEX_Z_STEP: float = 0.2
-const CHUNK_SIZE_METRES: float = 16.0
+const CHUNK_SIZE_METRES: float = WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const CHUNKS_X: int = 12
 const CHUNKS_Z: int = 8
+const INITIAL_CHUNK_MIN := Vector2i(-6, -4)
 const FACE_INSET: float = 0.006
 const SNOW_LINE: float = 48.0
 const MOUNTAIN_LINE: float = 17.0
 
 var terrain_material: StandardMaterial3D
 var water_material: StandardMaterial3D
-var world_half_width: float = 96.0
 var world_half_length: float = 64.0
 
 
@@ -24,7 +26,7 @@ func generate(height_function: Callable, river_center_function: Callable) -> voi
 	# Preserve the existing initial map while using the new signed chunk API.
 	for chunk_z in range(CHUNKS_Z):
 		for chunk_x in range(CHUNKS_X):
-			var chunk_coord := Vector2i(chunk_x - 6, chunk_z - 4)
+			var chunk_coord := INITIAL_CHUNK_MIN + Vector2i(chunk_x, chunk_z)
 			add_child(_build_chunk(chunk_coord, height_function))
 	_build_river(height_function, river_center_function)
 

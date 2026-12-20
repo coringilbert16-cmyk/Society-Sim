@@ -107,52 +107,52 @@ func _river_center(z: float) -> float:
 
 
 func _create_resources() -> void:
-	# Berry patches stay in the broad, relatively level meadow.
-	for i in range(90):
-		var bush: Node3D = Node3D.new()
-		bush.set_script(BerryBushScript)
-		bush.set("berries_remaining", 9)
-		bush.name = "BerryBush_%02d" % i
-		bush.add_to_group("perceivable")
-		bush.set_meta("object_type_id", "berry_bush")
-		bush.set_meta("discovery_instance_id", "berry_bush_%02d" % i)
-		bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
-		bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
-		bush.set_meta("break_stage", "intact")
-		var x: float = rng.randf_range(-48.0, 48.0)
-		var z: float = rng.randf_range(-58.0, 58.0)
-		if absf(x - _river_center(z)) < 5.0:
-			x += 6.0 if x >= _river_center(z) else -6.0
-		bush.position = Vector3(x, get_terrain_height(x, z), z)
-		add_child(bush)
-		_add_voxel_bush(bush)
-
-	# Woodlands follow the foothills, with breaks that reveal the mountain skyline.
-	for i in range(110):
-		var side_sign := -1.0 if i % 2 == 0 else 1.0
-		var x := side_sign * rng.randf_range(57.0, 72.0)
-		var z := rng.randf_range(-60.0, 60.0)
-		_add_tree(Vector3(x, get_terrain_height(x, z), z), rng.randf_range(0.85, 1.3))
-
-	# Exposed boulders are scattered near the foothills.
+	# Keep the initial playable area eager for now, but source every object
+	# from the same deterministic chunk-local records used by future streaming.
 	var rock_material := _material(Color(0.43, 0.46, 0.45))
-	for i in range(70):
-		var side_sign := -1.0 if i % 2 == 0 else 1.0
-		var x := side_sign * rng.randf_range(48.0, 91.0)
-		var z := rng.randf_range(-61.0, 61.0)
-		var rock := MeshInstance3D.new()
-		var rock_mesh := BoxMesh.new()
-		rock_mesh.size = Vector3(rng.randf_range(0.8, 1.8), rng.randf_range(0.6, 1.2), rng.randf_range(0.8, 1.8))
-		rock.mesh = rock_mesh
-		rock.add_to_group("perceivable")
-		rock.set_meta("object_type_id", "rock")
-		rock.set_meta("discovery_instance_id", "rock_%02d" % i)
-		rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
-		rock.set_meta("break_yields", {"stone": 2})
-		rock.material_override = rock_material
-		rock.position = Vector3(x, get_terrain_height(x, z) + 0.35, z)
-		rock.rotation.y = rng.randf_range(0.0, TAU)
-		add_child(rock)
+	for chunk_z in range(-4, 4):
+		for chunk_x in range(-6, 6):
+			var chunk_coord := Vector2i(chunk_x, chunk_z)
+			var records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
+				481516,
+				chunk_coord,
+				Callable(self, "get_terrain_height"),
+				Callable(self, "_river_center")
+			)
+			for record in records:
+				var object_id := str(record["id"])
+				var object_position: Vector3 = record["position"]
+				match str(record["type"]):
+					"berry_bush":
+						var bush: Node3D = Node3D.new()
+						bush.set_script(BerryBushScript)
+						bush.set("berries_remaining", 9)
+						bush.name = object_id
+						bush.add_to_group("perceivable")
+						bush.set_meta("object_type_id", "berry_bush")
+						bush.set_meta("discovery_instance_id", object_id)
+						bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
+						bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
+						bush.set_meta("break_stage", "intact")
+						bush.position = object_position
+						add_child(bush)
+						_add_voxel_bush(bush)
+					"tree":
+						_add_tree(object_position, float(record["scale"]), object_id)
+					"rock":
+						var rock := MeshInstance3D.new()
+						var rock_mesh := BoxMesh.new()
+						rock_mesh.size = record["size"]
+						rock.mesh = rock_mesh
+						rock.add_to_group("perceivable")
+						rock.set_meta("object_type_id", "rock")
+						rock.set_meta("discovery_instance_id", object_id)
+						rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
+						rock.set_meta("break_yields", {"stone": 2})
+						rock.material_override = rock_material
+						rock.position = object_position + Vector3(0.0, 0.35, 0.0)
+						rock.rotation.y = float(record["rotation"])
+						add_child(rock)
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
@@ -208,11 +208,11 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		parent.add_child(berry)
 
 
-func _add_tree(at: Vector3, scale_factor: float) -> void:
+func _add_tree(at: Vector3, scale_factor: float, stable_id: String) -> void:
 	var tree := Node3D.new()
 	tree.add_to_group("perceivable")
 	tree.set_meta("object_type_id", "tree")
-	tree.set_meta("discovery_instance_id", "tree_%d" % tree.get_instance_id())
+	tree.set_meta("discovery_instance_id", stable_id)
 	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown", "visual_hints": ["tall", "woody", "leafy"]})
 	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
 	tree.set_meta("break_stage", "standing_tree")

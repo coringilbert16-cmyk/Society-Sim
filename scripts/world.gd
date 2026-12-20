@@ -304,34 +304,22 @@ func _setup_camera() -> void:
 		WORLD_HALF_WIDTH,
 		WORLD_HALF_LENGTH
 	)
-	world_camera = camera_controller.call("get_camera") as Camera3Dfunc _input(event: InputEvent) -> void:
+	world_camera = camera_controller.call("get_camera") as Camera3D
+
+
+func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT:
 			if hud_panel == null or not hud_panel.get_global_rect().has_point(mouse_button.position):
-				_select_meeple_at(mouse_button.position)func _select_meeple_at(screen_position: Vector2) -> void:
-	if world_camera == null:
-		return
-	# Each meeple owns a dedicated Area3D hit target. Raycasting against those
-	# targets uses the same camera ray as the visible scene, independent of
-	# projected screen-size estimates.
-	var ray_origin := world_camera.project_ray_origin(screen_position)
-	var ray_end := ray_origin + world_camera.project_ray_normal(screen_position) * 2000.0
-	var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
-	query.collision_mask = 2
-	query.collide_with_areas = true
-	query.collide_with_bodies = false
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var hit_object: Object = hit.get("collider")
-	var meeple: Node3D
-	if hit_object is Node:
-		var node := hit_object as Node
-		while node != null:
-			if node.is_in_group("meeple"):
-				meeple = node as Node3D
-				break
-			node = node.get_parent()
-	_set_selected_meeple(meeple)func _select_meeple_at(screen_position: Vector2) -> void:
+				_select_meeple_at(mouse_button.position)
+
+
+func _process(_delta: float) -> void:
+	_update_selected_hud()
+
+
+func _select_meeple_at(screen_position: Vector2) -> void:
 	if world_camera == null:
 		return
 	# Each meeple owns a dedicated Area3D hit target. Raycasting against those

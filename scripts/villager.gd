@@ -331,9 +331,9 @@ func _record_activity(activity: String) -> void:
 func _choose_new_target() -> void:
 	wander_clock = randf_range(3.0, 8.0)
 	wander_target = Vector3(
-		clampf(position.x + randf_range(-12.0, 12.0), -55.0, 55.0),
+		position.x + randf_range(-12.0, 12.0),
 		0.0,
-		clampf(position.z + randf_range(-10.0, 10.0), -27.0, 27.0)
+		position.z + randf_range(-10.0, 10.0)
 	)
 	_record_activity("Wandering")
 

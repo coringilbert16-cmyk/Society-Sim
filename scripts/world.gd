@@ -38,6 +38,7 @@ var hud_panel: PanelContainer
 var hud_title: Label
 var hud_content: Label
 var active_hud_tab: String = "health"
+var chunk_interest_clock := 0.0
 
 
 func _ready() -> void:
@@ -124,7 +125,6 @@ func _create_resources() -> void:
 	add_child(manager)
 	chunk_manager = manager
 	manager.setup(self, voxel_terrain, WORLD_SEED)
-	manager.load_initial_region(Vector2i(-6, -4), Vector2i(5, 3))
 
 
 func create_chunk_environment_object(chunk: Node3D, record: Dictionary) -> void:
@@ -381,6 +381,7 @@ func _create_villagers() -> void:
 		if i < villager_trait_profiles.size():
 			initial_traits = villager_trait_profiles[i]
 		villager.call("setup", self, spawn, i, initial_traits)
+	_update_chunk_interest_sources()
 
 
 func _setup_camera() -> void:
@@ -429,9 +430,23 @@ func _zoom_camera(amount: float) -> void:
 	camera_rig.global_position += world_camera.global_basis * Vector3(0.0, 0.0, amount)
 
 
+func _update_chunk_interest_sources() -> void:
+	if chunk_manager == null or not is_instance_valid(chunk_manager):
+		return
+	var meeple_positions: Array[Vector3] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if meeple is Node3D and is_instance_valid(meeple):
+			meeple_positions.append(meeple.global_position)
+	chunk_manager.call("update_interest_sources", meeple_positions)
+
+
 func _process(delta: float) -> void:
 	if camera_rig == null:
 		return
+	chunk_interest_clock -= delta
+	if chunk_interest_clock <= 0.0:
+		chunk_interest_clock = 0.5
+		_update_chunk_interest_sources()
 	var movement := Vector3.ZERO
 	if Input.is_key_pressed(KEY_W):
 		movement.z -= 1.0

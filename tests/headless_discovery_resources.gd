@@ -213,6 +213,12 @@ func _run_tests() -> void:
 	chunk_manager.call("update_interest_sources", overlapping_positions)
 	var shared_chunk_after := chunk_manager.get_chunk(Vector2i(1, 0))
 	_check(shared_chunk_before != null and shared_chunk_after == shared_chunk_before, "overlapping Meeple interest sources share one chunk instance")
+	var separated_positions: Array[Vector3] = [Vector3(15.0, 0.0, 8.0), Vector3(160.0, 0.0, 160.0)]
+	chunk_manager.call("update_interest_sources", separated_positions)
+	_check(chunk_manager.get_chunk(Vector2i(0, 0)) != null and chunk_manager.get_chunk(Vector2i(10, 10)) != null, "separated Meeples retain both independent neighborhoods")
+	_check(chunk_manager.get_chunk(Vector2i(5, 5)) == null, "chunks between separated Meeples are not retained unnecessarily")
+	chunk_manager.call("update_interest_sources", overlapping_positions)
+	_check(chunk_manager.get_chunk(Vector2i(10, 10)) == null, "reuniting Meeples releases the abandoned distant neighborhood")
 	var distant_positions: Array[Vector3] = [Vector3(160.0, 0.0, 160.0)]
 	chunk_manager.call("update_interest_sources", distant_positions)
 	_check(chunk_manager.get_chunk(Vector2i(0, 0)) == null, "chunks outside every Meeple retention area are released")

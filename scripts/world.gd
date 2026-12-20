@@ -299,7 +299,6 @@ func _setup_camera() -> void:
 	add_child(camera_controller)
 	camera_controller.call(
 		"setup",
-		self,
 		Callable(self, "get_terrain_height"),
 		WORLD_HALF_WIDTH,
 		WORLD_HALF_LENGTH

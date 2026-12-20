@@ -1,5 +1,7 @@
 extends SceneTree
 
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+
 class TestWorld:
 	extends Node3D
 
@@ -31,6 +33,17 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run_tests() -> void:
+	_check(WorldCoordinatesScript.world_to_chunk(Vector3.ZERO) == Vector2i.ZERO, "world origin maps to chunk zero")
+	_check(WorldCoordinatesScript.world_to_chunk(Vector3(15.999, 0.0, -0.001)) == Vector2i(0, -1), "chunk conversion uses floor semantics across negative coordinates")
+	_check(WorldCoordinatesScript.world_to_chunk(Vector3(16.0, 0.0, -16.0)) == Vector2i(1, -1), "exact chunk boundaries map consistently")
+	_check(WorldCoordinatesScript.world_to_chunk(Vector3(-16.001, 0.0, 0.0)) == Vector2i(-2, 0), "positions beyond a negative chunk boundary map to the next negative chunk")
+	_check(WorldCoordinatesScript.chunk_origin(Vector2i(-2, 3)) == Vector2(-32.0, 48.0), "signed chunk coordinates produce correct world origins")
+	_check(WorldCoordinatesScript.chunk_center(Vector2i(-2, 3)) == Vector2(-24.0, 56.0), "signed chunk coordinates produce correct world centers")
+	var edge_chunks: Array[Vector2i] = WorldCoordinatesScript.chunks_intersecting_circle(Vector3(15.0, 0.0, 8.0), 2.0)
+	_check(edge_chunks.size() == 2 and edge_chunks.has(Vector2i(0, 0)) and edge_chunks.has(Vector2i(1, 0)), "interest-radius query includes chunks intersecting a circle across a boundary")
+	var negative_edge_chunks: Array[Vector2i] = WorldCoordinatesScript.chunks_intersecting_circle(Vector3(-0.5, 0.0, 8.0), 1.0)
+	_check(negative_edge_chunks.size() == 2 and negative_edge_chunks.has(Vector2i(-1, 0)) and negative_edge_chunks.has(Vector2i(0, 0)), "interest-radius query works across negative chunk coordinates")
+
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
 	var perception_traits := TraitCatalog.get_trait_ids("perception")
 	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "Strength, Endurance, Agility, Constitution, and Speed are physical traits")

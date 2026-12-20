@@ -4,10 +4,13 @@ extends Node3D
 ## interest tracking and unloading remain disabled until world mutations persist.
 
 const WorldChunkScript = preload("res://scripts/world_chunk.gd")
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 
 var world: Node3D
 var terrain: Node3D
 var world_seed := 0
+@export_range(18.0, 128.0, 1.0) var load_radius_metres := 24.0
+@export_range(18.0, 192.0, 1.0) var retention_radius_metres := 40.0
 var loaded_chunks: Dictionary = {}
 
 
@@ -49,6 +52,31 @@ func unload_chunk(coordinate: Vector2i) -> bool:
 	if chunk != null and is_instance_valid(chunk):
 		chunk.free()
 	return true
+
+## Reconcile loaded chunks against the union of all Meeple interest areas.
+## The load radius covers the 18 m Vision range; the larger retention radius
+## prevents churn as a Meeple moves near a chunk edge.
+func update_interest_sources(positions: Array[Vector3]) -> void:
+	var required_chunks: Dictionary = {}
+	var retained_chunks: Dictionary = {}
+	var safe_retention_radius := maxf(load_radius_metres, retention_radius_metres)
+	for position in positions:
+		for coordinate in WorldCoordinatesScript.chunks_intersecting_circle(position, load_radius_metres):
+			required_chunks[coordinate] = true
+		for coordinate in WorldCoordinatesScript.chunks_intersecting_circle(position, safe_retention_radius):
+			retained_chunks[coordinate] = true
+
+	for coordinate in required_chunks:
+		load_chunk(coordinate)
+
+	var chunks_to_unload: Array[Vector2i] = []
+	for coordinate in loaded_chunks:
+		if not retained_chunks.has(coordinate):
+			chunks_to_unload.append(coordinate)
+	for coordinate in chunks_to_unload:
+		unload_chunk(coordinate)
+
+
 
 
 func get_chunk(coordinate: Vector2i) -> Node3D:

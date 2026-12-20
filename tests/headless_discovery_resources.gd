@@ -85,8 +85,12 @@ func _run_tests() -> void:
 		var river_a_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var repeated_vertices: PackedVector3Array = river_a_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		_check(river_a_vertices == repeated_vertices, "river chunk geometry is repeatable for the same coordinates")
+		var river_bounds_valid := true
 		for vertex in river_a_vertices:
-			_check(vertex.z >= -0.001 and vertex.z <= 16.201, "river chunk vertices stay within their assigned Z chunk")
+			if vertex.z < -0.001 or vertex.z > 16.201:
+				river_bounds_valid = false
+				break
+		_check(river_bounds_valid, "river chunk vertices stay within their assigned Z chunk")
 	terrain.free()
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")

@@ -94,7 +94,7 @@ Do not conflate unloading rendered nodes with deleting or resetting the world st
 ### Stage 1 — deterministic coordinate generation
 
 - [x] Introduce signed world chunk coordinates and coordinate conversion helpers.
-- [ ] Make terrain generation request one chunk at arbitrary coordinates instead of building a fixed grid.
+- [x] Make terrain generation request one chunk at arbitrary signed coordinates instead of building a fixed grid.
 - [ ] Make terrain and river rules stable across all chunk coordinates.
 - [ ] Move resource/vegetation placement to deterministic chunk-local generation.
 - [ ] Replace runtime-instance-based IDs for generated world objects with stable IDs.
@@ -162,9 +162,9 @@ Update this section and issue #24 whenever work pauses or changes stage. Keep co
 - **Planning baseline:** `main` inspected; existing terrain is mesh-chunked but all 96 chunks are eagerly generated. River and environmental objects are not streamed. See issue #24 for the initial audit.
 - **Current stage:** Stage 1 in progress. Signed chunk-coordinate utilities and focused headless tests are added.
 - **Current branch:** `feature/procedural-world-streaming`
-- **Implementation commits:** `af2ac44` (coordinate utilities), `06629c6` (coordinate tests); documentation audit `a9a9db5`.
-- **Tests:** coordinate tests added to the existing CI headless suite; execution result pending. No runtime scene behavior changed.
-- **Next action:** refactor terrain to build a requested signed-coordinate chunk on demand. Keep streaming/unloading disabled until persistent ownership is implemented.
+- **Implementation commits:** `af2ac44` (coordinate utilities), `06629c6` (coordinate tests), `ffd6dee` / `172a218` / `8312fa5` (on-demand signed terrain chunks and ownership API), `5d5c2d4` (terrain generation test); documentation audit `a9a9db5`.
+- **Tests:** coordinate and signed terrain-chunk checks added to the existing CI headless suite; latest CI result pending. The existing scene still uses the compatibility bootstrap; no runtime streaming behavior is enabled.
+- **Next action:** make river geometry chunk-addressable and verify terrain/river continuity across neighboring chunks; then convert environmental placement to deterministic chunk-local generation. Keep streaming/unloading disabled until persistent ownership is implemented.
 
 
 ### Stage 0 findings — object lifecycle and safe ownership boundaries
@@ -198,6 +198,9 @@ These are implementation boundaries to validate in Stage 1, not a commitment to 
 ### Stage 1 progress — coordinate foundation
 
 - Added `scripts/world_coordinates.gd` with canonical floor-based X/Z world-to-chunk conversion, signed chunk origins/centers, and a circle-vs-chunk intersection query for future Meeple interest areas.
+- Refactored `scripts/voxel_terrain.gd` to expose `generate_chunk(Vector2i, Callable)`, returning a mesh for the caller to attach to its chunk owner. Chunk geometry now derives its bounds directly from signed chunk coordinates and no longer clips to the old finite X/Z rectangle.
+- Kept the existing `generate()` entry point as a compatibility bootstrap that still builds the original 12 × 8 area and full river, so the running scene remains unchanged while the streaming manager is not yet connected.
+- Terrain and coordinate utilities now share the same 16 m chunk-size constant.
 - Added headless checks to `tests/headless_discovery_resources.gd` for origin mapping, positive and negative boundaries, exact boundaries, signed origins/centers, and interest circles crossing chunk boundaries.
 - This is only the coordinate foundation. Terrain, river, and environmental placement are not yet converted to deterministic chunk generation.
 - The existing CI workflow imports the Godot project and runs the expanded headless discovery/resource test script. Runtime verification is still required; no Godot executable is available in this work session.

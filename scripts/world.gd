@@ -226,6 +226,14 @@ func remove_dynamic_object(object: Node3D) -> void:
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
 
+func register_dynamic_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	var material_id := str(object.get_meta("resource_material_id", ""))
+	world_state_store.call("register_dynamic_object", object_id, material_id, object.global_position)
+
+
 
 
 func _add_voxel_bush(parent: Node3D) -> void:

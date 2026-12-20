@@ -63,6 +63,15 @@ func create_dynamic_object(material_id: String, position: Vector3) -> String:
 	}
 	return object_id
 
+func register_dynamic_object(object_id: String, material_id: String, position: Vector3) -> void:
+	if object_id.is_empty():
+		return
+	dynamic_objects[object_id] = {
+		"id": object_id,
+		"material_id": material_id,
+		"position": position
+	}
+
 
 func get_dynamic_objects_for_chunk(chunk_coordinate: Vector2i) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []

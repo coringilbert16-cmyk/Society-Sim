@@ -278,7 +278,7 @@ func _create_meeples() -> void:
 		meeple.set_script(MeepleScript)
 		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
-		add_child(villager)
+		add_child(meeple)
 		var initial_traits: Dictionary = {}
 		if i < meeple_trait_profiles.size():
 			initial_traits = meeple_trait_profiles[i]

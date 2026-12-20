@@ -63,6 +63,17 @@ func _run_tests() -> void:
 	_check(generated_chunk != null and generated_chunk.name == "HexTerrain_-1_0", "terrain can generate a chunk at a signed coordinate")
 	_check(generated_chunk != null and generated_chunk.mesh != null, "on-demand terrain generation returns a mesh")
 	_check(generated_chunk != null and generated_chunk.get_parent() == null, "generated terrain mesh is returned for its chunk owner to attach")
+	var generated_chunk_repeat := terrain.call(
+		"generate_chunk",
+		Vector2i(-1, 0),
+		Callable(self, "_flat_test_height")
+	) as MeshInstance3D
+	if generated_chunk != null and generated_chunk_repeat != null:
+		_check(
+			generated_chunk.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			== generated_chunk_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
+			"terrain geometry is repeatable for the same signed chunk"
+		)
 	var river_a := terrain.call(
 		"generate_river_chunk",
 		Vector2i(0, 0),
@@ -93,11 +104,26 @@ func _run_tests() -> void:
 		var repeated_vertices: PackedVector3Array = river_a_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		_check(river_a_vertices == repeated_vertices, "river chunk geometry is repeatable for the same coordinates")
 		var river_bounds_valid := true
+		var river_min_z := INF
+		var river_max_z := -INF
 		for vertex in river_a_vertices:
+			river_min_z = minf(river_min_z, vertex.z)
+			river_max_z = maxf(river_max_z, vertex.z)
 			if vertex.z < -0.001 or vertex.z > 16.201:
 				river_bounds_valid = false
 				break
 		_check(river_bounds_valid, "river chunk vertices stay within their assigned Z chunk")
+		_check(is_equal_approx(river_max_z, 16.0), "river cells meet the next Z chunk at the shared boundary")
+	if river_left != null and river_a != null:
+		var left_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var right_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var left_max_x := -INF
+		var right_min_x := INF
+		for vertex in left_vertices:
+			left_max_x = maxf(left_max_x, vertex.x)
+		for vertex in right_vertices:
+			right_min_x = minf(right_min_x, vertex.x)
+		_check(is_equal_approx(left_max_x, 0.0) and is_equal_approx(right_min_x, 0.0), "river cells meet across the shared X chunk boundary")
 	terrain.free()
 
 	var generated_records_a := WorldGenerationScript.generate_environment_records(

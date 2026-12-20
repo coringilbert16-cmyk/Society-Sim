@@ -3,6 +3,9 @@ extends SceneTree
 class TestWorld:
 	extends Node3D
 
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 0.0
+
 	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 		var pickup := Node3D.new()
 		pickup.set_meta("resource_material_id", material_id)
@@ -62,6 +65,24 @@ func _run_tests() -> void:
 	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
 	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
 	faster_meeple.queue_free()
+
+	var movement_world := TestWorld.new()
+	root.add_child(movement_world)
+	var movement_meeple := Node3D.new()
+	root.add_child(movement_meeple)
+	var movement_controller: Node = load("res://scripts/characters/meeple_movement_controller.gd").new()
+	root.add_child(movement_controller)
+	movement_controller.call("setup", movement_meeple, movement_world, null, null, null, 2.0)
+	movement_controller.call("_start_hop", Vector3(5.0, 0.0, 0.0))
+	_check(not bool(movement_controller.get("is_landing")), "movement controller starts a hop toward its target")
+	_check(is_equal_approx(float(movement_controller.get("hop_end").x), 0.6), "hop distance uses movement speed and hop duration")
+	movement_controller.call("update_hopping_movement", 0.15, Vector3(5.0, 0.0, 0.0))
+	_check(is_equal_approx(movement_meeple.position.x, 0.3), "meeple advances halfway through the hop")
+	movement_controller.call("update_hopping_movement", 0.15, Vector3(5.0, 0.0, 0.0))
+	_check(bool(movement_controller.get("is_landing")) and is_equal_approx(movement_meeple.position.x, 0.6), "meeple lands at the calculated hop endpoint")
+	movement_controller.free()
+	movement_meeple.free()
+	movement_world.free()
 
 	var strength_profile := CharacterProfile.new()
 	_check(strength_profile.set_innate_traits({"strength": 75}), "Strength can be assigned independently")

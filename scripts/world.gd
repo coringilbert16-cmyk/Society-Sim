@@ -8,6 +8,8 @@ const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
+const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
 
 const WORLD_SEED := 481516
 
@@ -20,6 +22,8 @@ var world_knowledge: Node
 var voxel_terrain: Node3D
 var chunk_manager: Node3D
 var world_state_store: Node
+var world_hex_registry: RefCounted
+@export_range(1, 24, 1) var reveal_radius_hexes: int = 6
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -44,6 +48,7 @@ func _ready() -> void:
 	rng.seed = WORLD_SEED
 	terrain_generator = load("res://scripts/world_terrain_generator.gd").new()
 	terrain_generator.call("configure", WORLD_SEED)
+	world_hex_registry = WorldHexRegistryScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -407,9 +412,16 @@ func _update_chunk_interest_sources() -> void:
 	if chunk_manager == null or not is_instance_valid(chunk_manager):
 		return
 	var meeple_positions: Array[Vector3] = []
+	var meeple_footprints: Dictionary = {}
 	for meeple in get_tree().get_nodes_in_group("meeple"):
-		if meeple is Node3D and is_instance_valid(meeple):
-			meeple_positions.append(meeple.global_position)
+		if not meeple is Node3D or not is_instance_valid(meeple):
+			continue
+		var meeple_position: Vector3 = meeple.global_position
+		meeple_positions.append(meeple_position)
+		var owner_id := str(meeple.get("villager_id"))
+		var center_cell: Vector2i = WorldHexGridScript.world_to_hex(meeple_position)
+		meeple_footprints[owner_id] = WorldHexGridScript.hex_footprint(center_cell, reveal_radius_hexes)
+	world_hex_registry.call("reconcile_active_footprints", meeple_footprints)
 	chunk_manager.call("update_interest_sources", meeple_positions)
 
 

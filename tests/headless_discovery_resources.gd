@@ -28,6 +28,10 @@ func _flat_test_height(_x: float, _z: float) -> float:
 	return 2.0
 
 
+func _flat_test_river_center(z: float) -> float:
+	return -0.15625 * z - 4.5 * sin(PI * z / 64.0)
+
+
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		failures.append(message)
@@ -58,6 +62,31 @@ func _run_tests() -> void:
 	_check(generated_chunk != null and generated_chunk.name == "HexTerrain_-1_0", "terrain can generate a chunk at a signed coordinate")
 	_check(generated_chunk != null and generated_chunk.mesh != null, "on-demand terrain generation returns a mesh")
 	_check(generated_chunk != null and generated_chunk.get_parent() == null, "generated terrain mesh is returned for its chunk owner to attach")
+	var river_a := terrain.call(
+		"generate_river_chunk",
+		Vector2i(0, 0),
+		Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	) as MeshInstance3D
+	var river_a_repeat := terrain.call(
+		"generate_river_chunk",
+		Vector2i(0, 0),
+		Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	) as MeshInstance3D
+	var river_b := terrain.call(
+		"generate_river_chunk",
+		Vector2i(0, 1),
+		Callable(self, "_flat_test_height"),
+		Callable(self, "_flat_test_river_center")
+	) as MeshInstance3D
+	_check(river_a != null and river_b != null, "river segments can be generated independently for adjacent chunks")
+	if river_a != null and river_a_repeat != null:
+		var river_a_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var repeated_vertices: PackedVector3Array = river_a_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		_check(river_a_vertices == repeated_vertices, "river chunk geometry is repeatable for the same coordinates")
+		for vertex in river_a_vertices:
+			_check(vertex.z >= -0.001 and vertex.z <= 16.201, "river chunk vertices stay within their assigned Z chunk")
 	terrain.free()
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")

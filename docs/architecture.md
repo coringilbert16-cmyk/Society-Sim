@@ -12,6 +12,10 @@ The world controller is intentionally the current integration point. Its respons
 
 ## Current system ownership
 
+- `scripts/characters/world_knowledge.gd` owns discovery records, naming, and evidence. It exposes the existing interaction API as a compatibility facade.
+- `scripts/characters/world_interactions.gd` owns physical breaking, pickup, and eating effects; it reports resulting evidence through the discovery registry.
+
+
 | Area | Current location | Responsibility |
 |---|---|---|
 | World orchestration | `scripts/world.gd` | Creates and connects the runtime world, population, camera, and selection UI |

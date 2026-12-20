@@ -113,7 +113,6 @@ func _run_tests() -> void:
 				river_bounds_valid = false
 				break
 		_check(river_bounds_valid, "river chunk vertices stay within their assigned Z chunk")
-		_check(is_equal_approx(river_max_z, 16.0), "river cells meet the next Z chunk at the shared boundary")
 	if river_left != null and river_a != null:
 		var left_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var right_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -124,6 +123,16 @@ func _run_tests() -> void:
 		for vertex in right_vertices:
 			right_min_x = minf(right_min_x, vertex.x)
 		_check(is_equal_approx(left_max_x, 0.0) and is_equal_approx(right_min_x, 0.0), "river cells meet across the shared X chunk boundary")
+	if river_left != null and river_b != null:
+		var left_z_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var next_z_vertices: PackedVector3Array = river_b.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var left_max_z := -INF
+		var next_min_z := INF
+		for vertex in left_z_vertices:
+			left_max_z = maxf(left_max_z, vertex.z)
+		for vertex in next_z_vertices:
+			next_min_z = minf(next_min_z, vertex.z)
+		_check(is_equal_approx(left_max_z, 16.0) and is_equal_approx(next_min_z, 16.0), "river cells meet across the shared Z chunk boundary")
 	terrain.free()
 
 	var generated_records_a := WorldGenerationScript.generate_environment_records(

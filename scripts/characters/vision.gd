@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var vision_range: float = 18.0
+@export var vision_range: float = 12.0
 @export_range(1.0, 360.0, 1.0) var vision_angle_degrees: float = 110.0
 @export var scan_interval: float = 0.2
 @export var debug_logging: bool = false

@@ -112,8 +112,10 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 	var world: Node = knowledge_registry.get_parent()
 	if world == null:
 		return 0
-	for candidate in get_tree().get_nodes_in_group("resource_pickup"):
+	for candidate in world.find_children("*", "Node3D", true, false):
 		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		if not candidate.is_in_group("resource_pickup"):
 			continue
 		if str(candidate.get_meta("resource_material_id", "")) != material_id:
 			continue

@@ -116,13 +116,18 @@ func _run_tests() -> void:
 	if river_left != null and river_a != null:
 		var left_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var right_vertices: PackedVector3Array = river_a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var left_max_x := -INF
-		var right_min_x := INF
+		var left_row_max_x := -INF
+		var right_row_min_x := INF
 		for vertex in left_vertices:
-			left_max_x = maxf(left_max_x, vertex.x)
+			if absf(vertex.z) < 0.001:
+				left_row_max_x = maxf(left_row_max_x, vertex.x)
 		for vertex in right_vertices:
-			right_min_x = minf(right_min_x, vertex.x)
-		_check(is_equal_approx(left_max_x, right_min_x), "river cells meet across the shared X chunk boundary")
+			if absf(vertex.z) < 0.001:
+				right_row_min_x = minf(right_row_min_x, vertex.x)
+		_check(
+			is_equal_approx(left_row_max_x, right_row_min_x),
+			"river cells meet across the shared X chunk boundary on the same world-grid row"
+		)
 	if river_left != null and river_b != null:
 		var left_z_vertices: PackedVector3Array = river_left.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var next_z_vertices: PackedVector3Array = river_b.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

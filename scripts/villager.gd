@@ -119,12 +119,6 @@ func play_action_animation(action: String) -> void:
 		action_animation_controller.call("play", action)
 
 
-eutral", 0.2)
-	await get_tree().create_timer(0.2).timeout
-	if token == action_animation_token:
-		action_animation_active = false
-
-
 func _record_visible_discoveries() -> void:
 	if vision == null or character_profile == null:
 		return

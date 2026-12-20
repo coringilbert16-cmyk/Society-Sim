@@ -12,10 +12,17 @@ var world_interactions: Node
 
 
 func _ready() -> void:
+	_ensure_world_interactions()
+
+
+func _ensure_world_interactions() -> Node:
+	if world_interactions != null and is_instance_valid(world_interactions):
+		return world_interactions
 	world_interactions = WorldInteractionsScript.new()
 	world_interactions.name = "WorldInteractions"
 	world_interactions.set("knowledge_registry", self)
 	add_child(world_interactions)
+	return world_interactions
 
 
 func _generate_unique_name(seed_text: String) -> String:
@@ -193,12 +200,12 @@ func _record_material_discovery(profile: CharacterProfile, material_id: String) 
 
 
 func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 1.0) -> bool:
-	return bool(world_interactions.call("attempt_break", profile, object, strength))
+	return bool(_ensure_world_interactions().call("attempt_break", profile, object, strength))
 
 
 func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
-	return int(world_interactions.call("attempt_pickup", profile, object, maximum_items))
+	return int(_ensure_world_interactions().call("attempt_pickup", profile, object, maximum_items))
 
 
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
-	return bool(world_interactions.call("attempt_eat", profile, state, object))
+	return bool(_ensure_world_interactions().call("attempt_eat", profile, state, object))

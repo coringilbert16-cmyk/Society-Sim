@@ -20,30 +20,40 @@ var world_half_length: float = 64.0
 
 
 func generate(height_function: Callable, river_center_function: Callable) -> void:
-	terrain_material = StandardMaterial3D.new()
-	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.roughness = 1.0
-	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	water_material = StandardMaterial3D.new()
-	water_material.vertex_color_use_as_albedo = true
-	water_material.roughness = 0.28
-	water_material.metallic = 0.04
-	water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
+	_ensure_materials()
+	# Preserve the existing initial map while using the new signed chunk API.
 	for chunk_z in range(CHUNKS_Z):
 		for chunk_x in range(CHUNKS_X):
-			_build_chunk(chunk_x, chunk_z, height_function)
-
+			var chunk_coord := Vector2i(chunk_x - 6, chunk_z - 4)
+			_build_chunk(chunk_coord, height_function)
 	_build_river(height_function, river_center_function)
 
 
-func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void:
+func generate_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
+	_ensure_materials()
+	return _build_chunk(chunk_coord, height_function)
+
+
+func _ensure_materials() -> void:
+	if terrain_material == null:
+		terrain_material = StandardMaterial3D.new()
+		terrain_material.vertex_color_use_as_albedo = true
+		terrain_material.roughness = 1.0
+		terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if water_material == null:
+		water_material = StandardMaterial3D.new()
+		water_material.vertex_color_use_as_albedo = true
+		water_material.roughness = 0.28
+		water_material.metallic = 0.04
+		water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var min_x := -world_half_width + float(chunk_x) * CHUNK_SIZE_METRES
-	var min_z := -world_half_length + float(chunk_z) * CHUNK_SIZE_METRES
+	var min_x := float(chunk_coord.x) * CHUNK_SIZE_METRES
+	var min_z := float(chunk_coord.y) * CHUNK_SIZE_METRES
 	var max_x := min_x + CHUNK_SIZE_METRES
 	var max_z := min_z + CHUNK_SIZE_METRES
 	var q_min := int(floor(min_x / HEX_X_STEP)) - 2
@@ -57,16 +67,15 @@ func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void
 			var center_z := float(r) * HEX_Z_STEP + float(q) * 0.1
 			if center_x < min_x or center_x >= max_x or center_z < min_z or center_z >= max_z:
 				continue
-			if absf(center_x) > world_half_width or absf(center_z) > world_half_length:
-				continue
 			_build_hex_column(surface, q, r, Vector2(center_x, center_z), height_function)
 
 	surface.generate_normals()
 	var chunk_mesh := MeshInstance3D.new()
-	chunk_mesh.name = "HexTerrain_%02d_%02d" % [chunk_x, chunk_z]
+	chunk_mesh.name = "HexTerrain_%d_%d" % [chunk_coord.x, chunk_coord.y]
 	chunk_mesh.mesh = surface.commit()
 	chunk_mesh.material_override = terrain_material
 	add_child(chunk_mesh)
+	return chunk_mesh
 
 
 func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, height_function: Callable) -> void:

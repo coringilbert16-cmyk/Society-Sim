@@ -1,0 +1,23 @@
+# Godot editor/import cache and generated state
+.godot/
+
+# Godot exported builds
+/export.cfg
+/export_presets.cfg
+/build/
+/dist/
+
+# Blender backup and autosave files
+*.blend1
+*.blend2
+*.blend@
+*.blend~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp

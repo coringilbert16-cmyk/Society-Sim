@@ -256,6 +256,26 @@ func _run_tests() -> void:
 	var invalidated_request: Dictionary = hex_queue.pop_nearest(centers_at_new)
 	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
+
+	# Environment record cache eviction is reference-counted across active hexes.
+	var cache_world := Node3D.new()
+	cache_world.set_script(load("res://scripts/world.gd"))
+	var shared_record := {"id": "synthetic_tree", "position": Vector3.ZERO}
+	cache_world.set("cell_chunk_keys", {
+		"cell_a": ["0,0"],
+		"cell_b": ["0,0"]
+	})
+	cache_world.set("active_chunk_refcounts", {"0,0": 2})
+	cache_world.set("environment_records_by_chunk", {"0,0": [shared_record]})
+	cache_world.set("environment_records_by_cell", {"0,0": [shared_record]})
+	cache_world.call("_release_cell_environment_chunks", "cell_a")
+	_check(int(cache_world.get("active_chunk_refcounts").get("0,0", 0)) == 1, "shared environment chunk remains retained while another active hex uses it")
+	_check(cache_world.get("environment_records_by_chunk").has("0,0"), "shared chunk records are not evicted prematurely")
+	cache_world.call("_release_cell_environment_chunks", "cell_b")
+	_check(not cache_world.get("environment_records_by_chunk").has("0,0"), "environment chunk records are evicted after the final active hex releases them")
+	_check(not cache_world.get("environment_records_by_cell").has("0,0"), "evicted chunk records are removed from the per-cell lookup")
+	cache_world.free()
+
 	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")

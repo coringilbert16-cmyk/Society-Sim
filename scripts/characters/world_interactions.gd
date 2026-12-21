@@ -116,7 +116,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 
 ## Store one resource only after the Meeple has physically lifted it.
 ## Objects that fail inventory limits remain in the Meeple's carried load.
-func attempt_pickup(profile: CharacterProfile, object: Node3D, _maximum_items: int = 1) -> int:
+func attempt_pickup(profile: CharacterProfile, object: Node3D) -> int:
 	if profile == null or not is_instance_valid(object):
 		return 0
 	var material_id := str(object.get_meta("resource_material_id", ""))

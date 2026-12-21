@@ -224,7 +224,9 @@ func _create_click_target() -> void:
 
 func _create_appearance() -> void:
 	const MEEPLE_SCENE_PATH := "res://blender/Meeple/Meeple Base.glb"
-	var meeple_scene := load(MEEPLE_SCENE_PATH) as PackedScene if ResourceLoader.exists(MEEPLE_SCENE_PATH) else null
+	var meeple_scene: PackedScene = null
+	if ResourceLoader.exists(MEEPLE_SCENE_PATH):
+		meeple_scene = load(MEEPLE_SCENE_PATH) as PackedScene
 	var visual: Node3D
 	if meeple_scene != null:
 		visual = meeple_scene.instantiate() as Node3D

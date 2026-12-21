@@ -122,6 +122,7 @@ func heal_location(location: String, amount: float, constitution: int = 50) -> f
 	var adjusted_amount := maxf(amount, 0.0) * constitution_recovery_multiplier(constitution)
 	var after := clampf(before + adjusted_amount, 0.0, 100.0)
 	body_part_conditions[location] = after
+	health = clampf(health + (after - before), 0.0, 100.0)
 	return after - before
 
 

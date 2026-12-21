@@ -8,8 +8,8 @@ const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 
 ## Prototype inventory limits. A slot represents one distinct material stack.
-const INVENTORY_MAX_WEIGHT := 10.0
-const INVENTORY_MAX_VOLUME := 0.08
+const INVENTORY_MAX_WEIGHT := 5.0
+const INVENTORY_MAX_VOLUME := 0.25
 const INVENTORY_MAX_ITEM_DIMENSION := 0.5
 const INVENTORY_MAX_SLOTS := 8
 

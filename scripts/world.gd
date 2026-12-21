@@ -545,10 +545,11 @@ func get_active_perceivable_objects_near(observer_position: Vector3, max_distanc
 			if offset.length_squared() <= max_distance_squared:
 				if object.is_in_group("perceivable"):
 					result.append(object)
-			for child in object.find_children("*", "Node3D", true, false):
-				if not child is Node3D or not is_instance_valid(child) or not child.is_in_group("perceivable"):
+			for child_variant in object.find_children("*", "Node3D", true, false):
+				var child := child_variant as Node3D
+				if child == null or not is_instance_valid(child) or not child.is_in_group("perceivable"):
 					continue
-				var child_offset := child.global_position - observer_position
+				var child_offset: Vector3 = child.global_position - observer_position
 				child_offset.y = 0.0
 				if child_offset.length_squared() <= max_distance_squared:
 					result.append(child)

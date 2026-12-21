@@ -20,6 +20,10 @@ func _process(delta: float) -> void:
 		_update_visible_objects()
 
 
+func get_scan_count() -> int:
+	return scan_count
+
+
 func get_visible_objects() -> Array[Node3D]:
 	return visible_objects.duplicate()
 

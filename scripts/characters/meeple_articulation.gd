@@ -1,3 +1,4 @@
+class_name MeepleArticulation
 extends Node
 ## Minimal articulation controller for the meeple rig (bones: Waist, Shoulder_L, Shoulder_R).
 ##

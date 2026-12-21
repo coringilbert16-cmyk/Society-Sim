@@ -36,6 +36,7 @@ var hex_generation_queue: RefCounted
 @export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
 var terrain_batch_nodes: Dictionary = {}
 var terrain_cells_by_tile: Dictionary = {}
+var dirty_terrain_batch_keys: Dictionary = {}
 const TERRAIN_BATCH_HEX_SIZE: int = 8
 var cell_object_nodes: Dictionary = {}
 var cell_perceivable_nodes: Dictionary = {}
@@ -387,6 +388,7 @@ func _process_hex_generation_queue() -> void:
 			_activate_hex(cell)
 		elif not wants_active and state == "remembered":
 			_remember_hex(cell)
+	_flush_dirty_terrain_batches()
 
 func _activate_hex(cell: Vector2i) -> void:
 	_set_hex_terrain(cell, false)
@@ -470,7 +472,18 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 	var tile_cells: Dictionary = terrain_cells_by_tile[tile_key]
 	var cell_id := WorldHexGridScript.cell_id(cell)
 	tile_cells[cell_id] = {"cell": cell, "remembered": remembered}
-	_rebuild_terrain_batch(tile_key)
+	# Multiple hex transitions often affect the same 8x8 tile in one frame.
+	# Defer the mesh rebuild so each dirty tile is rebuilt only once per frame.
+	dirty_terrain_batch_keys[tile_key] = true
+
+
+func _flush_dirty_terrain_batches() -> void:
+	if dirty_terrain_batch_keys.is_empty():
+		return
+	var tile_keys: Array = dirty_terrain_batch_keys.keys()
+	dirty_terrain_batch_keys.clear()
+	for tile_key_variant in tile_keys:
+		_rebuild_terrain_batch(str(tile_key_variant))
 
 
 func _terrain_tile_key(cell: Vector2i) -> String:

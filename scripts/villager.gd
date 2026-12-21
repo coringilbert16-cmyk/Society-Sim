@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 		for carried in carried_objects:
 			if is_instance_valid(carried):
 				carried_mass += PhysicalActionRulesScript.handling_mass(carried)
-			_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("carry", carried_mass) * delta)
+		_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("carry", carried_mass) * delta)
 	block_window_remaining = maxf(0.0, block_window_remaining - delta)
 	dodge_window_remaining = maxf(0.0, dodge_window_remaining - delta)
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:

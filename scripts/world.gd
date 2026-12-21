@@ -218,7 +218,10 @@ func register_dynamic_object(object: Node3D) -> void:
 
 
 func clear_vision_references() -> void:
-	for meeple in get_tree().get_nodes_in_group("meeple"):
+	var scene_tree := get_tree()
+	if scene_tree == null:
+		return
+	for meeple in scene_tree.get_nodes_in_group("meeple"):
 		if not meeple is Node:
 			continue
 		var vision: Node = meeple.get("vision")

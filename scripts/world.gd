@@ -34,7 +34,9 @@ var world_hex_registry: RefCounted
 var hex_generation_queue: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
 @export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
-var cell_terrain_nodes: Dictionary = {}
+var terrain_batch_nodes: Dictionary = {}
+var terrain_cells_by_tile: Dictionary = {}
+const TERRAIN_BATCH_HEX_SIZE: int = 8
 var cell_object_nodes: Dictionary = {}
 var environment_records_by_chunk: Dictionary = {}
 var environment_records_by_cell: Dictionary = {}
@@ -459,17 +461,43 @@ func _remember_hex(cell: Vector2i) -> void:
 	_set_hex_terrain(cell, true)
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
+	var tile_key := _terrain_tile_key(cell)
+	if not terrain_cells_by_tile.has(tile_key):
+		terrain_cells_by_tile[tile_key] = {}
+	var tile_cells: Dictionary = terrain_cells_by_tile[tile_key]
 	var cell_id := WorldHexGridScript.cell_id(cell)
-	var previous: Node = cell_terrain_nodes.get(cell_id)
+	tile_cells[cell_id] = {"cell": cell, "remembered": remembered}
+	_rebuild_terrain_batch(tile_key)
+
+
+func _terrain_tile_key(cell: Vector2i) -> String:
+	var tile_q := floori(float(cell.x) / float(TERRAIN_BATCH_HEX_SIZE))
+	var tile_r := floori(float(cell.y) / float(TERRAIN_BATCH_HEX_SIZE))
+	return "%d,%d" % [tile_q, tile_r]
+
+
+func _rebuild_terrain_batch(tile_key: String) -> void:
+	var previous: Node = terrain_batch_nodes.get(tile_key)
 	if previous != null and is_instance_valid(previous):
 		previous.queue_free()
+	var tile_cells: Dictionary = terrain_cells_by_tile.get(tile_key, {})
+	if tile_cells.is_empty():
+		terrain_batch_nodes.erase(tile_key)
+		return
+	var cells: Array[Vector2i] = []
+	var remembered_cells: Dictionary = {}
+	for cell_id in tile_cells:
+		var entry: Dictionary = tile_cells[cell_id]
+		var cell: Vector2i = entry["cell"]
+		cells.append(cell)
+		remembered_cells[cell_id] = bool(entry["remembered"])
 	var mesh := voxel_terrain.call(
-		"generate_hex_cell", cell, Callable(self, "get_terrain_height"), remembered
+		"generate_hex_batch", cells, remembered_cells, Callable(self, "get_terrain_height")
 	) as MeshInstance3D
 	if mesh == null:
 		return
 	add_child(mesh)
-	cell_terrain_nodes[cell_id] = mesh
+	terrain_batch_nodes[tile_key] = mesh
 
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide
@@ -581,7 +609,8 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"remembered_hexes": maxi(0, discovered_count - active_count),
 		"active_hexes": active_count,
 		"queued_hex_transitions": int(hex_generation_queue.call("get_pending_count")) if hex_generation_queue != null else 0,
-		"live_terrain_hexes": cell_terrain_nodes.size(),
+		"live_terrain_batches": terrain_batch_nodes.size(),
+		"batched_terrain_hexes": int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0,
 		"live_environment_objects": live_object_count
 	}
 

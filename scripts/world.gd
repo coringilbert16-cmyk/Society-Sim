@@ -534,16 +534,15 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 func get_active_perceivable_objects_near(observer_position: Vector3, max_distance: float) -> Array[Node3D]:
 	var result: Array[Node3D] = []
 	var max_distance_squared := max_distance * max_distance
-	for objects_variant in cell_object_nodes.values():
-		var objects: Array = objects_variant
+	for objects in cell_object_nodes.values():
 		for object_variant in objects:
 			var object := object_variant as Node3D
-			if object == null or not is_instance_valid(object) or not object.is_in_group("perceivable"):
+			if object == null or not is_instance_valid(object):
 				continue
-			var offset := object.global_position - observer_position
-			offset.y = 0.0
-			if offset.length_squared() <= max_distance_squared:
-				if object.is_in_group("perceivable"):
+			if object.is_in_group("perceivable"):
+				var object_offset: Vector3 = object.global_position - observer_position
+				object_offset.y = 0.0
+				if object_offset.length_squared() <= max_distance_squared:
 					result.append(object)
 			for child_variant in object.find_children("*", "Node3D", true, false):
 				var child := child_variant as Node3D
@@ -554,7 +553,6 @@ func get_active_perceivable_objects_near(observer_position: Vector3, max_distanc
 				if child_offset.length_squared() <= max_distance_squared:
 					result.append(child)
 	return result
-
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
 	if object == null:

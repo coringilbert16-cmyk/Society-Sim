@@ -37,6 +37,7 @@ var hex_generation_queue: RefCounted
 var cell_terrain_nodes: Dictionary = {}
 var cell_object_nodes: Dictionary = {}
 var environment_records_by_chunk: Dictionary = {}
+var environment_records_by_cell: Dictionary = {}
 
 
 func _ready() -> void:
@@ -403,16 +404,24 @@ func _activate_hex(cell: Vector2i) -> void:
 		var chunk_coordinate: Vector2i = chunk_variant
 		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
 		if not environment_records_by_chunk.has(chunk_key):
-			environment_records_by_chunk[chunk_key] = WorldGenerationScript.generate_environment_records(
+			var generated_records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
 				WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
 			)
-		for record_variant in environment_records_by_chunk[chunk_key]:
-			var record: Dictionary = record_variant
-			if WorldHexGridScript.world_to_hex(record["position"]) != cell:
-				continue
-			var object := create_chunk_environment_object(self, record)
-			if object != null:
-				live_objects.append(object)
+			environment_records_by_chunk[chunk_key] = generated_records
+			# Index each deterministic record by its owning hex once, rather
+			# than rescanning neighboring chunk arrays for every activated hex.
+			for generated_record in generated_records:
+				var record_cell: Vector2i = WorldHexGridScript.world_to_hex(generated_record["position"])
+				var record_cell_id := WorldHexGridScript.cell_id(record_cell)
+				if not environment_records_by_cell.has(record_cell_id):
+					environment_records_by_cell[record_cell_id] = []
+				environment_records_by_cell[record_cell_id].append(generated_record)
+
+	for record_variant in environment_records_by_cell.get(cell_id, []):
+		var record: Dictionary = record_variant
+		var object := create_chunk_environment_object(self, record)
+		if object != null:
+			live_objects.append(object)
 		_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
 
 func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:

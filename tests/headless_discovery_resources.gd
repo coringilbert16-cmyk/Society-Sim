@@ -463,6 +463,8 @@ func _run_tests() -> void:
 	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
 	faster_meeple.call("_apply_physical_exertion", 1.0)
 	_check(is_equal_approx(float(faster_meeple.get("character_state").get("fatigue")), 4.0 / 3.0), "Meeple breaking exertion uses its individual Endurance value")
+	faster_meeple.call("_apply_physical_exertion", 0.15)
+	_check(is_equal_approx(float(faster_meeple.get("character_state").get("fatigue")), 4.0 / 3.0 + 0.2), "light gathering exertion also uses the individual Endurance value")
 	faster_meeple.position = Vector3(100.0, 2.0, 100.0)
 	faster_meeple.call("_choose_new_target")
 	var distant_wander_target: Vector3 = faster_meeple.get("wander_target")

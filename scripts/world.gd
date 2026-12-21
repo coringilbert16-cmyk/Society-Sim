@@ -583,6 +583,10 @@ func _rebuild_terrain_batch(tile_key: String) -> void:
 ## Return only live objects owned by active hexes, avoiding a scene-wide
 ## group scan. The final distance filter keeps vision work local to its observer.
 
+func _get_perceivable_object_position(object: Node3D) -> Vector3:
+	return object.global_position if object.is_inside_tree() else object.position
+
+
 func _perceivable_bucket_key(position: Vector3) -> String:
 	var bucket_x := floori(position.x / PERCEIVABLE_BUCKET_SIZE)
 	var bucket_z := floori(position.z / PERCEIVABLE_BUCKET_SIZE)
@@ -592,7 +596,7 @@ func _perceivable_bucket_key(position: Vector3) -> String:
 func _index_perceivable_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
 		return
-	var bucket_key := _perceivable_bucket_key(object.global_position)
+	var bucket_key := _perceivable_bucket_key(_get_perceivable_object_position(object))
 	if not perceivable_objects_by_bucket.has(bucket_key):
 		perceivable_objects_by_bucket[bucket_key] = {}
 	var bucket: Dictionary = perceivable_objects_by_bucket[bucket_key]
@@ -645,7 +649,7 @@ func get_active_perceivable_objects_near(observer_position: Vector3, max_distanc
 				var object := object_variant as Node3D
 				if object == null or not is_instance_valid(object):
 					continue
-				var object_offset: Vector3 = object.global_position - observer_position
+				var object_offset: Vector3 = _get_perceivable_object_position(object) - observer_position
 				object_offset.y = 0.0
 				if object_offset.length_squared() <= max_distance_squared:
 					result.append(object)

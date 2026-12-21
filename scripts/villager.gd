@@ -35,6 +35,12 @@ var carried_objects: Array[Node3D] = []
 var block_window_remaining := 0.0
 var dodge_window_remaining := 0.0
 var combat_action_sequence := 0
+var special_movement_active := false
+var special_movement_kind := ""
+var special_movement_start := Vector3.ZERO
+var special_movement_end := Vector3.ZERO
+var special_movement_elapsed := 0.0
+var special_movement_duration := 0.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -75,7 +81,10 @@ func _process(delta: float) -> void:
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
 		_choose_new_target()
 
-	_update_hopping_movement(delta)
+	if special_movement_active:
+		_update_special_movement(delta)
+	else:
+		_update_hopping_movement(delta)
 
 	_record_visible_discoveries()
 
@@ -87,7 +96,7 @@ func _configure_hop_timing() -> void:
 		hop_duration = 0.30
 		landing_pause = 0.09
 		return
-	var cycle_duration := HOP_STRIDE_DISTANCE / walk_speed
+	var cycle_duration := HOP_STRIDE_DISTANCE / _get_effective_walk_speed()
 	hop_duration = cycle_duration * HOP_FLIGHT_FRACTION
 	landing_pause = cycle_duration * (1.0 - HOP_FLIGHT_FRACTION)
 
@@ -143,7 +152,7 @@ func _start_hop() -> void:
 	direction = Vector3(-sin(rotation.y), 0.0, -cos(rotation.y)).normalized()
 	hop_start = position
 	var remaining_distance := Vector2(wander_target.x - position.x, wander_target.z - position.z).length()
-	var hop_distance := minf(walk_speed * (hop_duration + landing_pause), remaining_distance)
+	var hop_distance := minf(_get_effective_walk_speed() * (hop_duration + landing_pause), remaining_distance)
 	hop_end = position + direction * hop_distance
 	hop_end.y = world.get_terrain_height(hop_end.x, hop_end.z)
 	hop_timer = 0.0
@@ -380,7 +389,7 @@ func attempt_lift_object(object: Node3D) -> bool:
 	for carried in carried_objects:
 		if is_instance_valid(carried):
 			current_load += PhysicalActionRulesScript.handling_mass(carried)
-	if current_load + mass > PhysicalActionRulesScript.lifting_capacity(character_profile.get_strength()):
+	if current_load + mass > PhysicalActionRulesScript.lifting_capacity(character_profile.get_strength()) * _get_arm_efficiency():
 		return false
 	var original_parent := object.get_parent()
 	if original_parent == null:
@@ -391,6 +400,7 @@ func attempt_lift_object(object: Node3D) -> bool:
 	object.position = Vector3(0.0, 1.15 + float(carried_objects.size()) * 0.22, -0.25)
 	object.set_meta("carried_by", character_profile.character_id)
 	carried_objects.append(object)
+	_configure_hop_timing()
 	if world.has_method("set_world_object_carried"):
 		world.call("set_world_object_carried", str(object.get_meta("discovery_instance_id", "")), true, object.global_position)
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("lift", mass))
@@ -415,6 +425,7 @@ func drop_carried_object(object: Node3D = null) -> bool:
 	if destination_parent == null:
 		return false
 	carried_objects.erase(target)
+	_configure_hop_timing()
 	target.reparent(destination_parent, true)
 	target.global_position = global_position + Vector3(-sin(rotation.y), 0.0, -cos(rotation.y)) * 0.9
 	target.global_position.y = world.get_terrain_height(target.global_position.x, target.global_position.z) + 0.15
@@ -444,7 +455,7 @@ func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> fl
 	direction.y = 0.0
 	if direction.length() > 3.0 or direction.length() <= 0.05:
 		return 0.0
-	var progress := PhysicalActionRulesScript.pull_progress_multiplier(character_profile.get_strength(), mass)
+	var progress := PhysicalActionRulesScript.pull_progress_multiplier(character_profile.get_strength(), mass) * _get_arm_efficiency()
 	var moved := maxf(requested_distance, 0.0) * progress
 	var destination := object.global_position + direction.normalized() * moved
 	destination.y = world.get_terrain_height(destination.x, destination.z) + 0.15
@@ -466,11 +477,11 @@ func attempt_jump(destination: Vector3) -> bool:
 	var horizontal := Vector2(destination.x - position.x, destination.z - position.z).length()
 	var target_height := world.get_terrain_height(destination.x, destination.z)
 	var vertical := target_height - position.y
-	if horizontal <= 0.05 or horizontal > PhysicalActionRulesScript.jump_horizontal_limit(character_profile.get_agility()):
+	if horizontal <= 0.05 or horizontal > PhysicalActionRulesScript.jump_horizontal_limit(character_profile.get_agility()) * _get_leg_efficiency():
 		return false
-	if absf(vertical) > PhysicalActionRulesScript.jump_vertical_limit(character_profile.get_agility()):
+	if absf(vertical) > PhysicalActionRulesScript.jump_vertical_limit(character_profile.get_agility()) * _get_leg_efficiency():
 		return false
-	position = Vector3(destination.x, target_height, destination.z)
+	_begin_special_movement(Vector3(destination.x, target_height, destination.z), "jump", maxf(0.25, horizontal / maxf(walk_speed, 0.1)))
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("jump"))
 	play_action_animation("jump")
 	_record_activity("Jumped")
@@ -485,9 +496,9 @@ func attempt_climb(destination: Vector3) -> bool:
 	var rise := target_height - position.y
 	if horizontal > 1.5 or horizontal < 0.05 or rise <= 0.05:
 		return false
-	if rise > PhysicalActionRulesScript.climb_vertical_limit(character_profile.get_agility()):
+	if rise > PhysicalActionRulesScript.climb_vertical_limit(character_profile.get_agility()) * minf(_get_arm_efficiency(), _get_leg_efficiency()):
 		return false
-	position = Vector3(destination.x, target_height, destination.z)
+	_begin_special_movement(Vector3(destination.x, target_height, destination.z), "climb", maxf(0.3, rise / 1.5))
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("climb"))
 	play_action_animation("climb")
 	_record_activity("Climbed")
@@ -501,7 +512,7 @@ func attempt_dodge(direction: Vector3 = Vector3.ZERO) -> bool:
 	direction.y = 0.0
 	if direction.length_squared() <= 0.001:
 		return false
-	var distance := PhysicalActionRulesScript.dodge_distance(character_profile.get_agility())
+	var distance := PhysicalActionRulesScript.dodge_distance(character_profile.get_agility()) * _get_leg_efficiency()
 	var destination := position + direction.normalized() * distance
 	destination.y = world.get_terrain_height(destination.x, destination.z)
 	position = destination
@@ -537,9 +548,10 @@ func attempt_strike(target: Node3D, location: String = "torso") -> bool:
 	var target_profile := target.get("character_profile") as CharacterProfile
 	if target_state == null or target_profile == null:
 		return false
-	var damage := PhysicalActionRulesScript.strike_damage(character_profile.get_strength())
+	var damage := PhysicalActionRulesScript.strike_damage(character_profile.get_strength()) * _get_arm_efficiency()
 	if float(target.get("block_window_remaining")) > 0.0:
-		damage *= PhysicalActionRulesScript.block_damage_multiplier(target_profile.get_endurance())
+		var block_efficiency := (target_state.get_body_part_efficiency("left_arm") + target_state.get_body_part_efficiency("right_arm")) * 0.5
+		damage *= lerpf(1.0, PhysicalActionRulesScript.block_damage_multiplier(target_profile.get_endurance()), block_efficiency)
 		target.set("block_window_remaining", 0.0)
 	target_state.apply_location_damage(location, damage, target_profile.get_constitution())
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("strike"))
@@ -548,6 +560,49 @@ func attempt_strike(target: Node3D, location: String = "torso") -> bool:
 	_record_activity("Struck " + str(target_profile.display_name))
 	combat_action_sequence += 1
 	return true
+
+
+func _begin_special_movement(destination: Vector3, kind: String, duration: float) -> void:
+	special_movement_start = position
+	special_movement_end = destination
+	special_movement_kind = kind
+	special_movement_elapsed = 0.0
+	special_movement_duration = maxf(duration, 0.1)
+	special_movement_active = true
+
+
+func _update_special_movement(delta: float) -> void:
+	special_movement_elapsed += delta
+	var progress := clampf(special_movement_elapsed / special_movement_duration, 0.0, 1.0)
+	position = special_movement_start.lerp(special_movement_end, progress)
+	if special_movement_kind == "jump":
+		position.y += sin(progress * PI) * 0.65
+	if progress >= 1.0:
+		position = special_movement_end
+		special_movement_active = false
+		special_movement_kind = ""
+
+
+func _get_arm_efficiency() -> float:
+	if character_state == null:
+		return 1.0
+	return (character_state.get_body_part_efficiency("left_arm") + character_state.get_body_part_efficiency("right_arm")) * 0.5
+
+
+func _get_leg_efficiency() -> float:
+	if character_state == null:
+		return 1.0
+	return (character_state.get_body_part_efficiency("left_leg") + character_state.get_body_part_efficiency("right_leg")) * 0.5
+
+
+func _get_effective_walk_speed() -> float:
+	var load_mass := 0.0
+	for carried in carried_objects:
+		if is_instance_valid(carried):
+			load_mass += PhysicalActionRulesScript.handling_mass(carried)
+	var capacity := maxf(PhysicalActionRulesScript.lifting_capacity(character_profile.get_strength()), 0.5) if character_profile != null else 6.5
+	var load_multiplier := 1.0 / (1.0 + load_mass / (capacity * 2.0))
+	return walk_speed * _get_leg_efficiency() * load_multiplier
 
 
 func _handling_object_name(object: Node3D) -> String:

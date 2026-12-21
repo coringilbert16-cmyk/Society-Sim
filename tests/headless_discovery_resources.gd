@@ -862,9 +862,32 @@ func _run_tests() -> void:
 			first_pickup = child
 			break
 	var second_fiber := world.spawn_resource_pickup("plant_fiber", first_pickup.position + Vector3(0.2, 0.0, 0.2))
+	_check(registry.attempt_pickup(first, first_pickup, 2) == 0, "loose resources cannot enter inventory before physical pickup")
+	first_pickup.set_meta("carried_by", first.character_id)
 	var collected := registry.attempt_pickup(first, first_pickup, 2)
-	_check(collected == 2, "stronger pickup batch collects two actual nearby pieces")
-	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only collected pieces enter inventory")
+	_check(collected == 1, "one physically lifted resource is stored per inventory operation")
+	second_fiber.set_meta("carried_by", first.character_id)
+	var collected_second := registry.attempt_pickup(first, second_fiber, 2)
+	_check(collected_second == 1, "a second physical pickup stores one additional resource")
+	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only physically picked-up pieces enter inventory")
+
+	var inventory_limits := CharacterProfile.new()
+	_check(inventory_limits.add_inventory_item("stone"), "small stone fits the inventory")
+	_check(not inventory_limits.can_store_inventory_item("sticks"), "oversized sticks are excluded by item dimensions")
+	_check(not inventory_limits.can_store_inventory_item("wood"), "oversized wood pieces are excluded by item dimensions")
+	var weight_limited := CharacterProfile.new()
+	for index in range(8):
+		_check(weight_limited.add_inventory_item("stone"), "stone stack remains under weight capacity at item %d" % index)
+	_check(not weight_limited.can_store_inventory_item("stone"), "inventory weight capacity blocks the next heavy stone")
+	var volume_limited := CharacterProfile.new()
+	for index in range(35):
+		_check(volume_limited.add_inventory_item("berries"), "berry stack remains under volume capacity at item %d" % index)
+	_check(not volume_limited.can_store_inventory_item("berries"), "inventory volume capacity blocks the next berry")
+	var slot_limited := CharacterProfile.new()
+	for material_id in ["berries", "plant_fiber", "stone", "wood", "sticks", "clay", "seeds", "shells"]:
+		_check(slot_limited.add_inventory_item(material_id), "inventory accepts distinct material slot %s" % material_id)
+	_check(not slot_limited.can_store_inventory_item("sand"), "inventory slot capacity blocks a ninth material stack")
+	_check(slot_limited.can_store_inventory_item("berries"), "existing stack can accept items without consuming another slot")
 
 	var weak_strength_meeple := Node3D.new()
 	weak_strength_meeple.set_script(load("res://scripts/villager.gd"))

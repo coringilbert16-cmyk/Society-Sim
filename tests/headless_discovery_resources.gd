@@ -12,6 +12,15 @@ const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
 class TestWorld:
 	extends Node3D
 
+	var promoted_resources: Array[String] = []
+	var world_knowledge: Node
+
+	func promote_resource_to_dynamic(object: Node3D) -> void:
+		promoted_resources.append(str(object.get_meta("discovery_instance_id", "")))
+
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 0.0
+
 	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 		var pickup := Node3D.new()
 		pickup.set_meta("resource_material_id", material_id)
@@ -62,7 +71,7 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
-	_run_tests()
+	call_deferred("_run_tests")
 
 
 func _flat_test_height(_x: float, _z: float) -> float:
@@ -78,6 +87,249 @@ func _check(condition: bool, message: String) -> void:
 		print("PASS: " + message)
 
 
+
+
+class ElevatedTestWorld:
+	extends Node3D
+
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 1.0
+
+
+func _test_physical_actions() -> void:
+	const Rules = preload("res://scripts/characters/physical_action_rules.gd")
+	_check(is_inf(Rules.handling_mass(Node3D.new())), "untyped generic nodes are not considered liftable")
+	_check(is_equal_approx(Rules.lifting_capacity(0), 0.5) and is_equal_approx(Rules.lifting_capacity(50), 6.5) and is_equal_approx(Rules.lifting_capacity(100), 12.5), "low, neutral, and high Strength change lifting capacity")
+	_check(Rules.jump_horizontal_limit(100) > Rules.jump_horizontal_limit(0), "Agility changes intentional jump reach")
+	_check(Rules.climb_vertical_limit(100) > Rules.climb_vertical_limit(0), "Agility changes climbing limit")
+	_check(Rules.dodge_distance(100) > Rules.dodge_distance(0), "Agility changes deliberate dodge distance")
+	_check(Rules.strike_damage(100) > Rules.strike_damage(0), "Strength changes melee strike damage")
+	_check(Rules.block_damage_multiplier(100) < Rules.block_damage_multiplier(0), "Endurance improves block damage reduction")
+	_check(is_equal_approx(Rules.dodge_success_probability(0, 100), 0.1) and Rules.dodge_success_probability(100, 0) > 0.8, "Agility improves dodge odds while attacker Strength makes evasion harder")
+	_check(is_equal_approx(Rules.pull_progress_multiplier(0, 10.0), 0.0), "zero Strength cannot move a heavy object by pulling")
+
+
+	var low_endurance_state := CharacterState.new()
+	var high_endurance_state := CharacterState.new()
+	low_endurance_state.apply_exertion(10.0, 0)
+	high_endurance_state.apply_exertion(10.0, 100)
+	low_endurance_state.recover_fatigue(2.0)
+	high_endurance_state.recover_fatigue(2.0)
+	_check(float(low_endurance_state.fatigue) > float(high_endurance_state.fatigue), "fatigue recovery preserves the difference created by Endurance-scaled exertion")
+
+	var low_state := CharacterState.new()
+	var high_state := CharacterState.new()
+	low_state.apply_location_damage("left_arm", 10.0, 0)
+	high_state.apply_location_damage("left_arm", 10.0, 100)
+	_check(is_equal_approx(low_state.get_body_part_condition("left_arm"), 85.0), "low Constitution increases localized body-part damage")
+	_check(is_equal_approx(high_state.get_body_part_condition("left_arm"), 95.0), "high Constitution reduces localized body-part damage")
+	_check(is_equal_approx(low_state.health, 85.0) and is_equal_approx(high_state.health, 95.0), "localized damage also updates the overall health summary")
+	_check(is_equal_approx(low_state.get_body_part_efficiency("left_arm"), 0.85), "damaged body-part condition reduces its functional efficiency")
+	_check(is_equal_approx(low_state.heal_location("left_arm", 10.0, 100), 15.0), "Constitution improves location-specific recovery")
+	_check(is_equal_approx(low_state.get_body_part_condition("left_arm"), 100.0), "location recovery restores the same anatomical part")
+	_check(is_equal_approx(low_state.health, 100.0), "location recovery also restores the overall health summary")
+	_check(is_equal_approx(low_state.apply_location_damage("unknown", 10.0), 0.0), "invalid body locations cannot receive damage")
+	low_state.apply_location_damage("left_leg", 5.0, 50)
+	_check(is_equal_approx(low_state.get_body_part_condition("left_leg"), 95.0) and is_equal_approx(low_state.get_body_part_condition("left_arm"), 100.0), "damage remains localized to the selected body part")
+	var limb_profile := CharacterProfile.new()
+	var limb_state := CharacterState.new()
+	limb_state.apply_location_damage("right_arm", 50.0, 50)
+	_check(is_equal_approx(limb_state.get_body_part_efficiency("right_arm"), 0.5), "arm injury reduces arm efficiency for physical actions")
+
+
+	var persistence := WorldStateStoreScript.new()
+	var dynamic_id := str(persistence.call("create_dynamic_object", "wood", Vector3(2.0, 0.0, 2.0)))
+	persistence.call("set_object_carried", dynamic_id, true, Vector3(2.0, 0.0, 2.0))
+	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).is_empty(), "carried dynamic resources are excluded from chunk restoration")
+	persistence.call("set_object_carried", dynamic_id, false, Vector3(2.0, 0.0, 2.0))
+	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).size() == 1, "dropped dynamic resources return to chunk restoration")
+
+	var moved_rock_record := {
+		"id": "moved_rock_test",
+		"kind": "world_object",
+		"object_type_id": "rock",
+		"position": Vector3(4.0, 0.0, 4.0),
+		"mesh_size": Vector3.ONE,
+		"break_yields": {"stone": 2}
+	}
+	persistence.call("promote_world_object_to_dynamic", moved_rock_record)
+	_check(bool(persistence.call("is_object_removed", "moved_rock_test")), "promoted rock is suppressed at its original generated location")
+	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).size() == 2, "promoted rock is restored as a dynamic world object at its new position")
+	persistence.call("set_object_carried", "moved_rock_test", true, Vector3(4.0, 0.0, 4.0))
+	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).size() == 1, "carried rocks are excluded from chunk restoration")
+	persistence.call("set_object_carried", "moved_rock_test", false, Vector3(4.0, 0.0, 4.0))
+
+	var static_object := Node3D.new()
+	static_object.set_meta("discovery_instance_id", "carried_static_test")
+	persistence.call("set_object_carried", "carried_static_test", true, Vector3.ZERO)
+	_check(not bool(persistence.call("apply_object_state", static_object, "carried_static_test")), "carried static objects are not regenerated by terrain chunks")
+	persistence.call("set_object_carried", "carried_static_test", false, Vector3.ZERO)
+	_check(bool(persistence.call("apply_object_state", static_object, "carried_static_test")), "dropped static objects can be restored from persistent world state")
+	static_object.free()
+	persistence.free()
+
+
+	const HexGridForHandling = preload("res://scripts/world_hex_grid.gd")
+	const HexRegistryForHandling = preload("res://scripts/world_hex_registry.gd")
+	var relocation_world := WorldScript.new()
+	var active_registry := HexRegistryForHandling.new()
+	var destination_cell := HexGridForHandling.world_to_hex(Vector3(4.0, 0.0, 0.0))
+	active_registry.reconcile_active_footprints({"test_owner": [Vector2i.ZERO, destination_cell]})
+	relocation_world.set("world_hex_registry", active_registry)
+	var relocated_object := Node3D.new()
+	root.add_child(relocated_object)
+	relocated_object.global_position = Vector3.ZERO
+	relocation_world.call("_track_cell_object", Vector2i.ZERO, relocated_object)
+	relocated_object.global_position = Vector3(4.0, 0.0, 0.0)
+	relocation_world.call("relocate_cell_object", relocated_object)
+	var relocation_records: Dictionary = relocation_world.get("cell_object_nodes")
+	var old_cell_id := HexGridForHandling.cell_id(Vector2i.ZERO)
+	var new_cell_id := HexGridForHandling.cell_id(HexGridForHandling.world_to_hex(relocated_object.global_position))
+	_check(not (relocation_records[old_cell_id] as Array).has(relocated_object) and (relocation_records[new_cell_id] as Array).has(relocated_object), "moved world objects transfer ownership to their destination hex cell")
+	relocated_object.free()
+	relocation_world.free()
+
+	var test_world := TestWorld.new()
+	root.add_child(test_world)
+	var carrier := Node3D.new()
+	carrier.set_script(load("res://scripts/villager.gd"))
+	root.add_child(carrier)
+	carrier.call("setup", test_world, Vector3.ZERO, 901, {"strength": 100, "endurance": 100, "agility": 100})
+	var fiber := Node3D.new()
+	fiber.set_meta("resource_material_id", "plant_fiber")
+	fiber.set_meta("discovery_instance_id", "carry_fiber_test")
+	test_world.add_child(fiber)
+	_check(bool(carrier.call("attempt_lift_object", fiber)), "Meeple can lift a loose resource pickup")
+	_check(fiber.get_parent() == carrier and carrier.get("carried_objects").size() == 1, "lifted resource remains a single world object attached to its carrier")
+	var fatigue_before_carry := float((carrier.get("character_state") as CharacterState).fatigue)
+	carrier.call("_apply_carry_exertion", 1.0)
+	_check(float((carrier.get("character_state") as CharacterState).fatigue) > fatigue_before_carry, "sustained carrying accumulates Endurance-scaled fatigue")
+	var loaded_speed := float(carrier.call("_get_effective_walk_speed"))
+	_check(loaded_speed < float(carrier.get("walk_speed")), "carried load reduces actual movement speed")
+	(carrier.get("character_state") as CharacterState).apply_location_damage("left_leg", 100.0, 50)
+	_check(float(carrier.call("_get_effective_walk_speed")) < loaded_speed, "leg damage further reduces actual movement speed")
+	var leg_injured_speed := float(carrier.call("_get_effective_walk_speed"))
+	(carrier.get("character_state") as CharacterState).apply_location_damage("torso", 50.0, 50)
+	_check(float(carrier.call("_get_effective_walk_speed")) < leg_injured_speed, "torso damage further reduces whole-body physical performance")
+	_check(bool(carrier.call("drop_carried_object", fiber)), "Meeple can drop a carried resource")
+	_check(fiber.get_parent() == test_world and not fiber.has_meta("carried_by"), "dropped resource returns to its original world owner")
+	var heavy_rock := Node3D.new()
+	heavy_rock.set_meta("object_type_id", "rock")
+	heavy_rock.set_meta("handling_mass", 100.0)
+	heavy_rock.position = Vector3(2.0, 0.0, 0.0)
+	test_world.add_child(heavy_rock)
+	_check(not bool(carrier.call("attempt_lift_object", heavy_rock)), "Strength capacity prevents lifting an excessively heavy rock")
+	var pull_start := heavy_rock.global_position
+	var pulled_distance := float(carrier.call("attempt_pull_object", heavy_rock, 1.0))
+	_check(pulled_distance > 0.0 and heavy_rock.global_position.distance_to(pull_start) > 0.0, "Meeple can pull a heavy rock without carrying it")
+	var weak_puller := Node3D.new()
+	weak_puller.set_script(load("res://scripts/villager.gd"))
+	root.add_child(weak_puller)
+	weak_puller.call("setup", test_world, Vector3.ZERO, 905, {"strength": 10})
+	var weak_pull_start := heavy_rock.global_position
+	var weak_pull_distance := float(weak_puller.call("attempt_pull_object", heavy_rock, 1.0))
+	_check(weak_pull_distance < pulled_distance and weak_pull_distance > 0.0, "higher Strength produces more progress pulling the same rock")
+
+
+	var berry_bush := Node3D.new()
+	berry_bush.set_script(load("res://scripts/berry_bush.gd"))
+	berry_bush.set("berries_remaining", 4)
+	test_world.add_child(berry_bush)
+	var attached_berry := Node3D.new()
+	attached_berry.set_meta("resource_material_id", "berries")
+	attached_berry.set_meta("discovery_instance_id", "attached_berry_test")
+	berry_bush.add_child(attached_berry)
+	_check(bool(carrier.call("attempt_lift_object", attached_berry)), "Meeple can lift a berry directly from a source bush")
+	_check(int(berry_bush.get("berries_remaining")) == 3, "lifting an attached berry updates its source bush count")
+	_check(attached_berry.get_parent() == carrier and attached_berry.is_in_group("resource_pickup"), "lifted berry becomes an independent carried resource")
+	_check(test_world.promoted_resources.has("attached_berry_test"), "detached berry receives persistent dynamic-resource ownership")
+	_check(bool(carrier.call("drop_carried_object", attached_berry)) and attached_berry.get_parent() == test_world, "detached berry can be dropped as a world resource")
+
+	var handler := Node3D.new()
+	handler.set_script(load("res://scripts/villager.gd"))
+	root.add_child(handler)
+	handler.call("setup", test_world, Vector3.ZERO, 907, {"strength": 100, "endurance": 100})
+	var liftable_rock := Node3D.new()
+	liftable_rock.set_meta("object_type_id", "rock")
+	liftable_rock.set_meta("handling_mass", 10.0)
+	test_world.add_child(liftable_rock)
+	_check(bool(handler.call("attempt_lift_object", liftable_rock)), "healthy high-Strength Meeple can lift a rock within its capacity")
+	_check(bool(handler.call("drop_carried_object", liftable_rock)), "lifted rock can be dropped without losing its identity")
+	var berry_resource := Node3D.new()
+	berry_resource.set_meta("resource_material_id", "berries")
+	berry_resource.set_meta("discovery_instance_id", "carry_berry_test")
+	test_world.add_child(berry_resource)
+	_check(bool(carrier.call("attempt_lift_object", berry_resource)), "Meeple can lift a food resource as well as construction materials")
+	_check(bool(carrier.call("drop_carried_object", berry_resource)), "food resource can be dropped after carrying")
+
+	var fallen_log := Node3D.new()
+	fallen_log.set_meta("break_stage", "fallen_tree")
+	test_world.add_child(fallen_log)
+	_check(is_equal_approx(Rules.handling_mass(fallen_log), 12.0), "fallen trees share the object-handling mass contract")
+	_check(bool(handler.call("attempt_lift_object", fallen_log)), "healthy high-Strength Meeple can lift a fallen tree within capacity")
+	_check(bool(handler.call("drop_carried_object", fallen_log)), "fallen tree can be dropped back into the world")
+	var sticks := Node3D.new()
+	sticks.set_meta("resource_material_id", "sticks")
+	_check(is_equal_approx(Rules.handling_mass(sticks), 0.25), "loose resources use the shared light handling mass")
+	var berries := Node3D.new()
+	berries.set_meta("resource_material_id", "berries")
+	_check(is_equal_approx(Rules.handling_mass(berries), 0.25), "food resources use the same handling contract")
+
+	var elevated_world := ElevatedTestWorld.new()
+	root.add_child(elevated_world)
+	var climber := Node3D.new()
+	climber.set_script(load("res://scripts/villager.gd"))
+	root.add_child(climber)
+	climber.call("setup", elevated_world, Vector3.ZERO, 902, {"agility": 100})
+	(climber.get("character_state") as CharacterState).apply_location_damage("head", 50.0, 50)
+	climber.call("_update_vision_condition")
+	_check(float(climber.get("vision").get("vision_range")) < 12.0, "head injury reduces actual vision range")
+	_check(bool(climber.call("attempt_jump", Vector3(1.0, 0.0, 0.0))), "high-Agility Meeple can intentionally jump within its reach")
+	_check(bool(climber.get("special_movement_active")), "intentional jump enters its own airborne movement phase")
+	climber.call("_update_special_movement", 1.0)
+	_check(is_equal_approx(climber.position.y, 1.0), "intentional jump lands at the sampled terrain height")
+	climber.position = Vector3.ZERO
+	var low_agility_climber := Node3D.new()
+	low_agility_climber.set_script(load("res://scripts/villager.gd"))
+	root.add_child(low_agility_climber)
+	low_agility_climber.call("setup", elevated_world, Vector3.ZERO, 906, {"agility": 0})
+	_check(not bool(low_agility_climber.call("attempt_jump", Vector3(1.0, 0.0, 0.0))), "low Agility Meeple fails a jump beyond its reach")
+	_check(not bool(low_agility_climber.call("attempt_climb", Vector3(0.0, 0.0, 1.0))), "low Agility Meeple fails a climb beyond its vertical reach")
+	_check(bool(climber.call("attempt_climb", Vector3(0.0, 0.0, 1.0))), "high-Agility Meeple can climb a supported short vertical transition")
+	climber.call("_update_special_movement", 1.0)
+	_check(is_equal_approx(climber.position.y, 1.0), "climbing reaches the destination after its own movement phase")
+	var before_dodge := climber.position
+	_check(bool(climber.call("attempt_dodge", Vector3(1.0, 0.0, 0.0))), "Meeple can perform a deliberate dodge")
+	_check(climber.position.distance_to(before_dodge) > 0.0 and float(climber.get("dodge_window_remaining")) > 0.0, "dodge changes position and opens a brief evasion window")
+
+	var attacker := Node3D.new()
+	attacker.set_script(load("res://scripts/villager.gd"))
+	root.add_child(attacker)
+	attacker.call("setup", test_world, Vector3.ZERO, 903, {"strength": 100, "endurance": 50})
+	var defender := Node3D.new()
+	defender.set_script(load("res://scripts/villager.gd"))
+	root.add_child(defender)
+	defender.call("setup", test_world, Vector3(0.2, 0.0, 0.0), 904, {"endurance": 100, "constitution": 50, "agility": 100})
+	_check(bool(defender.call("attempt_block")), "Meeple can deliberately enter a block window")
+	var health_before_blocked_strike := float(defender.get("character_state").get("health"))
+	_check(bool(attacker.call("attempt_strike", defender, "left_arm")), "close-range melee strike resolves against a Meeple")
+	var defender_state := defender.get("character_state") as CharacterState
+	_check(defender_state.get_body_part_condition("left_arm") < 100.0, "melee strike damages the selected body location")
+	_check(health_before_blocked_strike - defender_state.health < Rules.strike_damage(100), "block reduces incoming strike damage without nullifying it")
+	var health_before_dodge := defender_state.health
+	_check(bool(defender.call("attempt_dodge", Vector3(0.0, 0.0, 1.0))), "defender can dodge independently of blocking")
+	_check(not bool(attacker.call("attempt_strike", defender, "torso")), "active dodge causes a melee strike to miss")
+	_check(is_equal_approx(defender_state.health, health_before_dodge), "dodged strike causes no location damage")
+
+	carrier.free()
+	handler.free()
+	low_agility_climber.free()
+	weak_puller.free()
+	climber.free()
+	attacker.free()
+	defender.free()
+	elevated_world.free()
+	test_world.free()
 
 func _test_trait_generation() -> void:
 	var generator_rng := RandomNumberGenerator.new()
@@ -96,6 +348,7 @@ func _test_trait_generation() -> void:
 
 func _run_tests() -> void:
 	_test_trait_generation()
+	_test_physical_actions()
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3.ZERO) == Vector2i.ZERO, "world origin maps to chunk zero")
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3(15.999, 0.0, -0.001)) == Vector2i(0, -1), "chunk conversion uses floor semantics across negative coordinates")
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3(16.0, 0.0, -16.0)) == Vector2i(1, -1), "exact chunk boundaries map consistently")
@@ -427,11 +680,59 @@ func _run_tests() -> void:
 
 	var baseline_profile := CharacterProfile.new()
 	_check(baseline_profile.get_strength() == 50 and baseline_profile.get_endurance() == 50 and baseline_profile.get_agility() == 50 and baseline_profile.get_constitution() == 50, "unassigned general physical traits use the neutral midpoint")
+
+	_check(is_equal_approx(CharacterState.endurance_fatigue_multiplier(0), 2.0), "zero Endurance doubles the baseline fatigue cost")
+	_check(is_equal_approx(CharacterState.endurance_fatigue_multiplier(50), 1.0), "Endurance 50 leaves baseline fatigue cost unchanged")
+	_check(is_equal_approx(CharacterState.endurance_fatigue_multiplier(100), 2.0 / 3.0), "maximum Endurance reduces baseline fatigue cost along the inverse curve")
+	var endurance_state := CharacterState.new()
+	_check(is_equal_approx(endurance_state.apply_exertion(3.0, 50), 3.0), "neutral Endurance adds the unmodified physical exertion cost")
+	endurance_state.fatigue = 0.0
+	_check(is_equal_approx(endurance_state.apply_exertion(3.0, 0), 6.0), "low Endurance increases fatigue from the same exertion")
+	endurance_state.fatigue = 0.0
+	_check(is_equal_approx(endurance_state.apply_exertion(3.0, 100), 2.0), "high Endurance reduces fatigue from the same exertion")
+	_check(is_equal_approx(endurance_state.recover_fatigue(1.0), 1.0) and is_equal_approx(endurance_state.fatigue, 1.0), "shared fatigue recovery reduces accumulated fatigue")
+
+	_check(is_equal_approx(CharacterState.constitution_resilience_multiplier(0), 1.5), "low Constitution increases adverse-condition accumulation and damage")
+	_check(is_equal_approx(CharacterState.constitution_resilience_multiplier(50), 1.0), "Constitution 50 leaves adverse-condition accumulation and damage unchanged")
+	_check(is_equal_approx(CharacterState.constitution_resilience_multiplier(100), 0.5), "high Constitution halves adverse-condition accumulation and damage")
+	_check(is_equal_approx(CharacterState.constitution_recovery_multiplier(0), 0.5), "low Constitution halves recovery")
+	_check(is_equal_approx(CharacterState.constitution_recovery_multiplier(50), 1.0), "Constitution 50 leaves recovery unchanged")
+	_check(is_equal_approx(CharacterState.constitution_recovery_multiplier(100), 1.5), "high Constitution increases recovery by 50 percent")
+	var low_constitution_state := CharacterState.new()
+	low_constitution_state.add_exposure(10.0, 0)
+	_check(is_equal_approx(low_constitution_state.exposure, 15.0), "low Constitution increases exposure accumulation")
+	low_constitution_state.reduce_exposure(10.0, 0)
+	_check(is_equal_approx(low_constitution_state.exposure, 10.0), "low Constitution slows exposure reduction")
+	var high_constitution_state := CharacterState.new()
+	high_constitution_state.add_exposure(10.0, 100)
+	_check(is_equal_approx(high_constitution_state.exposure, 5.0), "high Constitution reduces exposure accumulation")
+	high_constitution_state.reduce_exposure(2.0, 100)
+	_check(is_equal_approx(high_constitution_state.exposure, 2.0), "high Constitution accelerates exposure reduction")
+	low_constitution_state.apply_damage(20.0, 0)
+	_check(is_equal_approx(low_constitution_state.health, 70.0), "low Constitution increases damage received")
+	high_constitution_state.apply_damage(20.0, 100)
+	_check(is_equal_approx(high_constitution_state.health, 90.0), "high Constitution reduces damage received")
+	high_constitution_state.health = 50.0
+	high_constitution_state.heal(10.0, 100)
+	_check(is_equal_approx(high_constitution_state.health, 65.0), "high Constitution improves recovery from damage")
+
+
 	_check(is_equal_approx(baseline_profile.get_speed(), 1.4), "unassigned Speed uses the ordinary walking reference pace")
 
 	var assigned_profile := CharacterProfile.new()
 	_check(assigned_profile.set_innate_traits({"strength": 83, "endurance": 61, "agility": 42, "constitution": 95, "speed": 5.2}), "individual physical trait values pass validation")
 	_check(assigned_profile.get_strength() == 83 and assigned_profile.get_endurance() == 61 and assigned_profile.get_agility() == 42 and assigned_profile.get_constitution() == 95, "profile retains its individual integer physical values")
+
+	var low_agility_profile := CharacterProfile.new()
+	_check(low_agility_profile.set_innate_traits({"agility": 0}), "minimum Agility profile is accepted")
+	var neutral_agility_profile := CharacterProfile.new()
+	_check(neutral_agility_profile.set_innate_traits({"agility": 50}), "neutral Agility profile is accepted")
+	var high_agility_profile := CharacterProfile.new()
+	_check(high_agility_profile.set_innate_traits({"agility": 100}), "maximum Agility profile is accepted")
+	_check(is_equal_approx(low_agility_profile.get_turn_rate_degrees_per_second(), 90.0), "minimum Agility produces the slowest supported turn rate")
+	_check(is_equal_approx(neutral_agility_profile.get_turn_rate_degrees_per_second(), 180.0), "Agility 50 produces the neutral turn rate")
+	_check(is_equal_approx(high_agility_profile.get_turn_rate_degrees_per_second(), 270.0), "maximum Agility produces the fastest supported turn rate")
+
 	_check(is_equal_approx(assigned_profile.get_speed(), 5.2), "profile retains Speed as metres per second")
 
 	var other_profile := CharacterProfile.new()
@@ -446,9 +747,15 @@ func _run_tests() -> void:
 	var faster_meeple := Node3D.new()
 	faster_meeple.set_script(load("res://scripts/villager.gd"))
 	root.add_child(faster_meeple)
-	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75})
+	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75, "endurance": 25})
 	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
+	_check(is_equal_approx(float(faster_meeple.get("hop_duration")) + float(faster_meeple.get("landing_pause")), 0.55 / 4.0), "hop cycle duration preserves the assigned natural Speed")
+	_check(is_equal_approx(float(faster_meeple.get("hop_duration")) / (float(faster_meeple.get("hop_duration")) + float(faster_meeple.get("landing_pause"))), 0.77), "hop flight and landing proportions remain consistent across individual speeds")
 	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
+	faster_meeple.call("_apply_physical_exertion", 1.0)
+	_check(is_equal_approx(float(faster_meeple.get("character_state").get("fatigue")), 4.0 / 3.0), "Meeple breaking exertion uses its individual Endurance value")
+	faster_meeple.call("_apply_physical_exertion", 0.15)
+	_check(is_equal_approx(float(faster_meeple.get("character_state").get("fatigue")), 4.0 / 3.0 + 0.2), "light gathering exertion also uses the individual Endurance value")
 	faster_meeple.position = Vector3(100.0, 2.0, 100.0)
 	faster_meeple.call("_choose_new_target")
 	var distant_wander_target: Vector3 = faster_meeple.get("wander_target")
@@ -464,6 +771,26 @@ func _run_tests() -> void:
 	var agility_profile := CharacterProfile.new()
 	_check(agility_profile.set_innate_traits({"agility": 55}), "Agility can be assigned independently")
 	_check(agility_profile.get_agility() == 55, "character profile exposes baseline Agility as an integer")
+
+	var low_agility_meeple := Node3D.new()
+	low_agility_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(low_agility_meeple)
+	low_agility_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 301, {"agility": 0})
+	low_agility_meeple.set("wander_target", Vector3(10.0, 0.0, 0.0))
+	low_agility_meeple.call("_update_facing", 0.1)
+	low_agility_meeple.call("_start_hop")
+	var low_agility_hop_end: Vector3 = low_agility_meeple.get("hop_end")
+	var high_agility_meeple := Node3D.new()
+	high_agility_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(high_agility_meeple)
+	high_agility_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 302, {"agility": 100})
+	high_agility_meeple.set("wander_target", Vector3(10.0, 0.0, 0.0))
+	high_agility_meeple.call("_update_facing", 0.1)
+	high_agility_meeple.call("_start_hop")
+	var high_agility_hop_end: Vector3 = high_agility_meeple.get("hop_end")
+	_check(high_agility_hop_end.x > low_agility_hop_end.x, "high Agility redirects actual hop travel farther toward a new direction than low Agility")
+	low_agility_meeple.free()
+	high_agility_meeple.free()
 	var speed_profile := CharacterProfile.new()
 	_check(speed_profile.set_innate_traits({"speed": 3.6}), "Speed can be assigned independently")
 	_check(is_equal_approx(speed_profile.get_speed(), 3.6), "character profile exposes baseline Speed in metres per second")
@@ -536,9 +863,58 @@ func _run_tests() -> void:
 			first_pickup = child
 			break
 	var second_fiber := world.spawn_resource_pickup("plant_fiber", first_pickup.position + Vector3(0.2, 0.0, 0.2))
-	var collected := registry.attempt_pickup(first, first_pickup, 2)
-	_check(collected == 2, "stronger pickup batch collects two actual nearby pieces")
-	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only collected pieces enter inventory")
+	_check(registry.attempt_pickup(first, first_pickup) == 0, "loose resources cannot enter inventory before physical pickup")
+	first_pickup.set_meta("carried_by", first.character_id)
+	var collected := registry.attempt_pickup(first, first_pickup)
+	_check(collected == 1, "one physically lifted resource is stored per inventory operation")
+	second_fiber.set_meta("carried_by", first.character_id)
+	var collected_second := registry.attempt_pickup(first, second_fiber)
+	_check(collected_second == 1, "a second physical pickup stores one additional resource")
+	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only physically picked-up pieces enter inventory")
+
+	var inventory_limits := CharacterProfile.new()
+	_check(inventory_limits.add_inventory_item("stone"), "small stone fits the inventory")
+	_check(not inventory_limits.can_store_inventory_item("sticks"), "oversized sticks are excluded by item dimensions")
+	_check(not inventory_limits.can_store_inventory_item("wood"), "oversized wood pieces are excluded by item dimensions")
+	var weight_limited := CharacterProfile.new()
+	for _index in range(8):
+		weight_limited.add_inventory_item("stone")
+	_check(is_equal_approx(weight_limited.get_inventory_weight(), 4.8), "inventory tracks aggregate carried weight")
+	_check(not weight_limited.can_store_inventory_item("stone"), "inventory weight capacity blocks the next heavy stone")
+	var volume_limited := CharacterProfile.new()
+	for _index in range(35):
+		volume_limited.add_inventory_item("berries")
+	_check(is_equal_approx(volume_limited.get_inventory_volume(), 0.245), "inventory tracks aggregate occupied volume")
+	_check(not volume_limited.can_store_inventory_item("berries"), "inventory volume capacity blocks the next berry")
+	var slot_limited := CharacterProfile.new()
+	for material_id in ["berries", "plant_fiber", "stone", "clay", "seeds", "shells", "sand", "leaves"]:
+		slot_limited.add_inventory_item(material_id)
+	_check(slot_limited.get_inventory_slot_count() == 8, "inventory counts occupied material stacks as slots")
+	_check(not slot_limited.can_store_inventory_item("water"), "inventory slot capacity blocks a ninth material stack")
+	_check(slot_limited.can_store_inventory_item("berries"), "existing stack can accept items without consuming another slot")
+
+
+	world.world_knowledge = registry
+	var inventory_meeple := Node3D.new()
+	inventory_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(inventory_meeple)
+	inventory_meeple.call("setup", world, Vector3.ZERO, 208, {"strength": 100})
+	var storable_berry := world.spawn_resource_pickup("berries", Vector3(0.5, 0.0, 0.0))
+	_check(bool(inventory_meeple.call("attempt_pickup_into_inventory", storable_berry)), "Meeple physically lifts and stores a resource that fits inventory")
+	_check(int(inventory_meeple.get("character_profile").inventory.get("berries", 0)) == 1, "stored resource becomes one inventory stack item")
+	var oversized_sticks := world.spawn_resource_pickup("sticks", Vector3(0.5, 0.0, 0.0))
+	_check(not bool(inventory_meeple.call("attempt_pickup_into_inventory", oversized_sticks)), "oversized resource is lifted but cannot be stored")
+	_check((inventory_meeple.get("carried_objects") as Array).has(oversized_sticks) and oversized_sticks.get_parent() == inventory_meeple, "resource that fails inventory limits remains a carried world object")
+	inventory_meeple.free()
+
+	var weak_strength_meeple := Node3D.new()
+	weak_strength_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(weak_strength_meeple)
+	weak_strength_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 201, {"strength": 25})
+	var strong_strength_meeple := Node3D.new()
+	strong_strength_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(strong_strength_meeple)
+	strong_strength_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 202, {"strength": 75})
 
 	var tree := Node3D.new()
 	tree.set_meta("object_type_id", "tree")
@@ -547,17 +923,30 @@ func _run_tests() -> void:
 	tree.set_meta("break_resistance", 2.0)
 	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
 	world.add_child(tree)
-	var weak_attempt := registry.attempt_break(first, tree, 1.0)
+	var weak_attempt := registry.attempt_break(first, tree, float(weak_strength_meeple.call("_get_physical_strength")))
 	_check(not weak_attempt and str(tree.get_meta("break_stage")) == "standing_tree", "insufficient strength cannot knock down a tree")
-	var knockdown := registry.attempt_break(first, tree, 2.0)
+	var knockdown := registry.attempt_break(first, tree, float(strong_strength_meeple.call("_get_physical_strength")))
 	_check(knockdown and str(tree.get_meta("break_stage")) == "fallen_tree", "sufficient strength knocks down a tree without breaking it apart")
-	var fell_break := registry.attempt_break(first, tree, 2.0)
+	var fell_break := registry.attempt_break(first, tree, float(strong_strength_meeple.call("_get_physical_strength")))
 	_check(fell_break and tree.is_queued_for_deletion(), "fallen tree can be broken separately")
 	var wood_count := 0
 	for child in world.get_children():
 		if child is Node3D and str(child.get_meta("resource_material_id", "")) == "wood":
 			wood_count += 1
+
 	_check(wood_count == 3, "fallen tree releases its wood pieces")
+
+	var resistant_object := Node3D.new()
+	resistant_object.set_meta("object_type_id", "tree")
+	resistant_object.set_meta("discovery_instance_id", "resistant_break_test")
+	resistant_object.set_meta("break_stage", "fallen_tree")
+	resistant_object.set_meta("break_resistance", 2.0)
+	resistant_object.set_meta("break_yields", {"stone": 1})
+	world.add_child(resistant_object)
+	_check(not registry.attempt_break(first, resistant_object, 1.0), "insufficient Strength cannot break an object with a declared resistance")
+	_check(is_equal_approx(float(resistant_object.get_meta("break_resistance")), 2.0), "failed force attempt leaves the object's resistance unchanged")
+	_check(registry.attempt_break(first, resistant_object, 2.0), "sufficient Strength breaks a resistant object")
+
 
 	var food := Node3D.new()
 	food.set_meta("object_type_id", "food_test")
@@ -572,6 +961,29 @@ func _run_tests() -> void:
 	_check(is_equal_approx(state.hunger, 25.0), "eating applies the nutrition effect")
 	_check(first.knowledge["food_test"]["evidence"].size() == 1, "eating records individual evidence")
 
+	var low_constitution_profile := CharacterProfile.new()
+	_check(low_constitution_profile.set_innate_traits({"constitution": 0}), "low Constitution profile is accepted")
+	var high_constitution_profile := CharacterProfile.new()
+	_check(high_constitution_profile.set_innate_traits({"constitution": 100}), "high Constitution profile is accepted")
+	var low_constitution_food := Node3D.new()
+	low_constitution_food.set_meta("object_type_id", "food_test")
+	low_constitution_food.set_meta("discovery_instance_id", "low_constitution_food")
+	low_constitution_food.set_meta("consumption_effect", {"nutrition": 0.0, "damage": 20.0})
+	world.add_child(low_constitution_food)
+	var high_constitution_food := Node3D.new()
+	high_constitution_food.set_meta("object_type_id", "food_test")
+	high_constitution_food.set_meta("discovery_instance_id", "high_constitution_food")
+	high_constitution_food.set_meta("consumption_effect", {"nutrition": 0.0, "damage": 20.0})
+	world.add_child(high_constitution_food)
+	var low_constitution_health := CharacterState.new()
+	var high_constitution_health := CharacterState.new()
+	_check(registry.attempt_eat(low_constitution_profile, low_constitution_health, low_constitution_food), "low-Constitution Meeple can consume harmful food")
+	_check(registry.attempt_eat(high_constitution_profile, high_constitution_health, high_constitution_food), "high-Constitution Meeple can consume harmful food")
+	_check(is_equal_approx(low_constitution_health.health, 70.0) and is_equal_approx(high_constitution_health.health, 90.0), "Constitution changes the actual damage from the same harmful food")
+
+
+	weak_strength_meeple.free()
+	strong_strength_meeple.free()
 	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")

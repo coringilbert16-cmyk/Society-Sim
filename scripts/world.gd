@@ -171,6 +171,8 @@ func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id
 	pickup.set_meta("object_type_id", "material_" + material_id)
 	pickup.set_meta("discovery_instance_id", object_id)
 	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
+	if material_id == "berries":
+		pickup.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
 	pickup.add_to_group("perceivable")
 	pickup.add_to_group("resource_pickup")
 	parent.add_child(pickup)
@@ -209,6 +211,111 @@ func remove_dynamic_object(object: Node3D) -> void:
 		return
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
+
+
+func promote_world_object_to_dynamic(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var record := _dynamic_world_object_record(object)
+	if record.is_empty():
+		return
+	world_state_store.call("promote_world_object_to_dynamic", record)
+	object.add_to_group("dynamic_world_object")
+
+
+func register_dynamic_world_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var record := _dynamic_world_object_record(object)
+	if not record.is_empty():
+		world_state_store.call("register_dynamic_world_object", record)
+
+
+func update_dynamic_world_object_position(object: Node3D) -> void:
+	register_dynamic_world_object(object)
+
+
+func _dynamic_world_object_record(object: Node3D) -> Dictionary:
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	var type_id := str(object.get_meta("object_type_id", ""))
+	if object_id.is_empty() or type_id not in ["rock", "tree"]:
+		return {}
+	var record := {
+		"id": object_id,
+		"kind": "world_object",
+		"object_type_id": type_id,
+		"position": object.global_position,
+		"rotation": object.rotation,
+		"scale": object.scale,
+		"break_stage": str(object.get_meta("break_stage", "")),
+		"break_resistance": float(object.get_meta("break_resistance", 0.0)),
+		"break_yields": object.get_meta("break_yields", {}).duplicate(true),
+		"observation_data": object.get_meta("observation_data", {}).duplicate(true)
+	}
+	if object.has_meta("handling_mass"):
+		record["handling_mass"] = float(object.get_meta("handling_mass"))
+	if object is MeshInstance3D and object.mesh is BoxMesh:
+		record["mesh_size"] = (object.mesh as BoxMesh).size
+	return record
+
+
+func _instantiate_dynamic_world_object(record: Dictionary) -> Node3D:
+	var object_id := str(record.get("id", ""))
+	var type_id := str(record.get("object_type_id", ""))
+	var at: Vector3 = record.get("position", Vector3.ZERO)
+	var instance: Node3D
+	if type_id == "rock":
+		var rock := MeshInstance3D.new()
+		var rock_mesh := BoxMesh.new()
+		rock_mesh.size = record.get("mesh_size", Vector3(0.8, 0.7, 0.8))
+		rock.mesh = rock_mesh
+		rock.material_override = _material(Color(0.43, 0.46, 0.45))
+		rock.position = at
+		rock.set_meta("object_type_id", "rock")
+		rock.set_meta("break_yields", record.get("break_yields", {"stone": 2}))
+		instance = rock
+	elif type_id == "tree":
+		var saved_tree_scale: Vector3 = record.get("scale", Vector3.ONE)
+		instance = _add_tree(self, at, saved_tree_scale.x, "restored_" + object_id)
+		if instance == null:
+			return null
+	else:
+		return null
+	instance.set_meta("discovery_instance_id", object_id)
+	instance.set_meta("object_type_id", type_id)
+	instance.set_meta("observation_data", record.get("observation_data", {}))
+	instance.set_meta("break_stage", str(record.get("break_stage", "fallen_tree")))
+	instance.set_meta("break_resistance", float(record.get("break_resistance", 0.0)))
+	instance.set_meta("break_yields", record.get("break_yields", {}))
+	if record.has("handling_mass"):
+		instance.set_meta("handling_mass", float(record["handling_mass"]))
+	instance.rotation = record.get("rotation", Vector3.ZERO)
+	instance.scale = record.get("scale", Vector3.ONE)
+	instance.add_to_group("perceivable")
+	instance.add_to_group("dynamic_world_object")
+	if instance.get_parent() == null:
+		add_child(instance)
+	return instance
+
+
+func promote_resource_to_dynamic(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	world_state_store.call(
+		"promote_resource_to_dynamic",
+		str(object.get_meta("discovery_instance_id", "")),
+		str(object.get_meta("resource_material_id", "")),
+		object.global_position
+	)
+
+
+func set_world_object_carried(object_id: String, carried: bool, at: Vector3) -> void:
+	world_state_store.call("set_object_carried", object_id, carried, at)
+
+
+func update_dynamic_object_position(object_id: String, at: Vector3) -> void:
+	world_state_store.call("update_dynamic_object_position", object_id, at)
+
 
 func register_dynamic_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
@@ -459,11 +566,16 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictio
 			var position: Vector3 = record.get("position", Vector3.ZERO)
 			if WorldHexGridScript.world_to_hex(position) != cell:
 				continue
-			var pickup := _instantiate_resource_pickup(
-				self, str(record["id"]), str(record["material_id"]), position
-			)
-			if pickup != null:
-				live_objects.append(pickup)
+			if str(record.get("kind", "")) == "world_object":
+				var moved_object := _instantiate_dynamic_world_object(record)
+				if moved_object != null:
+					live_objects.append(moved_object)
+			else:
+				var pickup := _instantiate_resource_pickup(
+					self, str(record["id"]), str(record["material_id"]), position
+				)
+				if pickup != null:
+					live_objects.append(pickup)
 
 
 func _remember_hex(cell: Vector2i) -> void:
@@ -475,8 +587,15 @@ func _remember_hex(cell: Vector2i) -> void:
 		var object := object_variant as Node3D
 		if object == null or not is_instance_valid(object):
 			continue
+		if object.has_meta("carried_by"):
+			set_world_object_carried(
+				str(object.get_meta("discovery_instance_id", "")), true, object.global_position
+			)
+			continue
 		if object.is_in_group("resource_pickup"):
 			register_dynamic_object(object)
+		elif object.is_in_group("dynamic_world_object"):
+			register_dynamic_world_object(object)
 		else:
 			persist_object_state(object)
 			for child in object.find_children("*", "Node3D", true, false):
@@ -499,6 +618,27 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 		return
 	add_child(mesh)
 	cell_terrain_nodes[cell_id] = mesh
+
+
+func relocate_cell_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	for cell_id in cell_object_nodes.keys():
+		var live_objects: Array = cell_object_nodes[cell_id]
+		live_objects.erase(object)
+	var destination_cell := WorldHexGridScript.world_to_hex(object.global_position)
+	if world_hex_registry != null and str(world_hex_registry.call("get_cell_state", destination_cell)) == "active":
+		_track_cell_object(destination_cell, object)
+		return
+	# The destination is currently outside every active Meeple footprint.
+	# Persist the moved object and release its scene node until that cell is seen.
+	if object.is_in_group("resource_pickup"):
+		register_dynamic_object(object)
+	elif object.is_in_group("dynamic_world_object"):
+		register_dynamic_world_object(object)
+	else:
+		persist_object_state(object)
+	object.queue_free()
 
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
@@ -702,9 +842,13 @@ func _refresh_meeple_hud() -> void:
 			for injury in injuries:
 				injury_names.append(str(injury.get("name", injury.get("type", "Injury"))))
 			injury_text = ", ".join(injury_names)
-		hud_content.text = "HEALTH\n%.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nInjuries: %s" % [
+		var body_parts := PackedStringArray()
+		for part in ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]:
+			body_parts.append("%s %.0f%%" % [part.replace("_", " ").capitalize(), float(state.call("get_body_part_condition", part))])
+		hud_content.text = "HEALTH\n%.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nBODY PARTS\n%s\n\nInjuries: %s" % [
 			float(state.get("health")), float(state.get("hunger")), float(state.get("thirst")),
-			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")), injury_text
+			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")),
+			"\n".join(body_parts), injury_text
 		]
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")

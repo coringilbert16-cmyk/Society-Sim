@@ -56,6 +56,18 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		})
 		return true
 
+	# Any object may declare a force threshold. Standing trees use the
+	# threshold above to represent the force needed to knock them down;
+	# subsequent breaking (and other breakable objects) uses this shared check.
+	if stage != "standing_tree" and object.has_meta("break_resistance") and strength < resistance:
+		_record_discovery_evidence(profile, type_id, "breaking", {
+			"outcome": "insufficient_force",
+			"required_force": resistance,
+			"applied_force": strength,
+			"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+		})
+		return false
+
 	var yields: Dictionary = object.get_meta("break_yields", {})
 	if yields.is_empty():
 		_record_discovery_evidence(profile, type_id, "breaking", {
@@ -102,34 +114,23 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	return true
 
 
-func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
+## Store one resource only after the Meeple has physically lifted it.
+## Objects that fail inventory limits remain in the Meeple's carried load.
+func attempt_pickup(profile: CharacterProfile, object: Node3D) -> int:
 	if profile == null or not is_instance_valid(object):
 		return 0
 	var material_id := str(object.get_meta("resource_material_id", ""))
 	if material_id.is_empty():
 		return 0
-	var amount := 0
-	var world: Node = knowledge_registry.get_parent()
-	if world == null:
+	if str(object.get_meta("carried_by", "")) != profile.character_id:
 		return 0
-	for candidate in world.find_children("*", "Node3D", true, false):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if not candidate.is_in_group("resource_pickup"):
-			continue
-		if str(candidate.get_meta("resource_material_id", "")) != material_id:
-			continue
-		if candidate.global_position.distance_to(object.global_position) > 1.25:
-			continue
-		if world.has_method("remove_dynamic_object"):
-			world.call("remove_dynamic_object", candidate)
-		candidate.queue_free()
-		amount += 1
-		if amount >= maxi(1, maximum_items):
-			break
-	if amount > 0:
-		profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
-	return amount
+	if not profile.add_inventory_item(material_id):
+		return 0
+	var world: Node = knowledge_registry.get_parent()
+	if world != null and world.has_method("remove_dynamic_object"):
+		world.call("remove_dynamic_object", object)
+	object.queue_free()
+	return 1
 
 
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
@@ -154,7 +155,7 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 	var poisonous := bool(effect.get("poisonous", damage > 0.0))
 	state.hunger = maxf(0.0, state.hunger - nutrition)
 	if damage > 0.0:
-		state.apply_damage(damage)
+		state.apply_damage(damage, profile.get_constitution())
 
 	var outcome := "no_nutritional_effect"
 	if damage > 0.0 and nutrition > 0.0:

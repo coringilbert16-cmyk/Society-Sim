@@ -174,6 +174,20 @@ func _test_physical_actions() -> void:
 	var weak_pull_start := heavy_rock.global_position
 	var weak_pull_distance := float(weak_puller.call("attempt_pull_object", heavy_rock, 1.0))
 	_check(weak_pull_distance < pulled_distance and weak_pull_distance > 0.0, "higher Strength produces more progress pulling the same rock")
+
+	var liftable_rock := Node3D.new()
+	liftable_rock.set_meta("object_type_id", "rock")
+	liftable_rock.set_meta("handling_mass", 10.0)
+	test_world.add_child(liftable_rock)
+	_check(bool(carrier.call("attempt_lift_object", liftable_rock)), "high-Strength Meeple can lift a rock within its capacity")
+	_check(bool(carrier.call("drop_carried_object", liftable_rock)), "lifted rock can be dropped without losing its identity")
+	var berry_resource := Node3D.new()
+	berry_resource.set_meta("resource_material_id", "berries")
+	berry_resource.set_meta("discovery_instance_id", "carry_berry_test")
+	test_world.add_child(berry_resource)
+	_check(bool(carrier.call("attempt_lift_object", berry_resource)), "Meeple can lift a food resource as well as construction materials")
+	_check(bool(carrier.call("drop_carried_object", berry_resource)), "food resource can be dropped after carrying")
+
 	var fallen_log := Node3D.new()
 	fallen_log.set_meta("break_stage", "fallen_tree")
 	test_world.add_child(fallen_log)

@@ -376,6 +376,24 @@ func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 	return fruit_candidate if fruit_candidate != null else nearest
 
 
+## Detach a resource from its source object before it becomes independently
+## movable. Berry bushes reduce their stored berry count when a berry is removed.
+func _prepare_resource_for_world(object: Node3D) -> void:
+	if not object.has_meta("resource_material_id") or object.is_in_group("resource_pickup"):
+		return
+	var source_parent := object.get_parent()
+	if source_parent != null and source_parent.has_method("harvest"):
+		source_parent.call("harvest", 1)
+		if world.has_method("persist_object_state"):
+			world.call("persist_object_state", source_parent)
+	if source_parent != null and source_parent != world:
+		object.reparent(world, true)
+	object.add_to_group("perceivable")
+	object.add_to_group("resource_pickup")
+	if world.has_method("promote_resource_to_dynamic"):
+		world.call("promote_resource_to_dynamic", object)
+
+
 ## Lift a world object into this Meeple's carried load. Resource pickups of any
 ## material, rocks, and fallen trees share the same mass/capacity contract.
 func attempt_lift_object(object: Node3D) -> bool:
@@ -393,6 +411,9 @@ func attempt_lift_object(object: Node3D) -> bool:
 	if current_load + mass > PhysicalActionRulesScript.lifting_capacity(character_profile.get_strength()) * _get_arm_efficiency():
 		return false
 	var original_parent := object.get_parent()
+	if object.has_meta("resource_material_id") and not object.is_in_group("resource_pickup"):
+		_prepare_resource_for_world(object)
+		original_parent = world
 	if original_parent == null:
 		return false
 	object.set_meta("_carry_original_parent", original_parent)
@@ -451,6 +472,7 @@ func drop_carried_object(object: Node3D = null) -> bool:
 func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> float:
 	if object == null or not is_instance_valid(object) or object == self or object.is_in_group("meeple"):
 		return 0.0
+	_prepare_resource_for_world(object)
 	var mass := PhysicalActionRulesScript.handling_mass(object)
 	if is_inf(mass) or mass <= 0.0:
 		return 0.0

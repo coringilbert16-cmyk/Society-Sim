@@ -8,6 +8,18 @@ var dynamic_objects: Dictionary = {}
 var next_dynamic_id := 1
 
 
+func promote_resource_to_dynamic(object_id: String, material_id: String, position: Vector3) -> void:
+	if object_id.is_empty() or material_id.is_empty():
+		return
+	object_states.erase(object_id)
+	removed_objects.erase(object_id)
+	dynamic_objects[object_id] = {
+		"id": object_id,
+		"material_id": material_id,
+		"position": position
+	}
+
+
 func set_object_carried(object_id: String, carried: bool, position: Vector3) -> void:
 	if object_id.is_empty():
 		return

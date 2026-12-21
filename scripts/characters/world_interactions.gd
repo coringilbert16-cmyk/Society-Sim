@@ -166,7 +166,7 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 	var poisonous := bool(effect.get("poisonous", damage > 0.0))
 	state.hunger = maxf(0.0, state.hunger - nutrition)
 	if damage > 0.0:
-		state.apply_damage(damage)
+		state.apply_damage(damage, profile.get_constitution())
 
 	var outcome := "no_nutritional_effect"
 	if damage > 0.0 and nutrition > 0.0:

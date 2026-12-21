@@ -664,9 +664,9 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	for tab in ["health", "stats", "activity"]:
+	for tab in ["health", "stats", "inventory", "activity"]:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity"}[tab]
+		tab_button.text = {"health": "Health", "stats": "Stats", "inventory": "Inventory", "activity": "Activity"}[tab]
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_change_hud_tab.bind(tab))
 		tabs.add_child(tab_button)
@@ -714,6 +714,24 @@ func _refresh_meeple_hud() -> void:
 				lines.append("Speed: %.2f m/s" % float(value))
 			else:
 				lines.append("%s: %s / 100" % [trait_id.capitalize(), str(value)])
+		hud_content.text = "\n".join(lines)
+	elif active_hud_tab == "inventory":
+		var inventory: Dictionary = profile.get("inventory")
+		var material_ids: Array = inventory.keys()
+		material_ids.sort()
+		var lines := PackedStringArray(["INVENTORY"])
+		if material_ids.is_empty():
+			lines.append("No items carried.")
+		else:
+			for material_variant in material_ids:
+				var material_id := str(material_variant)
+				var quantity := int(inventory.get(material_id, 0))
+				if quantity <= 0:
+					continue
+				var display_name := material_id.replace("_", " ").capitalize()
+				lines.append("%s    ×%d" % [display_name, quantity])
+			if lines.size() == 1:
+				lines.append("No items carried.")
 		hud_content.text = "\n".join(lines)
 	else:
 		var history: Array = profile.get("activity_history")

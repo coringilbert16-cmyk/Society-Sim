@@ -76,6 +76,12 @@ func _process(delta: float) -> void:
 	character_state.advance_time(delta)
 	wander_clock -= delta
 	interaction_clock = maxf(0.0, interaction_clock - delta)
+	if not carried_objects.is_empty():
+		var carried_mass := 0.0
+		for carried in carried_objects:
+			if is_instance_valid(carried):
+				carried_mass += PhysicalActionRulesScript.handling_mass(carried)
+			_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("carry", carried_mass) * delta)
 	block_window_remaining = maxf(0.0, block_window_remaining - delta)
 	dodge_window_remaining = maxf(0.0, dodge_window_remaining - delta)
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
@@ -542,8 +548,13 @@ func attempt_strike(target: Node3D, location: String = "torso") -> bool:
 	if global_position.distance_to(target.global_position) > 1.8:
 		return false
 	if float(target.get("dodge_window_remaining")) > 0.0:
-		_record_activity("Strike missed")
-		return false
+		var target_profile_for_dodge := target.get("character_profile") as CharacterProfile
+		var dodge_roll := float(posmod(abs(target.villager_id - villager_id) * 13 + combat_action_sequence * 29, 100)) / 100.0
+		var dodge_chance := PhysicalActionRulesScript.dodge_success_probability(target_profile_for_dodge.get_agility(), character_profile.get_strength())
+		target.set("dodge_window_remaining", 0.0)
+		if dodge_roll < dodge_chance:
+			_record_activity("Strike missed")
+			return false
 	var target_state := target.get("character_state") as CharacterState
 	var target_profile := target.get("character_profile") as CharacterProfile
 	if target_state == null or target_profile == null:

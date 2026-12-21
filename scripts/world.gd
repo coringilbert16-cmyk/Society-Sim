@@ -211,6 +211,17 @@ func remove_dynamic_object(object: Node3D) -> void:
 	world_state_store.call("remove_dynamic_object", object_id)
 
 
+func promote_resource_to_dynamic(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	world_state_store.call(
+		"promote_resource_to_dynamic",
+		str(object.get_meta("discovery_instance_id", "")),
+		str(object.get_meta("resource_material_id", "")),
+		object.global_position
+	)
+
+
 func set_world_object_carried(object_id: String, carried: bool, at: Vector3) -> void:
 	world_state_store.call("set_object_carried", object_id, carried, at)
 

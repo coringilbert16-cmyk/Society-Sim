@@ -273,7 +273,8 @@ func _instantiate_dynamic_world_object(record: Dictionary) -> Node3D:
 		rock.set_meta("break_yields", record.get("break_yields", {"stone": 2}))
 		instance = rock
 	elif type_id == "tree":
-		instance = _add_tree(self, at, float(record.get("scale", 1.0)), "restored_" + object_id)
+		var saved_tree_scale: Vector3 = record.get("scale", Vector3.ONE)
+		instance = _add_tree(self, at, saved_tree_scale.x, "restored_" + object_id)
 		if instance == null:
 			return null
 	else:

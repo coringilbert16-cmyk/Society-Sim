@@ -673,10 +673,8 @@ func _run_tests() -> void:
 	state_store.free()
 
 	var physical_traits := TraitCatalog.get_trait_ids("physical")
-	var perception_traits := TraitCatalog.get_trait_ids("perception")
-	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "Strength, Endurance, Agility, Constitution, and Speed are physical traits")
-	_check(not physical_traits.has("sight") and not physical_traits.has("hearing") and not physical_traits.has("smell"), "sensory traits are not classified as physical")
-	_check(perception_traits.has("sight") and perception_traits.has("hearing") and perception_traits.has("smell"), "Sight, Hearing, and Smell belong to Perception")
+	_check(physical_traits.size() == 5 and physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "the active trait catalog contains only the five implemented physical traits")
+	_check(TraitCatalog.get_trait_ids().size() == 5 and not TraitCatalog.has_trait("sight") and not TraitCatalog.has_trait("hearing") and not TraitCatalog.has_trait("smell"), "unimplemented non-physical traits are absent from the active catalog")
 
 	var baseline_profile := CharacterProfile.new()
 	_check(baseline_profile.get_strength() == 50 and baseline_profile.get_endurance() == 50 and baseline_profile.get_agility() == 50 and baseline_profile.get_constitution() == 50, "unassigned general physical traits use the neutral midpoint")

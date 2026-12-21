@@ -209,7 +209,7 @@ func _run_tests() -> void:
 	var origin_cell := Vector2i(-4, 7)
 	var radius_one: Array[Vector2i] = hex_grid.hex_footprint(origin_cell, 1)
 	_check(radius_one.size() == 7, "hex reveal footprint has the expected seven cells at radius one")
-	_check(hex_grid.world_to_hex(hex_grid.cell_center(origin_cell)) == origin_cell, "hex cell centers round-trip at signed coordinates")
+	_check(hex_grid.world_to_hex(Vector3(hex_grid.cell_center(origin_cell).x, 0.0, hex_grid.cell_center(origin_cell).y)) == origin_cell, "hex cell centers round-trip at signed coordinates")
 	var first_footprint: Array[Vector2i] = hex_grid.hex_footprint(origin_cell, 1)
 	var second_center := origin_cell + Vector2i(1, 0)
 	var second_footprint: Array[Vector2i] = hex_grid.hex_footprint(second_center, 1)

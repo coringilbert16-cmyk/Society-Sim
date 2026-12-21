@@ -6,6 +6,7 @@ const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generat
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldScript = preload("res://scripts/world.gd")
+const WorldHexGenerationQueueScript = preload("res://scripts/world_hex_generation_queue.gd")
 
 class TestWorld:
 	extends Node3D
@@ -131,6 +132,21 @@ func _run_tests() -> void:
 	_check(hex_registry.get_cell_state(overlap_cell) == "remembered", "a discovered cell becomes remembered after its final owner leaves")
 	_check(hex_registry.get_discovered_cell_count() == discovered_before_release, "discovery history persists after all active owners leave")
 	_check(hex_registry.get_cell_state(Vector2i(1000, -1000)) == "unknown", "unvisited signed world cells remain unknown")
+
+	var generation_queue := WorldHexGenerationQueueScript.new()
+	generation_queue.request(Vector2i(10, 0), true)
+	generation_queue.request(Vector2i(2, 0), true)
+	generation_queue.request(Vector2i(-1, 0), false)
+	_check(generation_queue.get_pending_count() == 3, "hex generation queue coalesces work by unique cell")
+	var nearest_request: Dictionary = generation_queue.pop_nearest([Vector2i.ZERO])
+	_check(nearest_request["cell"] == Vector2i(-1, 0) and not bool(nearest_request["active"]), "generation queue selects the nearest requested cell first")
+	var reprioritized_request: Dictionary = generation_queue.pop_nearest([Vector2i(2, 0)])
+	_check(reprioritized_request["cell"] == Vector2i(2, 0), "moving Meeple centers reprioritize queued generation work")
+	generation_queue.request(Vector2i(10, 0), false)
+	var coalesced_request: Dictionary = generation_queue.pop_nearest([Vector2i(10, 0)])
+	_check(coalesced_request["cell"] == Vector2i(10, 0) and not bool(coalesced_request["active"]), "latest visibility state replaces stale pending work for a cell")
+	_check(generation_queue.get_pending_count() == 0, "generation queue drains without retaining completed requests")
+
 
 	var terrain_generator_a := WorldTerrainGeneratorScript.new()
 	terrain_generator_a.configure(481516)

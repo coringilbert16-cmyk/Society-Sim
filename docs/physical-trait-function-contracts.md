@@ -33,7 +33,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 
 ### Endurance
 - Scales fatigue cost for sustained physical exertion using a bounded inverse curve: rating 50 is neutral; 0 doubles baseline cost; 100 reduces it to two-thirds.
-- Existing breaking attempts and loose-resource gathering apply base fatigue costs scaled by the Meeple's Endurance.
+- Breaking attempts apply base fatigue costs scaled by Endurance. Loose-resource inventory pickup now uses the shared lift exertion cost, also scaled by Endurance.
 - `CharacterState` exposes shared exertion and fatigue-recovery methods; recovery is not yet wired to an in-game rest action.
 - Applies to exertion from striking and blocking. Harvesting and resisting remain explicitly deferred.
 - Does not replace Strength's force contribution.

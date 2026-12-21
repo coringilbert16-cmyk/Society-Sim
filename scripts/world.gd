@@ -25,6 +25,7 @@ var berry_material: StandardMaterial3D
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
+var last_reconciled_meeple_centers: Dictionary = {}
 var terrain_generator: RefCounted
 var chunk_manager: Node3D
 var world_state_store: Node
@@ -36,6 +37,7 @@ var hex_generation_queue: RefCounted
 var cell_terrain_nodes: Dictionary = {}
 var cell_object_nodes: Dictionary = {}
 var environment_records_by_chunk: Dictionary = {}
+var environment_records_by_cell: Dictionary = {}
 
 
 func _ready() -> void:
@@ -335,17 +337,25 @@ func _material(color: Color) -> StandardMaterial3D:
 func _update_hex_visibility() -> void:
 	if world_hex_registry == null or hex_generation_queue == null:
 		return
-	var footprints: Dictionary = {}
-	var centers: Array[Vector2i] = []
+	var current_centers: Dictionary = {}
 	for meeple in get_tree().get_nodes_in_group("meeple"):
 		if not meeple is Node3D or not is_instance_valid(meeple):
 			continue
 		var meeple_node := meeple as Node3D
-		var center := WorldHexGridScript.world_to_hex(meeple_node.global_position)
-		centers.append(center)
 		var stable_id := str(meeple_node.get_meta("discovery_instance_id", meeple_node.name))
-		footprints[stable_id] = WorldHexGridScript.hex_footprint(center, reveal_radius_hexes)
+		current_centers[stable_id] = WorldHexGridScript.world_to_hex(meeple_node.global_position)
+
+	# Meeples usually remain in the same hex for many frames. Avoid rebuilding
+	# every full reveal footprint and reconciling all ownership until one moves.
+	if current_centers == last_reconciled_meeple_centers:
+		return
+
+	var footprints: Dictionary = {}
+	for owner_id in current_centers:
+		var center: Vector2i = current_centers[owner_id]
+		footprints[owner_id] = WorldHexGridScript.hex_footprint(center, reveal_radius_hexes)
 	var transitions: Dictionary = world_hex_registry.call("reconcile_active_footprints", footprints)
+	last_reconciled_meeple_centers = current_centers.duplicate()
 	for cell in transitions.get("activated", []):
 		hex_generation_queue.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
@@ -394,16 +404,24 @@ func _activate_hex(cell: Vector2i) -> void:
 		var chunk_coordinate: Vector2i = chunk_variant
 		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
 		if not environment_records_by_chunk.has(chunk_key):
-			environment_records_by_chunk[chunk_key] = WorldGenerationScript.generate_environment_records(
+			var generated_records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
 				WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
 			)
-		for record_variant in environment_records_by_chunk[chunk_key]:
-			var record: Dictionary = record_variant
-			if WorldHexGridScript.world_to_hex(record["position"]) != cell:
-				continue
-			var object := create_chunk_environment_object(self, record)
-			if object != null:
-				live_objects.append(object)
+			environment_records_by_chunk[chunk_key] = generated_records
+			# Index each deterministic record by its owning hex once, rather
+			# than rescanning neighboring chunk arrays for every activated hex.
+			for generated_record in generated_records:
+				var record_cell: Vector2i = WorldHexGridScript.world_to_hex(generated_record["position"])
+				var record_cell_id := WorldHexGridScript.cell_id(record_cell)
+				if not environment_records_by_cell.has(record_cell_id):
+					environment_records_by_cell[record_cell_id] = []
+				environment_records_by_cell[record_cell_id].append(generated_record)
+
+	for record_variant in environment_records_by_cell.get(cell_id, []):
+		var record: Dictionary = record_variant
+		var object := create_chunk_environment_object(self, record)
+		if object != null:
+			live_objects.append(object)
 		_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
 
 func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:

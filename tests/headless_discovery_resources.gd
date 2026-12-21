@@ -160,7 +160,12 @@ func _test_physical_actions() -> void:
 
 
 	const HexGridForHandling = preload("res://scripts/world_hex_grid.gd")
+	const HexRegistryForHandling = preload("res://scripts/world_hex_registry.gd")
 	var relocation_world := WorldScript.new()
+	var active_registry := HexRegistryForHandling.new()
+	var destination_cell := HexGridForHandling.world_to_hex(Vector3(4.0, 0.0, 0.0))
+	active_registry.reconcile_active_footprints({"test_owner": [Vector2i.ZERO, destination_cell]})
+	relocation_world.set("world_hex_registry", active_registry)
 	var relocated_object := Node3D.new()
 	root.add_child(relocated_object)
 	relocated_object.global_position = Vector3.ZERO

@@ -27,6 +27,28 @@ func advance_time(delta: float) -> void:
 	thirst = clampf(thirst + thirst_rate_per_second * delta, 0.0, 100.0)
 
 
+## Endurance 50 is neutral. The inverse relationship is bounded: 0 => 2x
+## fatigue cost, 50 => 1x, and 100 => 2/3x.
+static func endurance_fatigue_multiplier(endurance: int) -> float:
+	return 100.0 / (50.0 + float(clampi(endurance, 0, 100)))
+
+
+## Applies fatigue from a physical action using the individual's Endurance.
+## Returns the actual fatigue added after clamping to the 0–100 state range.
+func apply_exertion(base_fatigue: float, endurance: int) -> float:
+	var before := fatigue
+	var cost := maxf(base_fatigue, 0.0) * endurance_fatigue_multiplier(endurance)
+	fatigue = clampf(fatigue + cost, 0.0, 100.0)
+	return fatigue - before
+
+
+## Rest/recovery systems can reduce fatigue through this shared state API.
+func recover_fatigue(amount: float) -> float:
+	var before := fatigue
+	fatigue = clampf(fatigue - maxf(amount, 0.0), 0.0, 100.0)
+	return before - fatigue
+
+
 func add_exposure(amount: float) -> void:
 	exposure = clampf(exposure + amount, 0.0, 100.0)
 

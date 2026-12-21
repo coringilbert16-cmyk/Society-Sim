@@ -529,6 +529,24 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 	cell_terrain_nodes[cell_id] = mesh
 
 
+## Return only live objects owned by active hexes, avoiding a scene-wide
+## group scan. The final distance filter keeps vision work local to its observer.
+func get_active_perceivable_objects_near(observer_position: Vector3, max_distance: float) -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	var max_distance_squared := max_distance * max_distance
+	for objects_variant in cell_object_nodes.values():
+		var objects: Array = objects_variant
+		for object_variant in objects:
+			var object := object_variant as Node3D
+			if object == null or not is_instance_valid(object) or not object.is_in_group("perceivable"):
+				continue
+			var offset := object.global_position - observer_position
+			offset.y = 0.0
+			if offset.length_squared() <= max_distance_squared:
+				result.append(object)
+	return result
+
+
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
 	if object == null:
 		return

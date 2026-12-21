@@ -5,6 +5,7 @@ const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
+const WorldScript = preload("res://scripts/world.gd")
 
 class TestWorld:
 	extends Node3D
@@ -210,6 +211,31 @@ func _run_tests() -> void:
 		active_hex.free()
 	if remembered_hex != null:
 		remembered_hex.free()
+
+	# Exercise the runtime presentation lifecycle without starting the full simulation.
+	var visibility_world := WorldScript.new() as Node3D
+	visibility_world.terrain_generator = terrain_generator_a
+	var visibility_terrain := terrain_script.new() as Node3D
+	visibility_world.voxel_terrain = visibility_terrain
+	visibility_world.add_child(visibility_terrain)
+	visibility_world.world_state_store = WorldStateStoreScript.new() as Node
+	visibility_world.add_child(visibility_world.world_state_store)
+	var lifecycle_cell := Vector2i(100000, -100000)
+	visibility_world.call("_activate_hex", lifecycle_cell)
+	var lifecycle_id: String = WorldHexGridScript.cell_id(lifecycle_cell)
+	var active_lifecycle_mesh: MeshInstance3D = visibility_world.cell_terrain_nodes.get(lifecycle_id)
+	_check(active_lifecycle_mesh != null and active_lifecycle_mesh.mesh != null, "runtime activation creates terrain for an individual discovered hex")
+	_check(visibility_world.cell_object_nodes.has(lifecycle_id), "runtime activation creates a per-hex live-object ownership record")
+	var active_lifecycle_material: Material = active_lifecycle_mesh.material_override if active_lifecycle_mesh != null else null
+	visibility_world.call("_remember_hex", lifecycle_cell)
+	var remembered_lifecycle_mesh: MeshInstance3D = visibility_world.cell_terrain_nodes.get(lifecycle_id)
+	_check(remembered_lifecycle_mesh != null and remembered_lifecycle_mesh.mesh != null, "deactivation retains terrain as remembered map geometry")
+	_check(remembered_lifecycle_mesh != null and remembered_lifecycle_mesh.material_override != active_lifecycle_material, "deactivation replaces active terrain with the dimmed remembered material")
+	_check(not visibility_world.cell_object_nodes.has(lifecycle_id), "deactivation releases the cell's live-object ownership list")
+	visibility_world.call("_activate_hex", lifecycle_cell)
+	var reactivated_lifecycle_mesh: MeshInstance3D = visibility_world.cell_terrain_nodes.get(lifecycle_id)
+	_check(reactivated_lifecycle_mesh != null and reactivated_lifecycle_mesh.material_override != remembered_lifecycle_mesh.material_override, "re-entering a remembered hex restores its active terrain presentation")
+	visibility_world.free()
 	var test_chunk_world := TestChunkWorld.new()
 	root.add_child(test_chunk_world)
 	var chunk_manager := WorldChunkManagerScript.new()

@@ -18,6 +18,7 @@ const WORLD_SEED := 481516
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 ## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
+@export_range(1, 100, 1) var initial_meeple_count: int = 5
 @export var meeple_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
 var berry_material: StandardMaterial3D
@@ -293,7 +294,7 @@ func _voxel_material() -> StandardMaterial3D:
 
 
 func _create_meeples() -> void:
-	for i in range(30):
+	for i in range(initial_meeple_count):
 		var meeple := Node3D.new()
 		meeple.name = "Meeple_%02d" % (i + 1)
 		meeple.set_script(MeepleScript)

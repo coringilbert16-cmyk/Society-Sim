@@ -25,6 +25,7 @@ var berry_material: StandardMaterial3D
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
+var last_reconciled_meeple_centers: Dictionary = {}
 var terrain_generator: RefCounted
 var chunk_manager: Node3D
 var world_state_store: Node
@@ -335,17 +336,25 @@ func _material(color: Color) -> StandardMaterial3D:
 func _update_hex_visibility() -> void:
 	if world_hex_registry == null or hex_generation_queue == null:
 		return
-	var footprints: Dictionary = {}
-	var centers: Array[Vector2i] = []
+	var current_centers: Dictionary = {}
 	for meeple in get_tree().get_nodes_in_group("meeple"):
 		if not meeple is Node3D or not is_instance_valid(meeple):
 			continue
 		var meeple_node := meeple as Node3D
-		var center := WorldHexGridScript.world_to_hex(meeple_node.global_position)
-		centers.append(center)
 		var stable_id := str(meeple_node.get_meta("discovery_instance_id", meeple_node.name))
-		footprints[stable_id] = WorldHexGridScript.hex_footprint(center, reveal_radius_hexes)
+		current_centers[stable_id] = WorldHexGridScript.world_to_hex(meeple_node.global_position)
+
+	# Meeples usually remain in the same hex for many frames. Avoid rebuilding
+	# every full reveal footprint and reconciling all ownership until one moves.
+	if current_centers == last_reconciled_meeple_centers:
+		return
+
+	var footprints: Dictionary = {}
+	for owner_id in current_centers:
+		var center: Vector2i = current_centers[owner_id]
+		footprints[owner_id] = WorldHexGridScript.hex_footprint(center, reveal_radius_hexes)
 	var transitions: Dictionary = world_hex_registry.call("reconcile_active_footprints", footprints)
+	last_reconciled_meeple_centers = current_centers.duplicate()
 	for cell in transitions.get("activated", []):
 		hex_generation_queue.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):

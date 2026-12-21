@@ -609,7 +609,7 @@ func _unindex_cell_perceivable_objects(cell_id: String) -> void:
 		var object := object_variant as Node3D
 		if object == null or not is_instance_valid(object):
 			continue
-		var bucket_key := _perceivable_bucket_key(object.global_position)
+		var bucket_key := _perceivable_bucket_key(_get_perceivable_object_position(object))
 		if not perceivable_objects_by_bucket.has(bucket_key):
 			continue
 		var bucket: Dictionary = perceivable_objects_by_bucket[bucket_key]

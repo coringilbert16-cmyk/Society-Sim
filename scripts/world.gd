@@ -211,6 +211,10 @@ func remove_dynamic_object(object: Node3D) -> void:
 	world_state_store.call("remove_dynamic_object", object_id)
 
 
+func set_world_object_carried(object_id: String, carried: bool, at: Vector3) -> void:
+	world_state_store.call("set_object_carried", object_id, carried, at)
+
+
 func update_dynamic_object_position(object_id: String, at: Vector3) -> void:
 	world_state_store.call("update_dynamic_object_position", object_id, at)
 

@@ -303,6 +303,7 @@ func _run_tests() -> void:
 
 	# Spatial vision lookup excludes active objects in distant world buckets.
 	var spatial_world := Node3D.new()
+	root.add_child(spatial_world)
 	spatial_world.set_script(load("res://scripts/world.gd"))
 	var nearby_object := Node3D.new()
 	nearby_object.add_to_group("perceivable")

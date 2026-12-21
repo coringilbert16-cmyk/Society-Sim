@@ -394,6 +394,15 @@ func _prepare_resource_for_world(object: Node3D) -> void:
 		world.call("promote_resource_to_dynamic", object)
 
 
+func _prepare_world_object_for_movement(object: Node3D) -> void:
+	if str(object.get_meta("object_type_id", "")) not in ["rock", "tree"]:
+		return
+	if object.is_in_group("dynamic_world_object"):
+		return
+	if world.has_method("promote_world_object_to_dynamic"):
+		world.call("promote_world_object_to_dynamic", object)
+
+
 ## Lift a world object into this Meeple's carried load. Resource pickups of any
 ## material, rocks, and fallen trees share the same mass/capacity contract.
 func attempt_lift_object(object: Node3D) -> bool:
@@ -413,6 +422,9 @@ func attempt_lift_object(object: Node3D) -> bool:
 	var original_parent := object.get_parent()
 	if object.has_meta("resource_material_id") and not object.is_in_group("resource_pickup"):
 		_prepare_resource_for_world(object)
+		original_parent = world
+	elif str(object.get_meta("object_type_id", "")) in ["rock", "tree"]:
+		_prepare_world_object_for_movement(object)
 		original_parent = world
 	if original_parent == null:
 		return false
@@ -456,8 +468,10 @@ func drop_carried_object(object: Node3D = null) -> bool:
 	var object_id := str(target.get_meta("discovery_instance_id", ""))
 	if world.has_method("set_world_object_carried"):
 		world.call("set_world_object_carried", object_id, false, target.global_position)
-	if target.has_meta("resource_material_id") and world.has_method("update_dynamic_object_position"):
+	if target.is_in_group("resource_pickup") and world.has_method("update_dynamic_object_position"):
 		world.call("update_dynamic_object_position", object_id, target.global_position)
+	elif target.is_in_group("dynamic_world_object") and world.has_method("register_dynamic_world_object"):
+		world.call("register_dynamic_world_object", target)
 	elif world.has_method("persist_object_state"):
 		world.call("persist_object_state", target)
 	if world.has_method("relocate_cell_object"):
@@ -486,8 +500,10 @@ func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> fl
 	destination.y = world.get_terrain_height(destination.x, destination.z) + 0.15
 	object.global_position = destination
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
-	if object.has_meta("resource_material_id") and world.has_method("update_dynamic_object_position"):
+	if object.is_in_group("resource_pickup") and world.has_method("update_dynamic_object_position"):
 		world.call("update_dynamic_object_position", object_id, destination)
+	elif object.is_in_group("dynamic_world_object") and world.has_method("update_dynamic_world_object_position"):
+		world.call("update_dynamic_world_object_position", object)
 	elif world.has_method("persist_object_state"):
 		world.call("persist_object_state", object)
 	if world.has_method("relocate_cell_object"):

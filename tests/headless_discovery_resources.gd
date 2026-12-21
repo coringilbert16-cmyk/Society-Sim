@@ -82,6 +82,106 @@ func _check(condition: bool, message: String) -> void:
 
 
 
+
+class ElevatedTestWorld:
+	extends Node3D
+
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 1.0
+
+
+func _test_physical_actions() -> void:
+	const Rules = preload("res://scripts/characters/physical_action_rules.gd")
+	_check(is_equal_approx(Rules.handling_mass(Node3D.new()), INF) == false, "untyped generic nodes are not considered liftable")
+	_check(is_equal_approx(Rules.lifting_capacity(0), 0.5) and is_equal_approx(Rules.lifting_capacity(100), 12.5), "Strength changes lifting capacity")
+	_check(Rules.jump_horizontal_limit(100) > Rules.jump_horizontal_limit(0), "Agility changes intentional jump reach")
+	_check(Rules.climb_vertical_limit(100) > Rules.climb_vertical_limit(0), "Agility changes climbing limit")
+	_check(Rules.dodge_distance(100) > Rules.dodge_distance(0), "Agility changes deliberate dodge distance")
+	_check(Rules.strike_damage(100) > Rules.strike_damage(0), "Strength changes melee strike damage")
+	_check(Rules.block_damage_multiplier(100) < Rules.block_damage_multiplier(0), "Endurance improves block damage reduction")
+
+	var low_state := CharacterState.new()
+	var high_state := CharacterState.new()
+	low_state.apply_location_damage("left_arm", 10.0, 0)
+	high_state.apply_location_damage("left_arm", 10.0, 100)
+	_check(is_equal_approx(low_state.get_body_part_condition("left_arm"), 85.0), "low Constitution increases localized body-part damage")
+	_check(is_equal_approx(high_state.get_body_part_condition("left_arm"), 95.0), "high Constitution reduces localized body-part damage")
+	_check(is_equal_approx(low_state.health, 85.0) and is_equal_approx(high_state.health, 95.0), "localized damage also updates the overall health summary")
+	_check(is_equal_approx(low_state.get_body_part_efficiency("left_arm"), 0.85), "damaged body-part condition reduces its functional efficiency")
+	_check(is_equal_approx(low_state.heal_location("left_arm", 10.0, 100), 15.0), "Constitution improves location-specific recovery")
+	_check(is_equal_approx(low_state.get_body_part_condition("left_arm"), 100.0), "location recovery restores the same anatomical part")
+	_check(is_equal_approx(low_state.apply_location_damage("unknown", 10.0), 0.0), "invalid body locations cannot receive damage")
+
+	var test_world := TestWorld.new()
+	root.add_child(test_world)
+	var carrier := Node3D.new()
+	carrier.set_script(load("res://scripts/villager.gd"))
+	root.add_child(carrier)
+	carrier.call("setup", test_world, Vector3.ZERO, 901, {"strength": 100, "endurance": 100, "agility": 100})
+	var fiber := Node3D.new()
+	fiber.set_meta("resource_material_id", "plant_fiber")
+	fiber.set_meta("discovery_instance_id", "carry_fiber_test")
+	test_world.add_child(fiber)
+	_check(bool(carrier.call("attempt_lift_object", fiber)), "Meeple can lift a loose resource pickup")
+	_check(fiber.get_parent() == carrier and carrier.get("carried_objects").size() == 1, "lifted resource remains a single world object attached to its carrier")
+	_check(bool(carrier.call("drop_carried_object", fiber)), "Meeple can drop a carried resource")
+	_check(fiber.get_parent() == test_world and not fiber.has_meta("carried_by"), "dropped resource returns to its original world owner")
+	var heavy_rock := Node3D.new()
+	heavy_rock.set_meta("object_type_id", "rock")
+	heavy_rock.set_meta("handling_mass", 100.0)
+	test_world.add_child(heavy_rock)
+	_check(not bool(carrier.call("attempt_lift_object", heavy_rock)), "Strength capacity prevents lifting an excessively heavy rock")
+	var pull_start := heavy_rock.global_position
+	var pulled_distance := float(carrier.call("attempt_pull_object", heavy_rock, 1.0))
+	_check(pulled_distance > 0.0 and heavy_rock.global_position.distance_to(pull_start) > 0.0, "Meeple can pull a heavy rock without carrying it")
+	var fallen_log := Node3D.new()
+	fallen_log.set_meta("break_stage", "fallen_tree")
+	test_world.add_child(fallen_log)
+	_check(is_equal_approx(Rules.handling_mass(fallen_log), 12.0), "fallen trees share the object-handling mass contract")
+	var sticks := Node3D.new()
+	sticks.set_meta("resource_material_id", "sticks")
+	_check(is_equal_approx(Rules.handling_mass(sticks), 0.25), "loose resources use the shared light handling mass")
+
+	var elevated_world := ElevatedTestWorld.new()
+	root.add_child(elevated_world)
+	var climber := Node3D.new()
+	climber.set_script(load("res://scripts/villager.gd"))
+	root.add_child(climber)
+	climber.call("setup", elevated_world, Vector3.ZERO, 902, {"agility": 100})
+	_check(bool(climber.call("attempt_jump", Vector3(1.0, 0.0, 0.0))), "high-Agility Meeple can intentionally jump within its reach")
+	_check(is_equal_approx(climber.position.y, 1.0), "intentional jump lands at the sampled terrain height")
+	climber.position = Vector3.ZERO
+	_check(bool(climber.call("attempt_climb", Vector3(0.0, 0.0, 1.0))), "high-Agility Meeple can climb a supported short vertical transition")
+	var before_dodge := climber.position
+	_check(bool(climber.call("attempt_dodge", Vector3(1.0, 0.0, 0.0))), "Meeple can perform a deliberate dodge")
+	_check(climber.position.distance_to(before_dodge) > 0.0 and float(climber.get("dodge_window_remaining")) > 0.0, "dodge changes position and opens a brief evasion window")
+
+	var attacker := Node3D.new()
+	attacker.set_script(load("res://scripts/villager.gd"))
+	root.add_child(attacker)
+	attacker.call("setup", test_world, Vector3.ZERO, 903, {"strength": 100, "endurance": 50})
+	var defender := Node3D.new()
+	defender.set_script(load("res://scripts/villager.gd"))
+	root.add_child(defender)
+	defender.call("setup", test_world, Vector3(1.0, 0.0, 0.0), 904, {"endurance": 100, "constitution": 50})
+	_check(bool(defender.call("attempt_block")), "Meeple can deliberately enter a block window")
+	var health_before_blocked_strike := float(defender.get("character_state").get("health"))
+	_check(bool(attacker.call("attempt_strike", defender, "left_arm")), "close-range melee strike resolves against a Meeple")
+	var defender_state := defender.get("character_state") as CharacterState
+	_check(defender_state.get_body_part_condition("left_arm") < 100.0, "melee strike damages the selected body location")
+	_check(health_before_blocked_strike - defender_state.health < Rules.strike_damage(100), "block reduces incoming strike damage without nullifying it")
+	var health_before_dodge := defender_state.health
+	_check(bool(defender.call("attempt_dodge", Vector3(0.0, 0.0, 1.0))), "defender can dodge independently of blocking")
+	_check(not bool(attacker.call("attempt_strike", defender, "torso")), "active dodge causes a melee strike to miss")
+	_check(is_equal_approx(defender_state.health, health_before_dodge), "dodged strike causes no location damage")
+
+	carrier.free()
+	climber.free()
+	attacker.free()
+	defender.free()
+	elevated_world.free()
+	test_world.free()
+
 func _test_trait_generation() -> void:
 	var generator_rng := RandomNumberGenerator.new()
 	generator_rng.seed = 123456
@@ -99,6 +199,7 @@ func _test_trait_generation() -> void:
 
 func _run_tests() -> void:
 	_test_trait_generation()
+	_test_physical_actions()
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3.ZERO) == Vector2i.ZERO, "world origin maps to chunk zero")
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3(15.999, 0.0, -0.001)) == Vector2i(0, -1), "chunk conversion uses floor semantics across negative coordinates")
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3(16.0, 0.0, -16.0)) == Vector2i(1, -1), "exact chunk boundaries map consistently")

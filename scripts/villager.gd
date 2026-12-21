@@ -439,6 +439,8 @@ func drop_carried_object(object: Node3D = null) -> bool:
 		world.call("update_dynamic_object_position", object_id, target.global_position)
 	elif world.has_method("persist_object_state"):
 		world.call("persist_object_state", target)
+	if world.has_method("relocate_cell_object"):
+		world.call("relocate_cell_object", target)
 	play_action_animation("put_down")
 	_record_activity("Put down " + _handling_object_name(target))
 	return true
@@ -466,6 +468,8 @@ func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> fl
 		world.call("update_dynamic_object_position", object_id, destination)
 	elif world.has_method("persist_object_state"):
 		world.call("persist_object_state", object)
+	if world.has_method("relocate_cell_object"):
+		world.call("relocate_cell_object", object)
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("pull", mass))
 	play_action_animation("pull")
 	_record_activity("Pulling " + _handling_object_name(object))

@@ -258,6 +258,9 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		berry.mesh = berry_mesh
 		berry.material_override = berry_material
 		berry.position = Vector3(cos(angle) * 0.62, 0.48 + float(berry_index % 3) * 0.28, sin(angle) * 0.62)
+		if not restore_chunk_object_state(berry, str(berry.get_meta("discovery_instance_id"))):
+			berry.free()
+			continue
 		parent.add_child(berry)
 
 

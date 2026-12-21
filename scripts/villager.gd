@@ -21,6 +21,8 @@ var meeple_articulation: Node
 var hop_count := 0
 var action_animation_token := 0
 var action_animation_active := false
+const HOP_STRIDE_DISTANCE := 0.55
+const HOP_FLIGHT_FRACTION := 0.77
 var hop_duration := 0.30
 var landing_pause := 0.09
 var hop_height := 0.12
@@ -44,6 +46,9 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	if not initial_traits.is_empty() and not character_profile.set_innate_traits(initial_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()
+	_configure_hop_timing()
+	# Start each individual at a different point in its movement cycle.
+	hop_timer = randf_range(0.0, hop_duration + landing_pause)
 	set_meta("object_type_id", "meeple")
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
@@ -68,7 +73,23 @@ func _process(delta: float) -> void:
 	_record_visible_discoveries()
 
 
+## Keep the complete hop cycle's average travel speed equal to the individual's
+## natural speed. A consistent stride means faster Meeples cycle through hops faster.
+func _configure_hop_timing() -> void:
+	if walk_speed <= 0.0:
+		hop_duration = 0.30
+		landing_pause = 0.09
+		return
+	var cycle_duration := HOP_STRIDE_DISTANCE / walk_speed
+	hop_duration = cycle_duration * HOP_FLIGHT_FRACTION
+	landing_pause = cycle_duration * (1.0 - HOP_FLIGHT_FRACTION)
+
+
 func _update_hopping_movement(delta: float) -> void:
+	if walk_speed <= 0.0:
+		if meeple_visual != null:
+			meeple_visual.position.y = 0.0
+		return
 	if is_landing:
 		hop_timer -= delta
 		if hop_timer <= 0.0:
@@ -102,7 +123,7 @@ func _start_hop() -> void:
 	rotation.y = atan2(-direction.x, -direction.z)
 	hop_start = position
 	var remaining_distance := Vector2(wander_target.x - position.x, wander_target.z - position.z).length()
-	var hop_distance := minf(walk_speed * hop_duration, remaining_distance)
+	var hop_distance := minf(walk_speed * (hop_duration + landing_pause), remaining_distance)
 	hop_end = position + direction * hop_distance
 	hop_end.y = world.get_terrain_height(hop_end.x, hop_end.z)
 	hop_timer = 0.0

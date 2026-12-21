@@ -4,6 +4,7 @@ const VisionScript = preload("res://scripts/characters/vision.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const MeepleArticulationScript = preload("res://scripts/characters/meeple_articulation.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
+const PhysicalActionRulesScript = preload("res://scripts/characters/physical_action_rules.gd")
 
 var vision: Node3D
 var world: Node3D
@@ -30,6 +31,10 @@ var hop_timer := 0.0
 var hop_start := Vector3.ZERO
 var hop_end := Vector3.ZERO
 var is_landing := true
+var carried_objects: Array[Node3D] = []
+var block_window_remaining := 0.0
+var dodge_window_remaining := 0.0
+var combat_action_sequence := 0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -65,6 +70,8 @@ func _process(delta: float) -> void:
 	character_state.advance_time(delta)
 	wander_clock -= delta
 	interaction_clock = maxf(0.0, interaction_clock - delta)
+	block_window_remaining = maxf(0.0, block_window_remaining - delta)
+	dodge_window_remaining = maxf(0.0, dodge_window_remaining - delta)
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
 		_choose_new_target()
 
@@ -357,6 +364,192 @@ func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 				fruit_candidate = object
 				fruit_distance = distance
 	return fruit_candidate if fruit_candidate != null else nearest
+
+
+## Lift a world object into this Meeple's carried load. Resource pickups of any
+## material, rocks, and fallen trees share the same mass/capacity contract.
+func attempt_lift_object(object: Node3D) -> bool:
+	if object == null or not is_instance_valid(object) or object == self:
+		return false
+	if carried_objects.has(object) or object.is_in_group("meeple"):
+		return false
+	var mass := PhysicalActionRulesScript.handling_mass(object)
+	if is_inf(mass):
+		return false
+	var current_load := 0.0
+	for carried in carried_objects:
+		if is_instance_valid(carried):
+			current_load += PhysicalActionRulesScript.handling_mass(carried)
+	if current_load + mass > PhysicalActionRulesScript.lifting_capacity(character_profile.get_strength()):
+		return false
+	var original_parent := object.get_parent()
+	if original_parent == null:
+		return false
+	object.set_meta("_carry_original_parent", original_parent)
+	object.set_meta("_carry_mass", mass)
+	object.reparent(self, true)
+	object.position = Vector3(0.0, 1.15 + float(carried_objects.size()) * 0.22, -0.25)
+	object.set_meta("carried_by", character_profile.character_id)
+	carried_objects.append(object)
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("lift", mass))
+	play_action_animation("pick_up")
+	_record_activity("Lifting " + _handling_object_name(object))
+	return true
+
+
+## Return a carried object to its original chunk owner where possible. Its stable
+## world identity is retained and its new position is written to world state.
+func drop_carried_object(object: Node3D = null) -> bool:
+	var target := object
+	if target == null:
+		for carried in carried_objects:
+			if is_instance_valid(carried):
+				target = carried
+				break
+	if target == null or not carried_objects.has(target) or not is_instance_valid(target):
+		return false
+	var original_parent: Node = target.get_meta("_carry_original_parent", null)
+	var destination_parent: Node = original_parent if is_instance_valid(original_parent) else world
+	if destination_parent == null:
+		return false
+	carried_objects.erase(target)
+	target.reparent(destination_parent, true)
+	target.global_position = global_position + Vector3(-sin(rotation.y), 0.0, -cos(rotation.y)) * 0.9
+	target.global_position.y = world.get_terrain_height(target.global_position.x, target.global_position.z) + 0.15
+	target.remove_meta("carried_by")
+	target.remove_meta("_carry_original_parent")
+	var object_id := str(target.get_meta("discovery_instance_id", ""))
+	if target.has_meta("resource_material_id") and world.has_method("update_dynamic_object_position"):
+		world.call("update_dynamic_object_position", object_id, target.global_position)
+	elif world.has_method("persist_object_state"):
+		world.call("persist_object_state", target)
+	play_action_animation("put_down")
+	_record_activity("Put down " + _handling_object_name(target))
+	return true
+
+
+## Pull a heavy object toward the Meeple without adding it to inventory.
+## The Strength/mass ratio determines progress; Endurance determines fatigue.
+func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> float:
+	if object == null or not is_instance_valid(object) or object == self or object.is_in_group("meeple"):
+		return 0.0
+	var mass := PhysicalActionRulesScript.handling_mass(object)
+	if is_inf(mass) or mass <= 0.0:
+		return 0.0
+	var direction := global_position - object.global_position
+	direction.y = 0.0
+	if direction.length() > 3.0 or direction.length() <= 0.05:
+		return 0.0
+	var progress := PhysicalActionRulesScript.pull_progress_multiplier(character_profile.get_strength(), mass)
+	var moved := maxf(requested_distance, 0.0) * progress
+	var destination := object.global_position + direction.normalized() * moved
+	destination.y = world.get_terrain_height(destination.x, destination.z) + 0.15
+	object.global_position = destination
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	if object.has_meta("resource_material_id") and world.has_method("update_dynamic_object_position"):
+		world.call("update_dynamic_object_position", object_id, destination)
+	elif world.has_method("persist_object_state"):
+		world.call("persist_object_state", object)
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("pull", mass))
+	play_action_animation("pull")
+	_record_activity("Pulling " + _handling_object_name(object))
+	return moved
+
+
+## Intentional jump is an explicit point-to-point action, not the automatic hop
+## locomotion cycle. Destination height is sampled from the continuous terrain.
+func attempt_jump(destination: Vector3) -> bool:
+	var horizontal := Vector2(destination.x - position.x, destination.z - position.z).length()
+	var target_height := world.get_terrain_height(destination.x, destination.z)
+	var vertical := target_height - position.y
+	if horizontal <= 0.05 or horizontal > PhysicalActionRulesScript.jump_horizontal_limit(character_profile.get_agility()):
+		return false
+	if absf(vertical) > PhysicalActionRulesScript.jump_vertical_limit(character_profile.get_agility()):
+		return false
+	position = Vector3(destination.x, target_height, destination.z)
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("jump"))
+	play_action_animation("jump")
+	_record_activity("Jumped")
+	return true
+
+
+## Climbing is deliberately limited to short vertical transitions; unsupported
+## heights fail without moving the Meeple.
+func attempt_climb(destination: Vector3) -> bool:
+	var horizontal := Vector2(destination.x - position.x, destination.z - position.z).length()
+	var target_height := world.get_terrain_height(destination.x, destination.z)
+	var rise := target_height - position.y
+	if horizontal > 1.5 or horizontal < 0.05 or rise <= 0.05:
+		return false
+	if rise > PhysicalActionRulesScript.climb_vertical_limit(character_profile.get_agility()):
+		return false
+	position = Vector3(destination.x, target_height, destination.z)
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("climb"))
+	play_action_animation("climb")
+	_record_activity("Climbed")
+	return true
+
+
+## Dodge is a brief evasive movement window and remains distinct from blocking.
+func attempt_dodge(direction: Vector3 = Vector3.ZERO) -> bool:
+	if direction.length_squared() <= 0.001:
+		direction = Vector3(-cos(rotation.y), 0.0, sin(rotation.y))
+	direction.y = 0.0
+	if direction.length_squared() <= 0.001:
+		return false
+	var distance := PhysicalActionRulesScript.dodge_distance(character_profile.get_agility())
+	var destination := position + direction.normalized() * distance
+	destination.y = world.get_terrain_height(destination.x, destination.z)
+	position = destination
+	dodge_window_remaining = 0.35
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("dodge"))
+	play_action_animation("change_direction")
+	_record_activity("Dodged")
+	return true
+
+
+## Opens a short defensive window. A block reduces but never fully cancels a hit.
+func attempt_block() -> bool:
+	block_window_remaining = 0.8
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("block"))
+	play_action_animation("block")
+	_record_activity("Blocking")
+	return true
+
+
+## Basic close-range melee strike. Hit location is explicit and uses the same
+## anatomical location keys as CharacterState.
+func attempt_strike(target: Node3D, location: String = "torso") -> bool:
+	if target == null or not is_instance_valid(target) or not target.is_in_group("meeple"):
+		return false
+	if not CharacterState.BODY_LOCATIONS.has(location):
+		return false
+	if global_position.distance_to(target.global_position) > 1.8:
+		return false
+	if float(target.get("dodge_window_remaining")) > 0.0:
+		_record_activity("Strike missed")
+		return false
+	var target_state := target.get("character_state") as CharacterState
+	var target_profile := target.get("character_profile") as CharacterProfile
+	if target_state == null or target_profile == null:
+		return false
+	var damage := PhysicalActionRulesScript.strike_damage(character_profile.get_strength())
+	if float(target.get("block_window_remaining")) > 0.0:
+		damage *= PhysicalActionRulesScript.block_damage_multiplier(target_profile.get_endurance())
+		target.set("block_window_remaining", 0.0)
+	target_state.apply_location_damage(location, damage, target_profile.get_constitution())
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("strike"))
+	play_action_animation("strike")
+	target.call("_record_activity", "Hit on " + location.replace("_", " "))
+	_record_activity("Struck " + str(target_profile.display_name))
+	combat_action_sequence += 1
+	return true
+
+
+func _handling_object_name(object: Node3D) -> String:
+	if object.has_meta("resource_material_id"):
+		return str(object.get_meta("resource_material_id")).replace("_", " ")
+	return str(object.get_meta("object_type_id", "object")).replace("_", " ")
 
 
 func _record_activity(activity: String) -> void:

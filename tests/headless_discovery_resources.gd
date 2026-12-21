@@ -300,6 +300,27 @@ func _run_tests() -> void:
 	_check(int(vision_diagnostics["last_candidate_count"]) == 0, "vision diagnostics report candidate workload")
 	vision_world.free()
 
+
+	# Spatial vision lookup excludes active objects in distant world buckets.
+	var spatial_world := Node3D.new()
+	spatial_world.set_script(load("res://scripts/world.gd"))
+	var nearby_object := Node3D.new()
+	nearby_object.add_to_group("perceivable")
+	nearby_object.position = Vector3(1.0, 0.0, 1.0)
+	spatial_world.add_child(nearby_object)
+	var distant_object := Node3D.new()
+	distant_object.add_to_group("perceivable")
+	distant_object.position = Vector3(20.0, 0.0, 20.0)
+	spatial_world.add_child(distant_object)
+	var spatial_objects: Array[Node3D] = [nearby_object, distant_object]
+	spatial_world.call("_cache_cell_perceivable_objects", "spatial_test_cell", spatial_objects)
+	var local_candidates: Array[Node3D] = spatial_world.call("get_active_perceivable_objects_near", Vector3.ZERO, 5.0)
+	_check(local_candidates.size() == 1 and local_candidates[0] == nearby_object, "spatial vision lookup returns nearby objects without scanning distant buckets")
+	spatial_world.call("_unindex_cell_perceivable_objects", "spatial_test_cell")
+	var after_release: Array[Node3D] = spatial_world.call("get_active_perceivable_objects_near", Vector3.ZERO, 5.0)
+	_check(after_release.is_empty(), "deactivated hex removes its objects from the spatial vision index")
+	spatial_world.free()
+
 	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")

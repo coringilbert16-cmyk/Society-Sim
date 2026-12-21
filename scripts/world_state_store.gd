@@ -21,7 +21,6 @@ func register_dynamic_world_object(record: Dictionary) -> void:
 	var object_id := str(record.get("id", ""))
 	if object_id.is_empty():
 		return
-	removed_objects.erase(object_id)
 	dynamic_objects[object_id] = record.duplicate(true)
 
 
@@ -29,7 +28,7 @@ func promote_resource_to_dynamic(object_id: String, material_id: String, positio
 	if object_id.is_empty() or material_id.is_empty():
 		return
 	object_states.erase(object_id)
-	removed_objects.erase(object_id)
+	removed_objects[object_id] = true
 	dynamic_objects[object_id] = {
 		"id": object_id,
 		"material_id": material_id,

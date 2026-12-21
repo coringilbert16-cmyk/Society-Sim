@@ -70,7 +70,7 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
-	_run_tests()
+	call_deferred("_run_tests")
 
 
 func _flat_test_height(_x: float, _z: float) -> float:
@@ -146,6 +146,7 @@ func _test_physical_actions() -> void:
 	const HexGridForHandling = preload("res://scripts/world_hex_grid.gd")
 	var relocation_world := WorldScript.new()
 	var relocated_object := Node3D.new()
+	root.add_child(relocated_object)
 	relocated_object.global_position = Vector3.ZERO
 	relocation_world.call("_track_cell_object", Vector2i.ZERO, relocated_object)
 	relocated_object.global_position = Vector3(4.0, 0.0, 0.0)

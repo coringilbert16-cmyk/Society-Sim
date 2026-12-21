@@ -150,6 +150,28 @@ func _run_tests() -> void:
 	_check(coalesced_request["cell"] == Vector2i(10, 0) and not bool(coalesced_request["active"]), "latest visibility state replaces stale pending work for a cell")
 	_check(generation_queue.get_pending_count() == 0, "generation queue drains without retaining completed requests")
 
+	var active_query_world := WorldScript.new() as Node3D
+	var active_query_root := Node3D.new()
+	active_query_root.add_to_group("perceivable")
+	active_query_root.position = Vector3(0.5, 0.0, 0.0)
+	active_query_world.add_child(active_query_root)
+	var nested_query_resource := Node3D.new()
+	nested_query_resource.add_to_group("perceivable")
+	nested_query_resource.position = Vector3(0.2, 0.0, 0.0)
+	active_query_root.add_child(nested_query_resource)
+	var distant_query_object := Node3D.new()
+	distant_query_object.add_to_group("perceivable")
+	distant_query_object.position = Vector3(5.0, 0.0, 0.0)
+	active_query_world.add_child(distant_query_object)
+	active_query_world.set("cell_object_nodes", {"0,0": [active_query_root]})
+	var nearby_active_objects: Array[Node3D] = active_query_world.call(
+		"get_active_perceivable_objects_near", Vector3.ZERO, 1.0
+	)
+	_check(nearby_active_objects.has(active_query_root) and nearby_active_objects.has(nested_query_resource), "active-cell queries include nearby roots and nested perceivable resources")
+	_check(not nearby_active_objects.has(distant_query_object), "active-cell queries exclude objects outside the observer's range")
+	active_query_world.free()
+
+
 
 	var terrain_generator_a := WorldTerrainGeneratorScript.new()
 	terrain_generator_a.configure(481516)

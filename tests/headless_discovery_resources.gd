@@ -12,6 +12,9 @@ const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
 class TestWorld:
 	extends Node3D
 
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 0.0
+
 	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 		var pickup := Node3D.new()
 		pickup.set_meta("resource_material_id", material_id)
@@ -469,6 +472,17 @@ func _run_tests() -> void:
 	var assigned_profile := CharacterProfile.new()
 	_check(assigned_profile.set_innate_traits({"strength": 83, "endurance": 61, "agility": 42, "constitution": 95, "speed": 5.2}), "individual physical trait values pass validation")
 	_check(assigned_profile.get_strength() == 83 and assigned_profile.get_endurance() == 61 and assigned_profile.get_agility() == 42 and assigned_profile.get_constitution() == 95, "profile retains its individual integer physical values")
+
+	var low_agility_profile := CharacterProfile.new()
+	_check(low_agility_profile.set_innate_traits({"agility": 0}), "minimum Agility profile is accepted")
+	var neutral_agility_profile := CharacterProfile.new()
+	_check(neutral_agility_profile.set_innate_traits({"agility": 50}), "neutral Agility profile is accepted")
+	var high_agility_profile := CharacterProfile.new()
+	_check(high_agility_profile.set_innate_traits({"agility": 100}), "maximum Agility profile is accepted")
+	_check(is_equal_approx(low_agility_profile.get_turn_rate_degrees_per_second(), 90.0), "minimum Agility produces the slowest supported turn rate")
+	_check(is_equal_approx(neutral_agility_profile.get_turn_rate_degrees_per_second(), 180.0), "Agility 50 produces the neutral turn rate")
+	_check(is_equal_approx(high_agility_profile.get_turn_rate_degrees_per_second(), 270.0), "maximum Agility produces the fastest supported turn rate")
+
 	_check(is_equal_approx(assigned_profile.get_speed(), 5.2), "profile retains Speed as metres per second")
 
 	var other_profile := CharacterProfile.new()
@@ -507,6 +521,26 @@ func _run_tests() -> void:
 	var agility_profile := CharacterProfile.new()
 	_check(agility_profile.set_innate_traits({"agility": 55}), "Agility can be assigned independently")
 	_check(agility_profile.get_agility() == 55, "character profile exposes baseline Agility as an integer")
+
+	var low_agility_meeple := Node3D.new()
+	low_agility_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(low_agility_meeple)
+	low_agility_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 301, {"agility": 0})
+	low_agility_meeple.set("wander_target", Vector3(10.0, 0.0, 0.0))
+	low_agility_meeple.call("_update_facing", 0.1)
+	low_agility_meeple.call("_start_hop")
+	var low_agility_hop_end: Vector3 = low_agility_meeple.get("hop_end")
+	var high_agility_meeple := Node3D.new()
+	high_agility_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(high_agility_meeple)
+	high_agility_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 302, {"agility": 100})
+	high_agility_meeple.set("wander_target", Vector3(10.0, 0.0, 0.0))
+	high_agility_meeple.call("_update_facing", 0.1)
+	high_agility_meeple.call("_start_hop")
+	var high_agility_hop_end: Vector3 = high_agility_meeple.get("hop_end")
+	_check(high_agility_hop_end.x > low_agility_hop_end.x, "high Agility redirects actual hop travel farther toward a new direction than low Agility")
+	low_agility_meeple.free()
+	high_agility_meeple.free()
 	var speed_profile := CharacterProfile.new()
 	_check(speed_profile.set_innate_traits({"speed": 3.6}), "Speed can be assigned independently")
 	_check(is_equal_approx(speed_profile.get_speed(), 3.6), "character profile exposes baseline Speed in metres per second")

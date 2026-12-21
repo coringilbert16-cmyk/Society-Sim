@@ -13,6 +13,7 @@ class TestWorld:
 	extends Node3D
 
 	var promoted_resources: Array[String] = []
+	var world_knowledge: Node
 
 	func promote_resource_to_dynamic(object: Node3D) -> void:
 		promoted_resources.append(str(object.get_meta("discovery_instance_id", "")))
@@ -876,18 +877,35 @@ func _run_tests() -> void:
 	_check(not inventory_limits.can_store_inventory_item("sticks"), "oversized sticks are excluded by item dimensions")
 	_check(not inventory_limits.can_store_inventory_item("wood"), "oversized wood pieces are excluded by item dimensions")
 	var weight_limited := CharacterProfile.new()
-	for index in range(8):
-		_check(weight_limited.add_inventory_item("stone"), "stone stack remains under weight capacity at item %d" % index)
+	for _index in range(8):
+		weight_limited.add_inventory_item("stone")
+	_check(is_equal_approx(weight_limited.get_inventory_weight(), 4.8), "inventory tracks aggregate carried weight")
 	_check(not weight_limited.can_store_inventory_item("stone"), "inventory weight capacity blocks the next heavy stone")
 	var volume_limited := CharacterProfile.new()
-	for index in range(35):
-		_check(volume_limited.add_inventory_item("berries"), "berry stack remains under volume capacity at item %d" % index)
+	for _index in range(35):
+		volume_limited.add_inventory_item("berries")
+	_check(is_equal_approx(volume_limited.get_inventory_volume(), 0.245), "inventory tracks aggregate occupied volume")
 	_check(not volume_limited.can_store_inventory_item("berries"), "inventory volume capacity blocks the next berry")
 	var slot_limited := CharacterProfile.new()
 	for material_id in ["berries", "plant_fiber", "stone", "wood", "sticks", "clay", "seeds", "shells"]:
-		_check(slot_limited.add_inventory_item(material_id), "inventory accepts distinct material slot %s" % material_id)
+		slot_limited.add_inventory_item(material_id)
+	_check(slot_limited.get_inventory_slot_count() == 8, "inventory counts occupied material stacks as slots")
 	_check(not slot_limited.can_store_inventory_item("sand"), "inventory slot capacity blocks a ninth material stack")
 	_check(slot_limited.can_store_inventory_item("berries"), "existing stack can accept items without consuming another slot")
+
+
+	world.world_knowledge = registry
+	var inventory_meeple := Node3D.new()
+	inventory_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(inventory_meeple)
+	inventory_meeple.call("setup", world, Vector3.ZERO, 208, {"strength": 100})
+	var storable_berry := world.spawn_resource_pickup("berries", Vector3(0.5, 0.0, 0.0))
+	_check(bool(inventory_meeple.call("attempt_pickup_into_inventory", storable_berry)), "Meeple physically lifts and stores a resource that fits inventory")
+	_check(int(inventory_meeple.get("character_profile").inventory.get("berries", 0)) == 1, "stored resource becomes one inventory stack item")
+	var oversized_sticks := world.spawn_resource_pickup("sticks", Vector3(0.5, 0.0, 0.0))
+	_check(not bool(inventory_meeple.call("attempt_pickup_into_inventory", oversized_sticks)), "oversized resource is lifted but cannot be stored")
+	_check((inventory_meeple.get("carried_objects") as Array).has(oversized_sticks) and oversized_sticks.get_parent() == inventory_meeple, "resource that fails inventory limits remains a carried world object")
+	inventory_meeple.free()
 
 	var weak_strength_meeple := Node3D.new()
 	weak_strength_meeple.set_script(load("res://scripts/villager.gd"))

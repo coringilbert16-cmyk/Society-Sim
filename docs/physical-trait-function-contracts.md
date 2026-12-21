@@ -11,7 +11,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 | Strength | `CharacterProfile.get_strength()` is converted to prototype force in `Meeple._get_physical_strength()`. That value is passed to breaking. It also increases the number of loose pickups collected in one gathering interaction. | The pickup-batch bonus is not a carrying-capacity model. Breaking only checks the supplied force for the standing-tree transition; ordinary break-yield handling does not use force/resistance. No lift, push, or pull actions currently exist. |
 | Endurance | Fatigue cost now uses an inverse multiplier derived from Endurance; existing breaking and loose-resource gathering actions apply fatigue through that shared calculation. | Other sustained actions and actual rest behavior do not yet exist or are not connected. |
 | Agility | Getter and trait description exist. Action animation labels include movement/navigation/jump actions. | No runtime performance calculation reads Agility. Animation selection is not a functional effect. No supported jump/climb traversal action has a trait-based result yet. |
-| Constitution | Getter and trait description exist. Exposure, health, and injury storage/mutation methods exist in `CharacterState`. | No runtime reads of Constitution. Exposure changes are not trait-scaled; damage/healing and injury records have no Constitution-based resilience/recovery. Disease simulation is not present. |
+| Constitution | `CharacterState` scales exposure accumulation, exposure reduction, damage, and healing using Constitution. Harmful food consumption passes the individual's Constitution into damage handling. | No disease simulation or injury-specific recovery system exists yet. Other future sources of damage/exposure must pass the individual's Constitution. |
 | Speed | `CharacterProfile.get_speed()` initializes `Meeple.walk_speed`; movement hop timing and distance use that value. | Speed is copied once during setup. There is no separate condition/terrain movement modifier in this path; verify future effects compose with rather than overwrite the natural speed value. |
 
 ## Functional ownership contracts
@@ -44,8 +44,10 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 - Must affect a functional result (e.g. traversal feasibility, time, or maneuver outcome), not merely animation.
 
 ### Constitution
-- Modifies susceptibility/resilience and recovery for illness, injury, and adverse conditions as those systems are implemented.
-- Modifies appropriate exposure accumulation/reduction.
+- Uses a resilience multiplier for exposure accumulation and damage: 0 = 1.5x, 50 = 1x, 100 = 0.5x.
+- Uses a recovery multiplier for exposure reduction and healing: 0 = 0.5x, 50 = 1x, 100 = 1.5x.
+- Harmful food consumption now applies the individual's Constitution to damage.
+- Disease simulation and injury-specific recovery remain deferred until those systems exist.
 - Must not make a Meeple immune or invulnerable, and must not duplicate Endurance's exertion/fatigue role.
 
 ### Speed
@@ -59,4 +61,4 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 - Do not add occupations, skill trees, a full combat system, disease simulation, or advanced carrying mechanics in this issue.
 - Where an underlying action does not exist, define the integration point and defer functional implementation until that action exists.
 - Tests should exercise observable calculations/outcomes, including low, neutral (50), and high trait values; avoid tests that only confirm getters return stored values.
-- Endurance headless coverage now checks the low/neutral/high multiplier, fatigue accumulation, recovery, and the Meeple breaking-action integration, and light gathering exertion.
+- Endurance headless coverage checks the low/neutral/high multiplier, fatigue accumulation, recovery, and Meeple breaking/gathering exertion. Constitution headless coverage checks low/neutral/high resilience and recovery, exposure fill/drain, and actual harmful-food damage.

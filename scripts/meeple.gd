@@ -22,6 +22,7 @@ var meeple_visual: Node3D
 var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
+var last_processed_vision_scan: int = -1
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -71,6 +72,10 @@ func play_action_animation(action: String) -> void:
 func _record_visible_discoveries() -> void:
 	if vision == null or character_profile == null:
 		return
+	var current_scan := int(vision.call("get_scan_count"))
+	if current_scan == last_processed_vision_scan:
+		return
+	last_processed_vision_scan = current_scan
 	var registry := world.get("world_knowledge") as Node
 	if registry == null:
 		return

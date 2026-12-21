@@ -10,6 +10,7 @@ const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
+const WorldHexGenerationQueueScript = preload("res://scripts/world_hex_generation_queue.gd")
 
 const WORLD_SEED := 481516
 
@@ -23,7 +24,9 @@ var voxel_terrain: Node3D
 var chunk_manager: Node3D
 var world_state_store: Node
 var world_hex_registry: RefCounted
+var hex_generation_queue: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
+@export_range(1, 16, 1) var hex_generation_budget_per_frame: int = 2
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D
@@ -54,6 +57,7 @@ func _ready() -> void:
 	terrain_generator = load("res://scripts/world_terrain_generator.gd").new()
 	terrain_generator.call("configure", WORLD_SEED)
 	world_hex_registry = WorldHexRegistryScript.new()
+	hex_generation_queue = WorldHexGenerationQueueScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -418,6 +422,31 @@ func _zoom_camera(amount: float) -> void:
 	camera_rig.global_position += world_camera.global_basis * Vector3(0.0, 0.0, amount)
 
 
+func _get_current_meeple_hex_centers() -> Array[Vector2i]:
+	var centers: Array[Vector2i] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if meeple is Node3D and is_instance_valid(meeple):
+			centers.append(WorldHexGridScript.world_to_hex(meeple.global_position))
+	return centers
+
+
+func _process_hex_generation_queue() -> void:
+	if hex_generation_queue == null:
+		return
+	var centers := _get_current_meeple_hex_centers()
+	for _work_index in range(maxi(1, hex_generation_budget_per_frame)):
+		var request_data: Dictionary = hex_generation_queue.call("pop_nearest", centers)
+		if request_data.is_empty():
+			break
+		var cell: Vector2i = request_data["cell"]
+		var wants_active := bool(request_data["active"])
+		var state := str(world_hex_registry.call("get_cell_state", cell))
+		if wants_active and state == "active":
+			_activate_hex(cell)
+		elif not wants_active and state == "remembered":
+			_remember_hex(cell)
+
+
 func _activate_hex(cell: Vector2i) -> void:
 	_set_hex_terrain(cell, false)
 	var cell_id := WorldHexGridScript.cell_id(cell)
@@ -525,14 +554,15 @@ func _update_chunk_interest_sources() -> void:
 		meeple_footprints[owner_id] = WorldHexGridScript.hex_footprint(center_cell, reveal_radius_hexes)
 	var transitions: Dictionary = world_hex_registry.call("reconcile_active_footprints", meeple_footprints)
 	for cell in transitions.get("activated", []):
-		_activate_hex(cell)
+		hex_generation_queue.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
-		_remember_hex(cell)
+		hex_generation_queue.call("request", cell, false)
 
 
 func _process(delta: float) -> void:
 	if camera_rig == null:
 		return
+	_process_hex_generation_queue()
 	chunk_interest_clock -= delta
 	if chunk_interest_clock <= 0.0:
 		chunk_interest_clock = 0.5

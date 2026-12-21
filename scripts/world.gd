@@ -26,7 +26,7 @@ var world_state_store: Node
 var world_hex_registry: RefCounted
 var hex_generation_queue: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
-@export_range(1, 16, 1) var hex_generation_budget_per_frame: int = 2
+@export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
 var berry_material: StandardMaterial3D
 var camera_rig: Node3D
 var camera_pivot: Node3D

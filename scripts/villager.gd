@@ -493,7 +493,10 @@ func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> fl
 	direction.y = 0.0
 	if direction.length() > 3.0 or direction.length() <= 0.05:
 		return 0.0
-	_prepare_resource_for_world(object)
+	if object.has_meta("resource_material_id"):
+		_prepare_resource_for_world(object)
+	else:
+		_prepare_world_object_for_movement(object)
 	var progress := PhysicalActionRulesScript.pull_progress_multiplier(character_profile.get_strength(), mass) * _get_arm_efficiency()
 	var moved := maxf(requested_distance, 0.0) * progress
 	var destination := object.global_position + direction.normalized() * moved

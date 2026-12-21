@@ -453,7 +453,7 @@ func attempt_pickup_into_inventory(object: Node3D) -> bool:
 	var registry := world.get("world_knowledge") as Node
 	if registry == null:
 		return false
-	var stored := int(registry.call("attempt_pickup", character_profile, object, 1))
+	var stored := int(registry.call("attempt_pickup", character_profile, object))
 	if stored <= 0:
 		_record_activity("Carrying " + _handling_object_name(object) + " (does not fit inventory)")
 		return false

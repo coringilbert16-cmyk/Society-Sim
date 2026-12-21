@@ -77,6 +77,7 @@ func _process(delta: float) -> void:
 	wander_clock -= delta
 	interaction_clock = maxf(0.0, interaction_clock - delta)
 	_apply_carry_exertion(delta)
+	_update_vision_condition()
 	block_window_remaining = maxf(0.0, block_window_remaining - delta)
 	dodge_window_remaining = maxf(0.0, dodge_window_remaining - delta)
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
@@ -644,16 +645,24 @@ func _update_special_movement(delta: float) -> void:
 		special_movement_kind = ""
 
 
+func _update_vision_condition() -> void:
+	if vision == null or not is_instance_valid(vision) or character_state == null:
+		return
+	var head_efficiency := character_state.get_body_part_efficiency("head")
+	vision.set("vision_range", 12.0 * lerpf(0.25, 1.0, head_efficiency))
+	vision.set("vision_angle_degrees", 110.0 * lerpf(0.5, 1.0, head_efficiency))
+
+
 func _get_arm_efficiency() -> float:
 	if character_state == null:
 		return 1.0
-	return (character_state.get_body_part_efficiency("left_arm") + character_state.get_body_part_efficiency("right_arm")) * 0.5
+	return (character_state.get_body_part_efficiency("left_arm") + character_state.get_body_part_efficiency("right_arm")) * 0.5 * character_state.get_body_part_efficiency("torso")
 
 
 func _get_leg_efficiency() -> float:
 	if character_state == null:
 		return 1.0
-	return (character_state.get_body_part_efficiency("left_leg") + character_state.get_body_part_efficiency("right_leg")) * 0.5
+	return (character_state.get_body_part_efficiency("left_leg") + character_state.get_body_part_efficiency("right_leg")) * 0.5 * character_state.get_body_part_efficiency("torso")
 
 
 func _get_effective_walk_speed() -> float:

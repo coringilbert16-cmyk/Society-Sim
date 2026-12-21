@@ -171,6 +171,8 @@ func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id
 	pickup.set_meta("object_type_id", "material_" + material_id)
 	pickup.set_meta("discovery_instance_id", object_id)
 	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
+	if material_id == "berries":
+		pickup.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
 	pickup.add_to_group("perceivable")
 	pickup.add_to_group("resource_pickup")
 	parent.add_child(pickup)

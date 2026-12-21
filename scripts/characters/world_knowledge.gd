@@ -203,8 +203,8 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	return bool(_ensure_world_interactions().call("attempt_break", profile, object, strength))
 
 
-func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
-	return int(_ensure_world_interactions().call("attempt_pickup", profile, object, maximum_items))
+func attempt_pickup(profile: CharacterProfile, object: Node3D) -> int:
+	return int(_ensure_world_interactions().call("attempt_pickup", profile, object))
 
 
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:

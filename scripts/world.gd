@@ -42,6 +42,9 @@ var cell_object_nodes: Dictionary = {}
 var cell_perceivable_nodes: Dictionary = {}
 var environment_records_by_chunk: Dictionary = {}
 var environment_records_by_cell: Dictionary = {}
+# Active hexes retain the deterministic chunk records they currently depend on.
+var cell_chunk_keys: Dictionary = {}
+var active_chunk_refcounts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -405,9 +408,12 @@ func _activate_hex(cell: Vector2i) -> void:
 				Vector3(center.x + offset_x, 0.0, center.y + offset_z)
 			)
 			chunk_coordinates["%d,%d" % [coordinate.x, coordinate.y]] = coordinate
+	var retained_chunk_keys: Array[String] = []
 	for chunk_variant in chunk_coordinates.values():
 		var chunk_coordinate: Vector2i = chunk_variant
 		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
+		retained_chunk_keys.append(chunk_key)
+		active_chunk_refcounts[chunk_key] = int(active_chunk_refcounts.get(chunk_key, 0)) + 1
 		if not environment_records_by_chunk.has(chunk_key):
 			var generated_records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
 				WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
@@ -422,6 +428,7 @@ func _activate_hex(cell: Vector2i) -> void:
 					environment_records_by_cell[record_cell_id] = []
 				environment_records_by_cell[record_cell_id].append(generated_record)
 
+	cell_chunk_keys[cell_id] = retained_chunk_keys
 	for record_variant in environment_records_by_cell.get(cell_id, []):
 		var record: Dictionary = record_variant
 		var object := create_chunk_environment_object(self, record)
@@ -429,6 +436,48 @@ func _activate_hex(cell: Vector2i) -> void:
 			live_objects.append(object)
 	_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
 	_cache_cell_perceivable_objects(cell_id, live_objects)
+
+
+## Release generated records once their final active hex no longer needs them.
+## The world-state store retains mutations, so a later activation can regenerate
+## the deterministic records and reapply harvested/removed object state.
+func _release_cell_environment_chunks(cell_id: String) -> void:
+	var chunk_keys: Array = cell_chunk_keys.get(cell_id, [])
+	cell_chunk_keys.erase(cell_id)
+	for chunk_key_variant in chunk_keys:
+		var chunk_key := str(chunk_key_variant)
+		var remaining := maxi(0, int(active_chunk_refcounts.get(chunk_key, 0)) - 1)
+		if remaining > 0:
+			active_chunk_refcounts[chunk_key] = remaining
+			continue
+		active_chunk_refcounts.erase(chunk_key)
+		if not environment_records_by_chunk.has(chunk_key):
+			continue
+		var records: Array = environment_records_by_chunk[chunk_key]
+		environment_records_by_chunk.erase(chunk_key)
+		for record_variant in records:
+			var record: Dictionary = record_variant
+			var record_cell_id := WorldHexGridScript.cell_id(
+				WorldHexGridScript.world_to_hex(record.get("position", Vector3.ZERO))
+			)
+			if not environment_records_by_cell.has(record_cell_id):
+				continue
+			var indexed_records: Array = environment_records_by_cell[record_cell_id]
+			for index in range(indexed_records.size() - 1, -1, -1):
+				if str(indexed_records[index].get("id", "")) == str(record.get("id", "")):
+					indexed_records.remove_at(index)
+			if indexed_records.is_empty():
+				environment_records_by_cell.erase(record_cell_id)
+			else:
+				environment_records_by_cell[record_cell_id] = indexed_records
+
+
+func get_environment_cache_diagnostics() -> Dictionary:
+	return {
+		"cached_environment_chunks": environment_records_by_chunk.size(),
+		"active_environment_chunk_references": active_chunk_refcounts.size()
+	}
+
 
 func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:
 	for chunk_variant in chunk_coordinates.values():
@@ -463,6 +512,7 @@ func _remember_hex(cell: Vector2i) -> void:
 		object.queue_free()
 	cell_object_nodes.erase(cell_id)
 	cell_perceivable_nodes.erase(cell_id)
+	_release_cell_environment_chunks(cell_id)
 	_set_hex_terrain(cell, true)
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:

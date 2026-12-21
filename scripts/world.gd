@@ -210,6 +210,11 @@ func remove_dynamic_object(object: Node3D) -> void:
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
 
+
+func update_dynamic_object_position(object_id: String, at: Vector3) -> void:
+	world_state_store.call("update_dynamic_object_position", object_id, at)
+
+
 func register_dynamic_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
 		return

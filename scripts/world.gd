@@ -484,6 +484,11 @@ func _remember_hex(cell: Vector2i) -> void:
 		var object := object_variant as Node3D
 		if object == null or not is_instance_valid(object):
 			continue
+		if object.has_meta("carried_by"):
+			set_world_object_carried(
+				str(object.get_meta("discovery_instance_id", "")), true, object.global_position
+			)
+			continue
 		if object.is_in_group("resource_pickup"):
 			register_dynamic_object(object)
 		else:
@@ -508,6 +513,15 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 		return
 	add_child(mesh)
 	cell_terrain_nodes[cell_id] = mesh
+
+
+func relocate_cell_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	for cell_id in cell_object_nodes.keys():
+		var live_objects: Array = cell_object_nodes[cell_id]
+		live_objects.erase(object)
+	_track_cell_object(WorldHexGridScript.world_to_hex(object.global_position), object)
 
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:

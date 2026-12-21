@@ -549,7 +549,7 @@ func attempt_strike(target: Node3D, location: String = "torso") -> bool:
 		return false
 	if float(target.get("dodge_window_remaining")) > 0.0:
 		var target_profile_for_dodge := target.get("character_profile") as CharacterProfile
-		var dodge_roll := float(posmod(abs(target.villager_id - villager_id) * 13 + combat_action_sequence * 29, 100)) / 100.0
+		var dodge_roll := float(posmod(abs(int(target.get("villager_id")) - villager_id) * 13 + combat_action_sequence * 29, 100)) / 100.0
 		var dodge_chance := PhysicalActionRulesScript.dodge_success_probability(target_profile_for_dodge.get_agility(), character_profile.get_strength())
 		target.set("dodge_window_remaining", 0.0)
 		if dodge_roll < dodge_chance:

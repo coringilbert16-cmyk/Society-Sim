@@ -78,3 +78,59 @@ func apply_damage(amount: float, constitution: int = 50) -> void:
 func heal(amount: float, constitution: int = 50) -> void:
 	var adjusted_amount := maxf(amount, 0.0) * constitution_recovery_multiplier(constitution)
 	health = clampf(health + adjusted_amount, 0.0, 100.0)
+
+## Current condition by anatomical location. 100 is healthy; 0 is fully impaired.
+## Locations are intentionally basic and shared by every Meeple.
+@export var body_part_conditions: Dictionary = {
+	"head": 100.0,
+	"torso": 100.0,
+	"left_arm": 100.0,
+	"right_arm": 100.0,
+	"left_leg": 100.0,
+	"right_leg": 100.0
+}
+
+const BODY_LOCATIONS := ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]
+
+
+## Applies damage to one body location and to overall health. Constitution
+## reduces both by the same resilience-adjusted amount; location damage is not
+## applied a second time to the health summary.
+func apply_location_damage(location: String, amount: float, constitution: int = 50) -> float:
+	if location not in BODY_LOCATIONS:
+		return 0.0
+	var adjusted_amount := maxf(amount, 0.0) * constitution_resilience_multiplier(constitution)
+	var before := get_body_part_condition(location)
+	var after := clampf(before - adjusted_amount, 0.0, 100.0)
+	body_part_conditions[location] = after
+	health = clampf(health - adjusted_amount, 0.0, 100.0)
+	if adjusted_amount > 0.0:
+		injuries.append({
+			"location": location,
+			"damage": adjusted_amount,
+			"condition_after": after,
+			"recorded_at_unix": int(Time.get_unix_time_from_system())
+		})
+	return before - after
+
+
+## Restores one body location using Constitution's shared recovery multiplier.
+func heal_location(location: String, amount: float, constitution: int = 50) -> float:
+	if location not in BODY_LOCATIONS:
+		return 0.0
+	var before := get_body_part_condition(location)
+	var adjusted_amount := maxf(amount, 0.0) * constitution_recovery_multiplier(constitution)
+	var after := clampf(before + adjusted_amount, 0.0, 100.0)
+	body_part_conditions[location] = after
+	return after - before
+
+
+func get_body_part_condition(location: String) -> float:
+	if location not in BODY_LOCATIONS:
+		return 0.0
+	return clampf(float(body_part_conditions.get(location, 100.0)), 0.0, 100.0)
+
+
+## A simple shared efficiency factor for functions that depend on a body part.
+func get_body_part_efficiency(location: String) -> float:
+	return get_body_part_condition(location) / 100.0

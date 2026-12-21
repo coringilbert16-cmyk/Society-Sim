@@ -29,7 +29,7 @@ static func lifting_capacity(strength: int) -> float:
 static func pull_progress_multiplier(strength: int, mass: float) -> float:
 	if mass <= 0.0:
 		return 1.0
-	return clampf(float(clampi(strength, 0, 100)) / (mass * 25.0), 0.05, 1.0)
+	return clampf(float(clampi(strength, 0, 100)) / (mass * 25.0), 0.0, 1.0)
 
 
 ## Intentional jump reach is separate from the standard hopping stride.

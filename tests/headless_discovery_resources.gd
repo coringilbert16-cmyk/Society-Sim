@@ -12,6 +12,11 @@ const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
 class TestWorld:
 	extends Node3D
 
+	var promoted_resources: Array[String] = []
+
+	func promote_resource_to_dynamic(object: Node3D) -> void:
+		promoted_resources.append(str(object.get_meta("discovery_instance_id", "")))
+
 	func get_terrain_height(_x: float, _z: float) -> float:
 		return 0.0
 
@@ -174,6 +179,21 @@ func _test_physical_actions() -> void:
 	var weak_pull_start := heavy_rock.global_position
 	var weak_pull_distance := float(weak_puller.call("attempt_pull_object", heavy_rock, 1.0))
 	_check(weak_pull_distance < pulled_distance and weak_pull_distance > 0.0, "higher Strength produces more progress pulling the same rock")
+
+
+	var berry_bush := Node3D.new()
+	berry_bush.set_script(load("res://scripts/berry_bush.gd"))
+	berry_bush.set("berries_remaining", 4)
+	test_world.add_child(berry_bush)
+	var attached_berry := Node3D.new()
+	attached_berry.set_meta("resource_material_id", "berries")
+	attached_berry.set_meta("discovery_instance_id", "attached_berry_test")
+	berry_bush.add_child(attached_berry)
+	_check(bool(carrier.call("attempt_lift_object", attached_berry)), "Meeple can lift a berry directly from a source bush")
+	_check(int(berry_bush.get("berries_remaining")) == 3, "lifting an attached berry updates its source bush count")
+	_check(attached_berry.get_parent() == carrier and attached_berry.is_in_group("resource_pickup"), "lifted berry becomes an independent carried resource")
+	_check(test_world.promoted_resources.has("attached_berry_test"), "detached berry receives persistent dynamic-resource ownership")
+	_check(bool(carrier.call("drop_carried_object", attached_berry)) and attached_berry.get_parent() == test_world, "detached berry can be dropped as a world resource")
 
 	var liftable_rock := Node3D.new()
 	liftable_rock.set_meta("object_type_id", "rock")

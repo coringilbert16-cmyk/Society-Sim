@@ -22,6 +22,8 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_knowledge: Node
 var berry_material: StandardMaterial3D
 var world_camera: Camera3D
+var voxel_terrain: Node3D
+var visibility_reconcile_clock := 0.0
 var terrain_generator: RefCounted
 var chunk_manager: Node3D
 var world_state_store: Node
@@ -83,7 +85,7 @@ func _setup_lighting() -> void:
 
 
 func _create_terrain() -> void:
-	var voxel_terrain: Node3D = VoxelTerrainScript.new() as Node3D
+	voxel_terrain = VoxelTerrainScript.new() as Node3D
 	voxel_terrain.name = "HexPrismTerrain"
 	add_child(voxel_terrain)
 
@@ -93,6 +95,10 @@ func _create_resources() -> void:
 	pass
 
 func _process(delta: float) -> void:
+	visibility_reconcile_clock -= delta
+	if visibility_reconcile_clock <= 0.0:
+		visibility_reconcile_clock = 0.2
+		_update_hex_visibility()
 	_process_hex_generation_queue()
 
 func create_chunk_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
@@ -324,6 +330,26 @@ func _material(color: Color) -> StandardMaterial3D:
 	material.albedo_color = color
 	material.roughness = 0.9
 	return material
+
+func _update_hex_visibility() -> void:
+	if world_hex_registry == null or hex_generation_queue == null:
+		return
+	var footprints: Dictionary = {}
+	var centers: Array[Vector2i] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if not meeple is Node3D or not is_instance_valid(meeple):
+			continue
+		var meeple_node := meeple as Node3D
+		var center := WorldHexGridScript.world_to_hex(meeple_node.global_position)
+		centers.append(center)
+		var stable_id := str(meeple_node.get_meta("discovery_instance_id", meeple_node.name))
+		footprints[stable_id] = WorldHexGridScript.hex_footprint(center, reveal_radius_hexes)
+	var transitions: Dictionary = world_hex_registry.call("reconcile_active_footprints", footprints)
+	for cell in transitions.get("activated", []):
+		hex_generation_queue.call("request", cell, true)
+	for cell in transitions.get("deactivated", []):
+		hex_generation_queue.call("request", cell, false)
+
 
 func _get_current_meeple_hex_centers() -> Array[Vector2i]:
 	var centers: Array[Vector2i] = []

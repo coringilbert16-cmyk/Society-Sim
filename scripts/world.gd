@@ -423,33 +423,43 @@ func _activate_hex(cell: Vector2i) -> void:
 	var live_objects: Array[Node3D] = []
 	cell_object_nodes[cell_id] = live_objects
 	var center := WorldHexGridScript.cell_center(cell)
-	var chunk_coordinate := WorldCoordinatesScript.world_to_chunk(Vector3(center.x, 0.0, center.y))
-	var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
-	if not environment_records_by_chunk.has(chunk_key):
-		environment_records_by_chunk[chunk_key] = WorldGenerationScript.generate_environment_records(
-			WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
-		)
-	for record_variant in environment_records_by_chunk[chunk_key]:
-		var record: Dictionary = record_variant
-		if WorldHexGridScript.world_to_hex(record["position"]) != cell:
-			continue
-		var object := create_chunk_environment_object(self, record)
-		if object != null:
-			live_objects.append(object)
-	_restore_dynamic_objects_for_cell(cell, chunk_coordinate, live_objects)
+	var chunk_coordinates: Dictionary = {}
+	for offset_x in [-0.2, 0.0, 0.2]:
+		for offset_z in [-0.2, 0.0, 0.2]:
+			var coordinate := WorldCoordinatesScript.world_to_chunk(
+				Vector3(center.x + offset_x, 0.0, center.y + offset_z)
+			)
+			chunk_coordinates["%d,%d" % [coordinate.x, coordinate.y]] = coordinate
+	for chunk_variant in chunk_coordinates.values():
+		var chunk_coordinate: Vector2i = chunk_variant
+		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
+		if not environment_records_by_chunk.has(chunk_key):
+			environment_records_by_chunk[chunk_key] = WorldGenerationScript.generate_environment_records(
+				WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
+			)
+		for record_variant in environment_records_by_chunk[chunk_key]:
+			var record: Dictionary = record_variant
+			if WorldHexGridScript.world_to_hex(record["position"]) != cell:
+				continue
+			var object := create_chunk_environment_object(self, record)
+			if object != null:
+				live_objects.append(object)
+		_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
 
 
-func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinate: Vector2i, live_objects: Array[Node3D]) -> void:
-	var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
-	for record in records:
-		var position: Vector3 = record.get("position", Vector3.ZERO)
-		if WorldHexGridScript.world_to_hex(position) != cell:
-			continue
-		var pickup := _instantiate_resource_pickup(
-			self, str(record["id"]), str(record["material_id"]), position
-		)
-		if pickup != null:
-			live_objects.append(pickup)
+func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:
+	for chunk_variant in chunk_coordinates.values():
+		var chunk_coordinate: Vector2i = chunk_variant
+		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
+		for record in records:
+			var position: Vector3 = record.get("position", Vector3.ZERO)
+			if WorldHexGridScript.world_to_hex(position) != cell:
+				continue
+			var pickup := _instantiate_resource_pickup(
+				self, str(record["id"]), str(record["material_id"]), position
+			)
+			if pickup != null:
+				live_objects.append(pickup)
 
 
 func _remember_hex(cell: Vector2i) -> void:
@@ -468,7 +478,7 @@ func _remember_hex(cell: Vector2i) -> void:
 			for child in object.find_children("*", "Node3D", true, false):
 				if child is Node3D and child.has_meta("discovery_instance_id"):
 					persist_object_state(child)
-			object.queue_free()
+		object.queue_free()
 	cell_object_nodes.erase(cell_id)
 	_set_hex_terrain(cell, true)
 

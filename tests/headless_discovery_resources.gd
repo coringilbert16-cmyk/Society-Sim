@@ -231,7 +231,8 @@ func _run_tests() -> void:
 	hex_queue.request(origin_cell, true)
 	hex_queue.request(origin_cell, false)
 	_check(hex_queue.get_pending_count() == 1, "hex generation queue coalesces duplicate cell requests")
-	var queued_request: Dictionary = hex_queue.pop_nearest([distant_center])
+	var nearest_centers: Array[Vector2i] = [distant_center]
+	var queued_request: Dictionary = hex_queue.pop_nearest(nearest_centers)
 	_check(not bool(queued_request["active"]), "latest desired visibility state replaces stale queued work")
 
 	world.free()

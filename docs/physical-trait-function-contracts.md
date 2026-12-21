@@ -1,0 +1,59 @@
+# Physical Trait Function Contracts
+
+Issue: [#32 — Connect base physical traits to actual physical functions](https://github.com/coringilbert16-cmyk/Society-Sim/issues/32)
+
+This document records the Milestone 1 audit against `feature/meeple-inventory-tab`. It is a contract for the implementation; it does not change trait scales or add unsupported gameplay systems.
+
+## Current implementation audit
+
+| Trait | Existing connection | Gap |
+|---|---|---|
+| Strength | `CharacterProfile.get_strength()` is converted to prototype force in `Meeple._get_physical_strength()`. That value is passed to breaking. It also increases the number of loose pickups collected in one gathering interaction. | The pickup-batch bonus is not a carrying-capacity model. Breaking only checks the supplied force for the standing-tree transition; ordinary break-yield handling does not use force/resistance. No lift, push, or pull actions currently exist. |
+| Endurance | Getter and trait description exist. | No runtime reads of Endurance outside profile/stat presentation. Fatigue exists as state but has no accumulation/recovery behavior connected to exertion. |
+| Agility | Getter and trait description exist. Action animation labels include movement/navigation/jump actions. | No runtime performance calculation reads Agility. Animation selection is not a functional effect. No supported jump/climb traversal action has a trait-based result yet. |
+| Constitution | Getter and trait description exist. Exposure, health, and injury storage/mutation methods exist in `CharacterState`. | No runtime reads of Constitution. Exposure changes are not trait-scaled; damage/healing and injury records have no Constitution-based resilience/recovery. Disease simulation is not present. |
+| Speed | `CharacterProfile.get_speed()` initializes `Meeple.walk_speed`; movement hop timing and distance use that value. | Speed is copied once during setup. There is no separate condition/terrain movement modifier in this path; verify future effects compose with rather than overwrite the natural speed value. |
+
+## Functional ownership contracts
+
+- **TraitCatalog / CharacterProfile:** remain the source of innate trait values and validated scales. No gameplay formulas belong in HUD code.
+- **Physical performance calculations:** shared, deterministic calculations should convert innate ratings into action modifiers. Keep formulas centralized rather than re-implementing them in each action.
+- **WorldInteractions:** owns outcomes for object interactions (break, pickup, and future force-based object actions). It should receive a profile or explicit performance result, not duplicate trait scaling.
+- **Meeple movement:** owns movement pace and maneuver execution. Natural Speed is the baseline pace; terrain and temporary conditions, when implemented, must compose as modifiers.
+- **CharacterState:** owns temporary fatigue, exposure, health, and injury state. Trait-dependent accumulation/recovery should be applied at the point those state changes occur, using the profile's innate traits.
+- **Action systems:** should request a functional performance value and use it to determine success, capacity, duration, or cost. Animation remains presentation-only.
+
+## Intended outcomes by trait
+
+### Strength
+- Force available for breaking and other implemented force actions.
+- Capacity for lifting/carrying/pushing/pulling only when those action systems exist.
+- May contribute to resisting applied physical force, but is not the only defensive factor.
+- Do not use strength as a generic bonus to unrelated gathering or perception. Replace the current pickup-count shortcut with an actual capacity rule only when the inventory/carrying model supports it.
+
+### Endurance
+- Scales fatigue cost for sustained physical exertion using the agreed inverse curve: rating 50 is neutral, above 50 reduces cost, below 50 increases cost.
+- Applies to exertion from harvesting, striking, blocking, and resisting when those actions exist.
+- Does not replace Strength's force contribution.
+
+### Agility
+- Influences successful execution or performance of jumping, climbing, narrow/difficult-terrain navigation, and maneuvering when those movement actions exist.
+- May contribute to Dodge, which remains a distinct combat ability.
+- Must affect a functional result (e.g. traversal feasibility, time, or maneuver outcome), not merely animation.
+
+### Constitution
+- Modifies susceptibility/resilience and recovery for illness, injury, and adverse conditions as those systems are implemented.
+- Modifies appropriate exposure accumulation/reduction.
+- Must not make a Meeple immune or invulnerable, and must not duplicate Endurance's exertion/fatigue role.
+
+### Speed
+- Remains the natural maximum movement pace in metres per second.
+- Hop cadence and average travel distance must remain consistent with the same natural speed.
+- Any terrain, fatigue, or injury effects must be applied as explicit modifiers to natural Speed, not by mutating or replacing the innate trait.
+
+## Scope guardrails
+
+- Preserve integer 0–100 scales for Strength, Endurance, Agility, and Constitution; preserve Speed in m/s.
+- Do not add occupations, skill trees, a full combat system, disease simulation, or advanced carrying mechanics in this issue.
+- Where an underlying action does not exist, define the integration point and defer functional implementation until that action exists.
+- Tests should exercise observable calculations/outcomes, including low, neutral (50), and high trait values; avoid tests that only confirm getters return stored values.

@@ -140,6 +140,7 @@ func _test_physical_actions() -> void:
 	var heavy_rock := Node3D.new()
 	heavy_rock.set_meta("object_type_id", "rock")
 	heavy_rock.set_meta("handling_mass", 100.0)
+	heavy_rock.position = Vector3(2.0, 0.0, 0.0)
 	test_world.add_child(heavy_rock)
 	_check(not bool(carrier.call("attempt_lift_object", heavy_rock)), "Strength capacity prevents lifting an excessively heavy rock")
 	var pull_start := heavy_rock.global_position

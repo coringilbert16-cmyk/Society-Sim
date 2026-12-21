@@ -721,16 +721,6 @@ func get_performance_diagnostics() -> Dictionary:
 			visible_objects += int(scan_data.get("currently_visible_objects", 0))
 			slowest_vision_scan_usec = maxi(slowest_vision_scan_usec, int(scan_data.get("last_scan_duration_usec", 0)))
 	return {
-			continue
-		var vision: Node = meeple.get("vision")
-		if vision == null or not vision.has_method("get_scan_diagnostics"):
-			continue
-		var scan_data: Dictionary = vision.call("get_scan_diagnostics")
-		vision_scans += int(scan_data.get("scans", 0))
-		vision_candidates += int(scan_data.get("total_candidate_checks", 0))
-		visible_objects += int(scan_data.get("currently_visible_objects", 0))
-		slowest_vision_scan_usec = maxi(slowest_vision_scan_usec, int(scan_data.get("last_scan_duration_usec", 0)))
-	return {
 		"timings": performance_metrics.duplicate(true),
 		"cached_environment_chunks": environment_records_by_chunk.size(),
 		"active_environment_chunk_references": active_chunk_refcounts.size(),
@@ -741,7 +731,6 @@ func get_performance_diagnostics() -> Dictionary:
 		"currently_visible_objects": visible_objects,
 		"slowest_vision_scan_usec": slowest_vision_scan_usec
 	}
-
 
 
 ## Lightweight counters for runtime inspection and headless checks.

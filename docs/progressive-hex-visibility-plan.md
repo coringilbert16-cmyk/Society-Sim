@@ -1,6 +1,6 @@
 # Progressive hexagonal world visibility
 
-**Status:** Milestone 3 implementation is wired; awaiting user runtime verification. Progressive generation and bounded work remain in Milestone 4.
+**Status:** Milestone 3 runtime verification remains pending. Milestone 4 now has a nearest-first, deduplicated per-hex queue, a configurable per-frame cell budget, and active-cell perception queries; CI verification is in progress.
 **Working branch:** `feature/procedural-world-streaming`
 **Parent tracker:** [#30 — Build an unbounded procedural world with hex-based discovery and visibility](https://github.com/coringilbert16-cmyk/Society-Sim/issues/30)
 
@@ -122,6 +122,19 @@ This reduces the size and burstiness of chunk work, but one full chunk is still 
 6. **Runtime tuning**
    - Tune the smaller hex footprint, generation budget, and transition behavior using the running simulation.
    - Verify no popping/stalls, correct darkness for remembered terrain, no representation of unknown terrain, correct deactivation/unloading, and shared areas for multiple Meeples.
+
+## Milestone 4 progress
+
+- [x] Generate terrain at sub-chunk/hex resolution; each requested hex is generated independently rather than building a full 16 m chunk.
+- [x] Queue visibility transitions and prioritize pending cells by their current nearest Meeple distance.
+- [x] Enforce a configurable per-frame cell budget (default: 2 cell transitions per frame).
+- [x] Deduplicate overlapping requests by canonical hex ID; the newest desired state replaces older pending work.
+- [x] Reprioritize using current Meeple positions and discard stale requests whose desired state no longer matches the shared registry.
+- [x] Replace scene-wide perceivable-group scans with queries against the active-cell object registry, including nested berry/resource objects.
+- [x] Add tests for nearest-first order, moving-observer reprioritization, batch limits, deduplication, and state coalescing.
+- [ ] Verify progressive reveal, deactivation timing, and frame pacing in the running Godot project.
+
+**Implementation note (2026-12-21):** The hex queue owns one pending request per cell and returns nearest-first batches. The world processes at most the configured number of cell transitions each frame (default 2); queued requests are coalesced when footprints overlap or visibility changes before processing. Vision now queries only live objects owned by active cells rather than scanning the global perceivable group. This bounds the number of cells transitioned per frame, not elapsed milliseconds or the number of child objects inside one cell. Runtime verification remains outstanding.
 
 ## Explicit non-goals
 

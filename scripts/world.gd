@@ -8,6 +8,10 @@ const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generat
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldGenerationScript = preload("res://scripts/world_generation.gd")
+const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
+const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
+const WorldHexGenerationQueueScript = preload("res://scripts/world_hex_generation_queue.gd")
 const WORLD_SEED := 481516
 
 
@@ -22,12 +26,21 @@ var terrain_generator: RefCounted
 var chunk_manager: Node3D
 var world_state_store: Node
 var chunk_interest_clock := 0.0
+var world_hex_registry: RefCounted
+var hex_generation_queue: RefCounted
+@export_range(1, 24, 1) var reveal_radius_hexes: int = 6
+@export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
+var cell_terrain_nodes: Dictionary = {}
+var cell_object_nodes: Dictionary = {}
+var environment_records_by_chunk: Dictionary = {}
 
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
 	terrain_generator = WorldTerrainGeneratorScript.new()
 	terrain_generator.call("configure", WORLD_SEED)
+	world_hex_registry = WorldHexRegistryScript.new()
+	hex_generation_queue = WorldHexGenerationQueueScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -76,24 +89,11 @@ func _create_terrain() -> void:
 
 
 func _create_resources() -> void:
-	var manager := WorldChunkManagerScript.new() as Node3D
-	manager.name = "WorldChunkManager"
-	add_child(manager)
-	chunk_manager = manager
-	manager.call("setup", self, get_node("HexPrismTerrain"), WORLD_SEED)
-
+	# Environmental objects are created only when their owning hex becomes active.
+	pass
 
 func _process(delta: float) -> void:
-	chunk_interest_clock -= delta
-	if chunk_interest_clock > 0.0 or chunk_manager == null:
-		return
-	chunk_interest_clock = 0.5
-	var positions: Array[Vector3] = []
-	for meeple in get_tree().get_nodes_in_group("meeple"):
-		if meeple is Node3D and is_instance_valid(meeple):
-			positions.append((meeple as Node3D).global_position)
-	chunk_manager.call("update_interest_sources", positions)
-
+	_process_hex_generation_queue()
 
 func create_chunk_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	var object_id := str(record.get("id", ""))
@@ -154,73 +154,11 @@ func persist_chunk_state(chunk: Node3D) -> void:
 			world_state_store.call("record_object_state", object)
 
 
-func _river_center(z: float) -> float:
-	var progress := (z + WORLD_HALF_LENGTH) / (WORLD_HALF_LENGTH * 2.0)
-	return lerpf(10.0, -10.0, progress) + sin(progress * PI * 2.0) * 4.5
-
-
-func _create_resources() -> void:
-	# Berry patches stay in the broad, relatively level meadow.
-	for i in range(90):
-		var bush: Node3D = Node3D.new()
-		bush.set_script(BerryBushScript)
-		bush.set("berries_remaining", 9)
-		bush.name = "BerryBush_%02d" % i
-		bush.add_to_group("perceivable")
-		bush.set_meta("object_type_id", "berry_bush")
-		bush.set_meta("discovery_instance_id", "berry_bush_%02d" % i)
-		bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
-		bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
-		bush.set_meta("break_stage", "intact")
-		var x: float = rng.randf_range(-48.0, 48.0)
-		var z: float = rng.randf_range(-58.0, 58.0)
-		if absf(x - _river_center(z)) < 5.0:
-			x += 6.0 if x >= _river_center(z) else -6.0
-		bush.position = Vector3(x, get_terrain_height(x, z), z)
-		add_child(bush)
-		_add_voxel_bush(bush)
-
-	# Woodlands follow the foothills, with breaks that reveal the mountain skyline.
-	for i in range(110):
-		var side_sign := -1.0 if i % 2 == 0 else 1.0
-		var x := side_sign * rng.randf_range(57.0, 72.0)
-		var z := rng.randf_range(-60.0, 60.0)
-		_add_tree(Vector3(x, get_terrain_height(x, z), z), rng.randf_range(0.85, 1.3))
-
-	# Exposed boulders are scattered near the foothills.
-	var rock_material := _material(Color(0.43, 0.46, 0.45))
-	for i in range(70):
-		var side_sign := -1.0 if i % 2 == 0 else 1.0
-		var x := side_sign * rng.randf_range(48.0, 91.0)
-		var z := rng.randf_range(-61.0, 61.0)
-		var rock := MeshInstance3D.new()
-		var rock_mesh := BoxMesh.new()
-		rock_mesh.size = Vector3(rng.randf_range(0.8, 1.8), rng.randf_range(0.6, 1.2), rng.randf_range(0.8, 1.8))
-		rock.mesh = rock_mesh
-		rock.add_to_group("perceivable")
-		rock.set_meta("object_type_id", "rock")
-		rock.set_meta("discovery_instance_id", "rock_%02d" % i)
-		rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
-		rock.set_meta("break_yields", {"stone": 2})
-		rock.material_override = rock_material
-		rock.position = Vector3(x, get_terrain_height(x, z) + 0.35, z)
-		rock.rotation.y = rng.randf_range(0.0, TAU)
-		add_child(rock)
-
-
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
-	var pickup := Node3D.new()
-	pickup.name = "Resource_%s" % material_id.capitalize()
-	pickup.set_script(load("res://scripts/resource_pickup.gd"))
-	pickup.set_meta("resource_material_id", material_id)
-	pickup.set_meta("object_type_id", "material_" + material_id)
-	pickup.set_meta("discovery_instance_id", "resource_%s_%d" % [material_id, pickup.get_instance_id()])
-	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
-	pickup.add_to_group("perceivable")
-	add_child(pickup)
-	pickup.global_position = at
+	var object_id := str(world_state_store.call("create_dynamic_object", material_id, at))
+	var pickup := _instantiate_resource_pickup(self, object_id, material_id, at)
+	_track_cell_object(WorldHexGridScript.world_to_hex(at), pickup)
 	return pickup
-
 
 func _add_voxel_bush(parent: Node3D) -> void:
 	var surface := SurfaceTool.new()
@@ -386,3 +324,198 @@ func _material(color: Color) -> StandardMaterial3D:
 	material.albedo_color = color
 	material.roughness = 0.9
 	return material
+
+func _get_current_meeple_hex_centers() -> Array[Vector2i]:
+	var centers: Array[Vector2i] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if meeple is Node3D and is_instance_valid(meeple):
+			centers.append(WorldHexGridScript.world_to_hex(meeple.global_position))
+	return centers
+
+func _process_hex_generation_queue() -> void:
+	if hex_generation_queue == null:
+		return
+	var centers := _get_current_meeple_hex_centers()
+	for _work_index in range(maxi(1, hex_generation_budget_per_frame)):
+		var request_data: Dictionary = hex_generation_queue.call("pop_nearest", centers)
+		if request_data.is_empty():
+			break
+		var cell: Vector2i = request_data["cell"]
+		var wants_active := bool(request_data["active"])
+		var state := str(world_hex_registry.call("get_cell_state", cell))
+		if wants_active and state == "active":
+			_activate_hex(cell)
+		elif not wants_active and state == "remembered":
+			_remember_hex(cell)
+
+func _activate_hex(cell: Vector2i) -> void:
+	_set_hex_terrain(cell, false)
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if cell_object_nodes.has(cell_id):
+		return
+	var live_objects: Array[Node3D] = []
+	cell_object_nodes[cell_id] = live_objects
+	var center := WorldHexGridScript.cell_center(cell)
+	var chunk_coordinates: Dictionary = {}
+	for offset_x in [-0.2, 0.0, 0.2]:
+		for offset_z in [-0.2, 0.0, 0.2]:
+			var coordinate := WorldCoordinatesScript.world_to_chunk(
+				Vector3(center.x + offset_x, 0.0, center.y + offset_z)
+			)
+			chunk_coordinates["%d,%d" % [coordinate.x, coordinate.y]] = coordinate
+	for chunk_variant in chunk_coordinates.values():
+		var chunk_coordinate: Vector2i = chunk_variant
+		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
+		if not environment_records_by_chunk.has(chunk_key):
+			environment_records_by_chunk[chunk_key] = WorldGenerationScript.generate_environment_records(
+				WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
+			)
+		for record_variant in environment_records_by_chunk[chunk_key]:
+			var record: Dictionary = record_variant
+			if WorldHexGridScript.world_to_hex(record["position"]) != cell:
+				continue
+			var object := create_chunk_environment_object(self, record)
+			if object != null:
+				live_objects.append(object)
+		_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
+
+func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:
+	for chunk_variant in chunk_coordinates.values():
+		var chunk_coordinate: Vector2i = chunk_variant
+		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
+		for record in records:
+			var position: Vector3 = record.get("position", Vector3.ZERO)
+			if WorldHexGridScript.world_to_hex(position) != cell:
+				continue
+			var pickup := _instantiate_resource_pickup(
+				self, str(record["id"]), str(record["material_id"]), position
+			)
+			if pickup != null:
+				live_objects.append(pickup)
+
+func _remember_hex(cell: Vector2i) -> void:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	var live_objects: Array = cell_object_nodes.get(cell_id, [])
+	if not live_objects.is_empty():
+		clear_vision_references()
+	for object_variant in live_objects:
+		var object := object_variant as Node3D
+		if object == null or not is_instance_valid(object):
+			continue
+		if object.is_in_group("resource_pickup"):
+			register_dynamic_object(object)
+		else:
+			persist_object_state(object)
+			for child in object.find_children("*", "Node3D", true, false):
+				if child is Node3D and child.has_meta("discovery_instance_id"):
+					persist_object_state(child)
+		object.queue_free()
+	cell_object_nodes.erase(cell_id)
+	_set_hex_terrain(cell, true)
+
+func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	var previous: Node = cell_terrain_nodes.get(cell_id)
+	if previous != null and is_instance_valid(previous):
+		previous.queue_free()
+	var mesh := voxel_terrain.call(
+		"generate_hex_cell", cell, Callable(self, "get_terrain_height"), remembered
+	) as MeshInstance3D
+	if mesh == null:
+		return
+	add_child(mesh)
+	cell_terrain_nodes[cell_id] = mesh
+
+
+## Return only live objects owned by active hexes, avoiding a scene-wide
+## group scan. The final distance filter keeps vision work local to its observer.
+
+func get_active_perceivable_objects_near(observer_position: Vector3, max_distance: float) -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	var max_distance_squared := max_distance * max_distance
+	for objects in cell_object_nodes.values():
+		for object_variant in objects:
+			var object := object_variant as Node3D
+			if object == null or not is_instance_valid(object):
+				continue
+			if object.is_in_group("perceivable"):
+				var object_offset: Vector3 = object.global_position - observer_position
+				object_offset.y = 0.0
+				if object_offset.length_squared() <= max_distance_squared:
+					result.append(object)
+			for child_variant in object.find_children("*", "Node3D", true, false):
+				var child := child_variant as Node3D
+				if child == null or not is_instance_valid(child) or not child.is_in_group("perceivable"):
+					continue
+				var child_offset: Vector3 = child.global_position - observer_position
+				child_offset.y = 0.0
+				if child_offset.length_squared() <= max_distance_squared:
+					result.append(child)
+	return result
+
+func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
+	if object == null:
+		return
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if not cell_object_nodes.has(cell_id):
+		cell_object_nodes[cell_id] = []
+	var live_objects: Array = cell_object_nodes[cell_id]
+	live_objects.append(object)
+
+func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
+	var pickup := Node3D.new()
+	pickup.name = "Resource_%s" % material_id.capitalize()
+	pickup.set_script(load("res://scripts/resource_pickup.gd"))
+	pickup.set_meta("resource_material_id", material_id)
+	pickup.set_meta("object_type_id", "material_" + material_id)
+	pickup.set_meta("discovery_instance_id", object_id)
+	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
+	pickup.add_to_group("perceivable")
+	pickup.add_to_group("resource_pickup")
+	parent.add_child(pickup)
+	pickup.global_position = at
+	return pickup
+
+func restore_chunk_dynamic_objects(chunk: Node3D, coordinate: Vector2i) -> void:
+	var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", coordinate)
+	for record in records:
+		_instantiate_resource_pickup(
+			chunk,
+			str(record["id"]),
+			str(record["material_id"]),
+			record["position"]
+		)
+
+func persist_object_state(object: Node3D) -> void:
+	world_state_store.call("record_object_state", object)
+
+func remove_world_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	world_state_store.call("mark_object_removed", object_id)
+
+func remove_dynamic_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	world_state_store.call("remove_dynamic_object", object_id)
+
+func register_dynamic_object(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	var material_id := str(object.get_meta("resource_material_id", ""))
+	world_state_store.call("register_dynamic_object", object_id, material_id, object.global_position)
+
+func clear_vision_references() -> void:
+	var scene_tree := get_tree()
+	if scene_tree == null:
+		return
+	for meeple in scene_tree.get_nodes_in_group("meeple"):
+		if not meeple is Node:
+			continue
+		var vision: Node = meeple.get("vision")
+		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
+			vision.call("clear_visible_objects")
+

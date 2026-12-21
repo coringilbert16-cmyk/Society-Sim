@@ -40,9 +40,15 @@ func can_see(target: Node3D) -> bool:
 
 func _update_visible_objects() -> void:
 	var newly_visible: Array[Node3D] = []
-	for object in get_tree().get_nodes_in_group("perceivable"):
-		if object is Node3D and can_see(object):
-			newly_visible.append(object)
+	var observer := get_parent()
+	var world_node: Node = observer.get_parent() if observer != null else null
+	if world_node != null and world_node.has_method("get_active_perceivable_objects_near"):
+		var candidates: Array[Node3D] = world_node.call(
+			"get_active_perceivable_objects_near", global_position, vision_range
+		)
+		for object in candidates:
+			if can_see(object):
+				newly_visible.append(object)
 
 	if debug_logging and newly_visible != visible_objects:
 		var names := PackedStringArray()

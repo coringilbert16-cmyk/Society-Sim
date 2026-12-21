@@ -5,6 +5,10 @@ extends RefCounted
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 
 var pending: Dictionary = {}
+var _ordered_ids: Array[String] = []
+var _ordered_centers: Array[Vector2i] = []
+var _ordered_index := 0
+var _order_dirty := true
 
 
 func request(cell: Vector2i, active: bool) -> void:
@@ -12,6 +16,7 @@ func request(cell: Vector2i, active: bool) -> void:
 		"cell": cell,
 		"active": active
 	}
+	_order_dirty = true
 
 
 func has_request(cell: Vector2i) -> bool:
@@ -22,37 +27,61 @@ func get_pending_count() -> int:
 	return pending.size()
 
 
-## Remove and return the nearest pending cell. Distances are recalculated
-## against current Meeple positions on every call, so moving Meeples reprioritize
-## work already waiting in the queue. Ties are stable across runs.
+## Sort pending work once for a stable set of Meeple centers. Subsequent pops
+## are O(1), rather than rescanning the entire pending dictionary per hex.
+## A new request or changed center set invalidates the cached ordering.
 func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 	if pending.is_empty():
+		_clear_order()
 		return {}
 
-	var best_id := ""
-	var best_cell := Vector2i.ZERO
-	var best_distance := 2147483647
-	for id_variant in pending.keys():
-		var id := str(id_variant)
-		var request_data: Dictionary = pending[id]
-		var cell: Vector2i = request_data["cell"]
-		var distance := 0
-		if not meeple_centers.is_empty():
-			distance = 2147483647
-			for center in meeple_centers:
-				distance = mini(distance, WorldHexGridScript.hex_distance(cell, center))
-		if (
-			best_id.is_empty()
-			or distance < best_distance
-			or (
-				distance == best_distance
-				and (cell.x < best_cell.x or (cell.x == best_cell.x and cell.y < best_cell.y))
-			)
-		):
-			best_id = id
-			best_cell = cell
-			best_distance = distance
+	if _order_dirty or meeple_centers != _ordered_centers:
+		_rebuild_order(meeple_centers)
 
-	var result: Dictionary = pending[best_id]
-	pending.erase(best_id)
-	return result
+	while _ordered_index < _ordered_ids.size():
+		var id := _ordered_ids[_ordered_index]
+		_ordered_index += 1
+		if not pending.has(id):
+			continue
+		var result: Dictionary = pending[id]
+		pending.erase(id)
+		return result
+
+	_clear_order()
+	return {}
+
+
+func _rebuild_order(meeple_centers: Array[Vector2i]) -> void:
+	_ordered_ids.clear()
+	for id_variant in pending.keys():
+		_ordered_ids.append(str(id_variant))
+	_ordered_centers = meeple_centers.duplicate()
+	_ordered_ids.sort_custom(func(a: String, b: String) -> bool:
+		var request_a: Dictionary = pending[a]
+		var request_b: Dictionary = pending[b]
+		var cell_a: Vector2i = request_a["cell"]
+		var cell_b: Vector2i = request_b["cell"]
+		var distance_a := _distance_to_centers(cell_a, _ordered_centers)
+		var distance_b := _distance_to_centers(cell_b, _ordered_centers)
+		if distance_a != distance_b:
+			return distance_a < distance_b
+		return cell_a.x < cell_b.x or (cell_a.x == cell_b.x and cell_a.y < cell_b.y)
+	)
+	_ordered_index = 0
+	_order_dirty = false
+
+
+func _distance_to_centers(cell: Vector2i, centers: Array[Vector2i]) -> int:
+	if centers.is_empty():
+		return 0
+	var nearest := 2147483647
+	for center in centers:
+		nearest = mini(nearest, WorldHexGridScript.hex_distance(cell, center))
+	return nearest
+
+
+func _clear_order() -> void:
+	_ordered_ids.clear()
+	_ordered_centers.clear()
+	_ordered_index = 0
+	_order_dirty = true

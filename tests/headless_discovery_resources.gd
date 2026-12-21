@@ -107,6 +107,15 @@ func _test_physical_actions() -> void:
 	_check(is_equal_approx(Rules.dodge_success_probability(0, 100), 0.1) and Rules.dodge_success_probability(100, 0) > 0.8, "Agility improves dodge odds while attacker Strength makes evasion harder")
 	_check(is_equal_approx(Rules.pull_progress_multiplier(0, 10.0), 0.0), "zero Strength cannot move a heavy object by pulling")
 
+
+	var low_endurance_state := CharacterState.new()
+	var high_endurance_state := CharacterState.new()
+	low_endurance_state.apply_exertion(10.0, 0)
+	high_endurance_state.apply_exertion(10.0, 100)
+	low_endurance_state.recover_fatigue(2.0)
+	high_endurance_state.recover_fatigue(2.0)
+	_check(float(low_endurance_state.fatigue) > float(high_endurance_state.fatigue), "fatigue recovery preserves the difference created by Endurance-scaled exertion")
+
 	var low_state := CharacterState.new()
 	var high_state := CharacterState.new()
 	low_state.apply_location_damage("left_arm", 10.0, 0)

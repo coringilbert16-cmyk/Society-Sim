@@ -6,6 +6,8 @@ const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generat
 const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldScript = preload("res://scripts/world.gd")
+const TraitGeneratorScript = preload("res://scripts/characters/trait_generator.gd")
+const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
 
 class TestWorld:
 	extends Node3D
@@ -76,7 +78,24 @@ func _check(condition: bool, message: String) -> void:
 		print("PASS: " + message)
 
 
+
+func _test_trait_generation() -> void:
+	var generator_rng := RandomNumberGenerator.new()
+	generator_rng.seed = 123456
+	var first_profile: Dictionary = TraitGeneratorScript.generate_random_trait_set(generator_rng)
+	var has_distinct_profile := false
+	for index in range(1, 30):
+		var profile: Dictionary = TraitGeneratorScript.generate_random_trait_set(generator_rng)
+		if profile != first_profile:
+			has_distinct_profile = true
+		_check(profile.size() == TraitCatalogScript.get_trait_ids().size(), "generated Meeple receives every defined innate trait")
+		_check(TraitGeneratorScript.validate_trait_set(profile).is_empty(), "generated innate trait values pass validation")
+	_check(has_distinct_profile, "separately generated Meeples receive different innate profiles")
+	_check(first_profile.has("speed") and float(first_profile["speed"]) >= 0.7 and float(first_profile["speed"]) <= 2.2, "generated movement speed stays within the plausible starting range")
+
+
 func _run_tests() -> void:
+	_test_trait_generation()
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3.ZERO) == Vector2i.ZERO, "world origin maps to chunk zero")
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3(15.999, 0.0, -0.001)) == Vector2i(0, -1), "chunk conversion uses floor semantics across negative coordinates")
 	_check(WorldCoordinatesScript.world_to_chunk(Vector3(16.0, 0.0, -16.0)) == Vector2i(1, -1), "exact chunk boundaries map consistently")

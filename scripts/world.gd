@@ -624,7 +624,7 @@ func relocate_cell_object(object: Node3D) -> void:
 		var live_objects: Array = cell_object_nodes[cell_id]
 		live_objects.erase(object)
 	var destination_cell := WorldHexGridScript.world_to_hex(object.global_position)
-	if world_hex_registry != null and world_hex_registry.get_cell_state(destination_cell) == "active":
+	if world_hex_registry != null and str(world_hex_registry.call("get_cell_state", destination_cell)) == "active":
 		_track_cell_object(destination_cell, object)
 		return
 	# The destination is currently outside every active Meeple footprint.

@@ -2,48 +2,62 @@ extends Node3D
 ## Hex-prism terrain. Each vertical layer is 0.2 metres high.
 ## Flat-top hexagons are tightly packed in a staggered axial grid.
 
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
+
 const LAYER_HEIGHT: float = 0.2
 const HEX_RADIUS: float = 0.11547005 # 0.2 m between the two flat sides
 const HEX_X_STEP: float = HEX_RADIUS * 1.5
 const HEX_Z_STEP: float = 0.2
-const CHUNK_SIZE_METRES: float = 16.0
-const CHUNKS_X: int = 12
-const CHUNKS_Z: int = 8
+const CHUNK_SIZE_METRES: float = WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const FACE_INSET: float = 0.006
 const SNOW_LINE: float = 48.0
 const MOUNTAIN_LINE: float = 17.0
 
 var terrain_material: StandardMaterial3D
-var water_material: StandardMaterial3D
-var world_half_width: float = 96.0
-var world_half_length: float = 64.0
 
 
-func generate(height_function: Callable, river_center_function: Callable) -> void:
-	terrain_material = StandardMaterial3D.new()
-	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.roughness = 1.0
-	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	water_material = StandardMaterial3D.new()
-	water_material.vertex_color_use_as_albedo = true
-	water_material.roughness = 0.28
-	water_material.metallic = 0.04
-	water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	for chunk_z in range(CHUNKS_Z):
-		for chunk_x in range(CHUNKS_X):
-			_build_chunk(chunk_x, chunk_z, height_function)
-
-	_build_river(height_function, river_center_function)
+func generate_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
+	_ensure_materials()
+	return _build_chunk(chunk_coord, height_function)
 
 
-func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void:
+## Build exactly one canonical hex cell. The returned mesh is detached so the
+## world visibility controller can parent it independently of chunk ownership.
+## Remembered cells use a dimmed material while retaining identical geometry.
+func generate_hex_cell(cell: Vector2i, height_function: Callable, remembered: bool = false) -> MeshInstance3D:
+	_ensure_materials()
+	var center: Vector2 = WorldHexGridScript.cell_center(cell)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_build_hex_column(surface, cell.x, cell.y, center, height_function)
+	surface.generate_normals()
+	var cell_mesh := MeshInstance3D.new()
+	cell_mesh.name = "HexTerrain_%d_%d" % [cell.x, cell.y]
+	cell_mesh.mesh = surface.commit()
+	if remembered:
+		var remembered_material := terrain_material.duplicate() as StandardMaterial3D
+		remembered_material.albedo_color = Color(0.38, 0.38, 0.38, 1.0)
+		cell_mesh.material_override = remembered_material
+	else:
+		cell_mesh.material_override = terrain_material
+	return cell_mesh
+
+
+func _ensure_materials() -> void:
+	if terrain_material == null:
+		terrain_material = StandardMaterial3D.new()
+		terrain_material.vertex_color_use_as_albedo = true
+		terrain_material.roughness = 1.0
+		terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var min_x := -world_half_width + float(chunk_x) * CHUNK_SIZE_METRES
-	var min_z := -world_half_length + float(chunk_z) * CHUNK_SIZE_METRES
+	var min_x := float(chunk_coord.x) * CHUNK_SIZE_METRES
+	var min_z := float(chunk_coord.y) * CHUNK_SIZE_METRES
 	var max_x := min_x + CHUNK_SIZE_METRES
 	var max_z := min_z + CHUNK_SIZE_METRES
 	var q_min := int(floor(min_x / HEX_X_STEP)) - 2
@@ -57,16 +71,14 @@ func _build_chunk(chunk_x: int, chunk_z: int, height_function: Callable) -> void
 			var center_z := float(r) * HEX_Z_STEP + float(q) * 0.1
 			if center_x < min_x or center_x >= max_x or center_z < min_z or center_z >= max_z:
 				continue
-			if absf(center_x) > world_half_width or absf(center_z) > world_half_length:
-				continue
 			_build_hex_column(surface, q, r, Vector2(center_x, center_z), height_function)
 
 	surface.generate_normals()
 	var chunk_mesh := MeshInstance3D.new()
-	chunk_mesh.name = "HexTerrain_%02d_%02d" % [chunk_x, chunk_z]
+	chunk_mesh.name = "HexTerrain_%d_%d" % [chunk_coord.x, chunk_coord.y]
 	chunk_mesh.mesh = surface.commit()
 	chunk_mesh.material_override = terrain_material
-	add_child(chunk_mesh)
+	return chunk_mesh
 
 
 func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, height_function: Callable) -> void:
@@ -168,28 +180,3 @@ func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col
 func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	_add_triangle(surface, a, b, c, color)
 	_add_triangle(surface, a, c, d, color)
-
-
-func _build_river(height_function: Callable, river_center_function: Callable) -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var row_count := int(world_half_length * 2.0 / LAYER_HEIGHT)
-	var column_count := 12
-	for row in range(row_count):
-		var z := -world_half_length + float(row) * LAYER_HEIGHT
-		var center_x := float(river_center_function.call(z))
-		var water_y := float(height_function.call(center_x, z)) + 0.55
-		for column in range(column_count):
-			var x := center_x - float(column_count) * LAYER_HEIGHT * 0.5 + float(column) * LAYER_HEIGHT
-			var a := Vector3(x, water_y, z)
-			var b := Vector3(x, water_y, z + LAYER_HEIGHT)
-			var c := Vector3(x + LAYER_HEIGHT, water_y, z + LAYER_HEIGHT)
-			var d := Vector3(x + LAYER_HEIGHT, water_y, z)
-			var variation := 0.92 + float(posmod(row * 7 + column * 3, 9)) * 0.018
-			_add_quad(surface, a, b, c, d, Color(0.035, 0.48, 0.68) * variation)
-	surface.generate_normals()
-	var river_mesh := MeshInstance3D.new()
-	river_mesh.name = "RiverSurface"
-	river_mesh.mesh = surface.commit()
-	river_mesh.material_override = water_material
-	add_child(river_mesh)

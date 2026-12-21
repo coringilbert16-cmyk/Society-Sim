@@ -105,5 +105,7 @@ func _process(delta: float) -> void:
 	var ground_height := float(terrain_height_callback.call(camera_position.x, camera_position.z))
 	if camera_position.y < ground_height + 3.0:
 		camera_rig.global_position.y += ground_height + 3.0 - camera_position.y
-	camera_rig.position.x = clampf(camera_rig.position.x, -world_half_width + 8.0, world_half_width - 8.0)
-	camera_rig.position.z = clampf(camera_rig.position.z, -world_half_length + 8.0, world_half_length - 8.0)
+	if world_half_width > 0.0:
+		camera_rig.position.x = clampf(camera_rig.position.x, -world_half_width + 8.0, world_half_width - 8.0)
+	if world_half_length > 0.0:
+		camera_rig.position.z = clampf(camera_rig.position.z, -world_half_length + 8.0, world_half_length - 8.0)

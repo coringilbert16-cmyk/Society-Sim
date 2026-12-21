@@ -92,7 +92,7 @@ class ElevatedTestWorld:
 
 func _test_physical_actions() -> void:
 	const Rules = preload("res://scripts/characters/physical_action_rules.gd")
-	_check(is_equal_approx(Rules.handling_mass(Node3D.new()), INF) == false, "untyped generic nodes are not considered liftable")
+	_check(is_inf(Rules.handling_mass(Node3D.new())), "untyped generic nodes are not considered liftable")
 	_check(is_equal_approx(Rules.lifting_capacity(0), 0.5) and is_equal_approx(Rules.lifting_capacity(100), 12.5), "Strength changes lifting capacity")
 	_check(Rules.jump_horizontal_limit(100) > Rules.jump_horizontal_limit(0), "Agility changes intentional jump reach")
 	_check(Rules.climb_vertical_limit(100) > Rules.climb_vertical_limit(0), "Agility changes climbing limit")
@@ -110,6 +110,7 @@ func _test_physical_actions() -> void:
 	_check(is_equal_approx(low_state.get_body_part_efficiency("left_arm"), 0.85), "damaged body-part condition reduces its functional efficiency")
 	_check(is_equal_approx(low_state.heal_location("left_arm", 10.0, 100), 15.0), "Constitution improves location-specific recovery")
 	_check(is_equal_approx(low_state.get_body_part_condition("left_arm"), 100.0), "location recovery restores the same anatomical part")
+	_check(is_equal_approx(low_state.health, 100.0), "location recovery also restores the overall health summary")
 	_check(is_equal_approx(low_state.apply_location_damage("unknown", 10.0), 0.0), "invalid body locations cannot receive damage")
 
 	var test_world := TestWorld.new()

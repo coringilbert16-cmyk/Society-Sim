@@ -481,8 +481,8 @@ func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> fl
 ## locomotion cycle. Destination height is sampled from the continuous terrain.
 func attempt_jump(destination: Vector3) -> bool:
 	var horizontal := Vector2(destination.x - position.x, destination.z - position.z).length()
-	var target_height := world.get_terrain_height(destination.x, destination.z)
-	var vertical := target_height - position.y
+	var target_height: float = world.get_terrain_height(destination.x, destination.z)
+	var vertical: float = target_height - position.y
 	if horizontal <= 0.05 or horizontal > PhysicalActionRulesScript.jump_horizontal_limit(character_profile.get_agility()) * _get_leg_efficiency():
 		return false
 	if absf(vertical) > PhysicalActionRulesScript.jump_vertical_limit(character_profile.get_agility()) * _get_leg_efficiency():
@@ -498,8 +498,8 @@ func attempt_jump(destination: Vector3) -> bool:
 ## heights fail without moving the Meeple.
 func attempt_climb(destination: Vector3) -> bool:
 	var horizontal := Vector2(destination.x - position.x, destination.z - position.z).length()
-	var target_height := world.get_terrain_height(destination.x, destination.z)
-	var rise := target_height - position.y
+	var target_height: float = world.get_terrain_height(destination.x, destination.z)
+	var rise: float = target_height - position.y
 	if horizontal > 1.5 or horizontal < 0.05 or rise <= 0.05:
 		return false
 	if rise > PhysicalActionRulesScript.climb_vertical_limit(character_profile.get_agility()) * minf(_get_arm_efficiency(), _get_leg_efficiency()):

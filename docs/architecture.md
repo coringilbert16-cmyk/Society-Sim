@@ -14,6 +14,9 @@ The world controller is intentionally the current integration point. Its respons
 
 - `scripts/characters/world_knowledge.gd` owns discovery records, naming, and evidence. It exposes the existing interaction API as a compatibility facade.
 - `scripts/characters/world_interactions.gd` owns physical breaking, pickup, and eating effects; it reports resulting evidence through the discovery registry.
+- `scripts/characters/physical_action_rules.gd` owns shared deterministic force, load, traversal, combat, and exertion formulas. `scripts/villager.gd` exposes the current Meeple action entry points and executes movement/combat outcomes.
+- `scripts/characters/character_state.gd` owns overall condition plus six localized body-part condition values; physical action outcomes use these values to scale the affected functions.
+- `scripts/world_state_store.gd` records moved object positions and carried state so chunk regeneration does not duplicate objects held by Meeples.
 
 
 | Area | Current location | Responsibility |
@@ -26,6 +29,9 @@ The world controller is intentionally the current integration point. Its respons
 | Traits and abilities | `scripts/characters/trait_catalog.gd`, `trait_generator.gd`, `developed_ability.gd` | Defines and generates traits and stores developed abilities |
 | Vision and knowledge | `scripts/characters/vision.gd`, `world_knowledge.gd`, `discovery_language.gd` | Observes objects and maintains individual discovery/knowledge records |
 | Physical interactions | `scripts/characters/world_interactions.gd` | Applies breaking, pickup, and eating effects while sending evidence to the discovery registry |
+| Physical action rules | `scripts/characters/physical_action_rules.gd` | Shared Strength, Endurance, Agility, and combat performance formulas |
+| Meeple action execution | `scripts/villager.gd` | Lift/carry/drop/pull, intentional jump/climb, dodge, strike, and block action entry points |
+| Localized condition | `scripts/characters/character_state.gd` | Overall health, body-part condition/efficiency, fatigue, and exposure |
 | World objects | `scripts/berry_bush.gd`, `scripts/resource_pickup.gd` | Implements berry harvesting and loose material pickup visuals |
 | Automated checks | `tests/` | Contains headless discovery/resource checks and meeple articulation verification |
 

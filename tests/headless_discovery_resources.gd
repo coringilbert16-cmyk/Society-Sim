@@ -235,6 +235,24 @@ func _run_tests() -> void:
 	var queued_request: Dictionary = hex_queue.pop_nearest(nearest_centers)
 	_check(not bool(queued_request["active"]), "latest desired visibility state replaces stale queued work")
 
+	# Nearest-first queue ordering is cached across repeated pops, then rebuilt
+	# when a new request or a changed set of Meeple centers invalidates it.
+	hex_queue.request(origin_cell, true)
+	hex_queue.request(distant_center, true)
+	var nearest_request: Dictionary = hex_queue.pop_nearest([origin_cell])
+	_check(nearest_request.get("cell", Vector2i.ZERO) == origin_cell, "generation queue returns the nearest pending hex first")
+	var remaining_request: Dictionary = hex_queue.pop_nearest([origin_cell])
+	_check(remaining_request.get("cell", Vector2i.ZERO) == distant_center, "cached queue ordering returns the next nearest hex without rescanning")
+	hex_queue.request(origin_cell, true)
+	hex_queue.request(distant_center, true)
+	var reordered_request: Dictionary = hex_queue.pop_nearest([distant_center])
+	_check(reordered_request.get("cell", Vector2i.ZERO) == distant_center, "queue ordering is rebuilt when Meeple centers change")
+	hex_queue.request(origin_cell, true)
+	var newly_requested := origin_cell + Vector2i(1, 0)
+	hex_queue.request(newly_requested, true)
+	var invalidated_request: Dictionary = hex_queue.pop_nearest([newly_requested])
+	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
+
 	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")

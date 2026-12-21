@@ -297,6 +297,7 @@ func _run_tests() -> void:
 	vision_node.call("_update_visible_objects")
 	var vision_diagnostics: Dictionary = vision_node.call("get_scan_diagnostics")
 	_check(int(vision_diagnostics["scans"]) == 1, "vision diagnostics count completed scans")
+	_check(int(vision_node.call("get_scan_count")) == 1, "vision exposes a stable scan revision for Meeple processing")
 	_check(int(vision_diagnostics["last_candidate_count"]) == 0, "vision diagnostics report candidate workload")
 	vision_world.free()
 

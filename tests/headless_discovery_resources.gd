@@ -239,18 +239,21 @@ func _run_tests() -> void:
 	# when a new request or a changed set of Meeple centers invalidates it.
 	hex_queue.request(origin_cell, true)
 	hex_queue.request(distant_center, true)
-	var nearest_request: Dictionary = hex_queue.pop_nearest([origin_cell])
+	var centers_at_origin: Array[Vector2i] = [origin_cell]
+	var nearest_request: Dictionary = hex_queue.pop_nearest(centers_at_origin)
 	_check(nearest_request.get("cell", Vector2i.ZERO) == origin_cell, "generation queue returns the nearest pending hex first")
-	var remaining_request: Dictionary = hex_queue.pop_nearest([origin_cell])
+	var remaining_request: Dictionary = hex_queue.pop_nearest(centers_at_origin)
 	_check(remaining_request.get("cell", Vector2i.ZERO) == distant_center, "cached queue ordering returns the next nearest hex without rescanning")
 	hex_queue.request(origin_cell, true)
 	hex_queue.request(distant_center, true)
-	var reordered_request: Dictionary = hex_queue.pop_nearest([distant_center])
+	var centers_at_distant: Array[Vector2i] = [distant_center]
+	var reordered_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
 	_check(reordered_request.get("cell", Vector2i.ZERO) == distant_center, "queue ordering is rebuilt when Meeple centers change")
 	hex_queue.request(origin_cell, true)
 	var newly_requested := origin_cell + Vector2i(1, 0)
 	hex_queue.request(newly_requested, true)
-	var invalidated_request: Dictionary = hex_queue.pop_nearest([newly_requested])
+	var centers_at_new: Array[Vector2i] = [newly_requested]
+	var invalidated_request: Dictionary = hex_queue.pop_nearest(centers_at_new)
 	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
 	world.free()

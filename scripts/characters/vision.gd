@@ -7,6 +7,10 @@ extends Node3D
 
 var visible_objects: Array[Node3D] = []
 var scan_clock: float = 0.0
+var scan_count: int = 0
+var last_candidate_count: int = 0
+var total_candidate_checks: int = 0
+var last_scan_duration_usec: int = 0
 
 
 func _process(delta: float) -> void:
@@ -43,13 +47,17 @@ func can_see(target: Node3D) -> bool:
 
 
 func _update_visible_objects() -> void:
+	var scan_started := Time.get_ticks_usec()
 	var newly_visible: Array[Node3D] = []
+	last_candidate_count = 0
 	var observer := get_parent()
 	var world_node: Node = observer.get_parent() if observer != null else null
 	if world_node != null and world_node.has_method("get_active_perceivable_objects_near"):
 		var candidates: Array[Node3D] = world_node.call(
 			"get_active_perceivable_objects_near", global_position, vision_range
 		)
+		last_candidate_count = candidates.size()
+		total_candidate_checks += candidates.size()
 		for object in candidates:
 			if can_see(object):
 				newly_visible.append(object)
@@ -61,3 +69,15 @@ func _update_visible_objects() -> void:
 		var observer_name: String = str(get_parent().name) if get_parent() != null else name
 		print("Vision [", observer_name, "] sees: ", ", ".join(names))
 	visible_objects = newly_visible
+	scan_count += 1
+	last_scan_duration_usec = Time.get_ticks_usec() - scan_started
+
+
+func get_scan_diagnostics() -> Dictionary:
+	return {
+		"scans": scan_count,
+		"last_candidate_count": last_candidate_count,
+		"total_candidate_checks": total_candidate_checks,
+		"last_scan_duration_usec": last_scan_duration_usec,
+		"currently_visible_objects": visible_objects.size()
+	}

@@ -99,6 +99,8 @@ func _test_physical_actions() -> void:
 	_check(Rules.dodge_distance(100) > Rules.dodge_distance(0), "Agility changes deliberate dodge distance")
 	_check(Rules.strike_damage(100) > Rules.strike_damage(0), "Strength changes melee strike damage")
 	_check(Rules.block_damage_multiplier(100) < Rules.block_damage_multiplier(0), "Endurance improves block damage reduction")
+	_check(is_equal_approx(Rules.dodge_success_probability(0, 100), 0.1) and Rules.dodge_success_probability(100, 0) > 0.8, "Agility improves dodge odds while attacker Strength makes evasion harder")
+	_check(is_equal_approx(Rules.pull_progress_multiplier(0, 10.0), 0.0), "zero Strength cannot move a heavy object by pulling")
 
 	var low_state := CharacterState.new()
 	var high_state := CharacterState.new()
@@ -129,7 +131,10 @@ func _test_physical_actions() -> void:
 	test_world.add_child(fiber)
 	_check(bool(carrier.call("attempt_lift_object", fiber)), "Meeple can lift a loose resource pickup")
 	_check(fiber.get_parent() == carrier and carrier.get("carried_objects").size() == 1, "lifted resource remains a single world object attached to its carrier")
-	_check(float(carrier.call("_get_effective_walk_speed")) < float(carrier.get("walk_speed")), "carried load reduces actual movement speed")
+	var loaded_speed := float(carrier.call("_get_effective_walk_speed"))
+	_check(loaded_speed < float(carrier.get("walk_speed")), "carried load reduces actual movement speed")
+	(carrier.get("character_state") as CharacterState).apply_location_damage("left_leg", 100.0, 50)
+	_check(float(carrier.call("_get_effective_walk_speed")) < loaded_speed, "leg damage further reduces actual movement speed")
 	_check(bool(carrier.call("drop_carried_object", fiber)), "Meeple can drop a carried resource")
 	_check(fiber.get_parent() == test_world and not fiber.has_meta("carried_by"), "dropped resource returns to its original world owner")
 	var heavy_rock := Node3D.new()
@@ -140,6 +145,13 @@ func _test_physical_actions() -> void:
 	var pull_start := heavy_rock.global_position
 	var pulled_distance := float(carrier.call("attempt_pull_object", heavy_rock, 1.0))
 	_check(pulled_distance > 0.0 and heavy_rock.global_position.distance_to(pull_start) > 0.0, "Meeple can pull a heavy rock without carrying it")
+	var weak_puller := Node3D.new()
+	weak_puller.set_script(load("res://scripts/villager.gd"))
+	root.add_child(weak_puller)
+	weak_puller.call("setup", test_world, Vector3.ZERO, 905, {"strength": 10})
+	var weak_pull_start := heavy_rock.global_position
+	var weak_pull_distance := float(weak_puller.call("attempt_pull_object", heavy_rock, 1.0))
+	_check(weak_pull_distance < pulled_distance and weak_pull_distance > 0.0, "higher Strength produces more progress pulling the same rock")
 	var fallen_log := Node3D.new()
 	fallen_log.set_meta("break_stage", "fallen_tree")
 	test_world.add_child(fallen_log)
@@ -191,6 +203,7 @@ func _test_physical_actions() -> void:
 	_check(is_equal_approx(defender_state.health, health_before_dodge), "dodged strike causes no location damage")
 
 	carrier.free()
+	weak_puller.free()
 	climber.free()
 	attacker.free()
 	defender.free()

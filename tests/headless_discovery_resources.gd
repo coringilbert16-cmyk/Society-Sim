@@ -557,7 +557,20 @@ func _run_tests() -> void:
 	for child in world.get_children():
 		if child is Node3D and str(child.get_meta("resource_material_id", "")) == "wood":
 			wood_count += 1
+
 	_check(wood_count == 3, "fallen tree releases its wood pieces")
+
+	var resistant_object := Node3D.new()
+	resistant_object.set_meta("object_type_id", "tree")
+	resistant_object.set_meta("discovery_instance_id", "resistant_break_test")
+	resistant_object.set_meta("break_stage", "fallen_tree")
+	resistant_object.set_meta("break_resistance", 2.0)
+	resistant_object.set_meta("break_yields", {"stone": 1})
+	world.add_child(resistant_object)
+	_check(not registry.attempt_break(first, resistant_object, 1.0), "insufficient Strength cannot break an object with a declared resistance")
+	_check(is_equal_approx(float(resistant_object.get_meta("break_resistance")), 2.0), "failed force attempt leaves the object's resistance unchanged")
+	_check(registry.attempt_break(first, resistant_object, 2.0), "sufficient Strength breaks a resistant object")
+
 
 	var food := Node3D.new()
 	food.set_meta("object_type_id", "food_test")

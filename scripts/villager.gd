@@ -391,6 +391,8 @@ func attempt_lift_object(object: Node3D) -> bool:
 	object.position = Vector3(0.0, 1.15 + float(carried_objects.size()) * 0.22, -0.25)
 	object.set_meta("carried_by", character_profile.character_id)
 	carried_objects.append(object)
+	if world.has_method("set_world_object_carried"):
+		world.call("set_world_object_carried", str(object.get_meta("discovery_instance_id", "")), true, object.global_position)
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("lift", mass))
 	play_action_animation("pick_up")
 	_record_activity("Lifting " + _handling_object_name(object))
@@ -419,6 +421,8 @@ func drop_carried_object(object: Node3D = null) -> bool:
 	target.remove_meta("carried_by")
 	target.remove_meta("_carry_original_parent")
 	var object_id := str(target.get_meta("discovery_instance_id", ""))
+	if world.has_method("set_world_object_carried"):
+		world.call("set_world_object_carried", object_id, false, target.global_position)
 	if target.has_meta("resource_material_id") and world.has_method("update_dynamic_object_position"):
 		world.call("update_dynamic_object_position", object_id, target.global_position)
 	elif world.has_method("persist_object_state"):

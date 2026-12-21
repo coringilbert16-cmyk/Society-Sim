@@ -16,6 +16,7 @@ func record_object_state(object: Node3D) -> void:
 		return
 	var state := {
 		"visible": object.visible,
+		"position": object.position,
 		"rotation": object.rotation,
 		"break_stage": str(object.get_meta("break_stage", "")),
 		"berries_remaining": int(object.get("berries_remaining")) if object.has_method("harvest") else -1,
@@ -42,6 +43,7 @@ func apply_object_state(object: Node3D, object_id: String) -> bool:
 		return true
 	var state: Dictionary = object_states[object_id]
 	object.visible = bool(state.get("visible", true))
+	object.position = state.get("position", object.position)
 	object.rotation = state.get("rotation", object.rotation)
 	var break_stage := str(state.get("break_stage", ""))
 	if not break_stage.is_empty():

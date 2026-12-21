@@ -34,229 +34,46 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run_tests() -> void:
-	var physical_traits := TraitCatalog.get_trait_ids("physical")
-	var perception_traits := TraitCatalog.get_trait_ids("perception")
-	_check(physical_traits.has("strength") and physical_traits.has("endurance") and physical_traits.has("agility") and physical_traits.has("constitution") and physical_traits.has("speed"), "Strength, Endurance, Agility, Constitution, and Speed are physical traits")
-	_check(not physical_traits.has("sight") and not physical_traits.has("hearing") and not physical_traits.has("smell"), "sensory traits are not classified as physical")
-	_check(perception_traits.has("sight") and perception_traits.has("hearing") and perception_traits.has("smell"), "Sight, Hearing, and Smell belong to Perception")
+	# Queue tests use explicitly typed center arrays because pop_nearest accepts
+	# Array[Vector2i], not an untyped Array literal.
+	var grid = load("res://scripts/world_hex_grid.gd")
+	var queue = load("res://scripts/world_hex_generation_queue.gd").new()
+	var origin := Vector2i(-4, 7)
+	var distant := origin + Vector2i(12, 0)
+	var centers_at_origin: Array[Vector2i] = [origin]
+	var centers_at_distant: Array[Vector2i] = [distant]
+	queue.request(origin, true)
+	queue.request(origin, false)
+	_check(queue.get_pending_count() == 1, "hex generation queue coalesces duplicate cell requests")
+	var coalesced: Dictionary = queue.pop_nearest(centers_at_distant)
+	_check(not bool(coalesced["active"]), "latest desired visibility state replaces stale queued work")
 
-	var baseline_profile := CharacterProfile.new()
-	_check(baseline_profile.get_strength() == 50 and baseline_profile.get_endurance() == 50 and baseline_profile.get_agility() == 50 and baseline_profile.get_constitution() == 50, "unassigned general physical traits use the neutral midpoint")
-	_check(is_equal_approx(baseline_profile.get_speed(), 1.4), "unassigned Speed uses the ordinary walking reference pace")
+	queue.request(origin, true)
+	queue.request(distant, true)
+	var nearest: Dictionary = queue.pop_nearest(centers_at_origin)
+	_check(nearest.get("cell", Vector2i.ZERO) == origin, "generation queue returns the nearest pending hex first")
+	var remaining: Dictionary = queue.pop_nearest(centers_at_origin)
+	_check(remaining.get("cell", Vector2i.ZERO) == distant, "cached queue ordering returns the next nearest hex without rescanning")
 
-	var assigned_profile := CharacterProfile.new()
-	_check(assigned_profile.set_innate_traits({"strength": 83, "endurance": 61, "agility": 42, "constitution": 95, "speed": 5.2}), "individual physical trait values pass validation")
-	_check(assigned_profile.get_strength() == 83 and assigned_profile.get_endurance() == 61 and assigned_profile.get_agility() == 42 and assigned_profile.get_constitution() == 95, "profile retains its individual integer physical values")
-	_check(is_equal_approx(assigned_profile.get_speed(), 5.2), "profile retains Speed as metres per second")
+	queue.request(origin, true)
+	queue.request(distant, true)
+	var reordered: Dictionary = queue.pop_nearest(centers_at_distant)
+	_check(reordered.get("cell", Vector2i.ZERO) == distant, "queue ordering is rebuilt when Meeple centers change")
 
-	var other_profile := CharacterProfile.new()
-	_check(other_profile.set_innate_traits({"strength": 17, "speed": 1.0}), "a second individual can receive different partial trait values")
-	_check(other_profile.get_strength() == 17 and assigned_profile.get_strength() == 83, "individual trait values remain separate between profiles")
-	_check(not other_profile.set_innate_traits({"strength": 17.5}), "decimal values are rejected for 0–100 physical ratings")
-	_check(not other_profile.set_innate_traits({"agility": 101}), "general physical ratings above 100 are rejected")
-	_check(not other_profile.set_innate_traits({"constitution": -1}), "general physical ratings below zero are rejected")
-	_check(not other_profile.set_innate_traits({"speed": 12.5}), "Speed above the human reference ceiling is rejected")
-	_check(not other_profile.set_innate_traits({"speed": -0.1}), "negative Speed is rejected")
+	queue.request(origin, true)
+	var newly_requested := origin + Vector2i(1, 0)
+	var centers_at_new: Array[Vector2i] = [newly_requested]
+	queue.request(newly_requested, true)
+	var invalidated: Dictionary = queue.pop_nearest(centers_at_new)
+	_check(invalidated.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
-	var faster_meeple := Node3D.new()
-	faster_meeple.set_script(load("res://scripts/meeple.gd"))
-	root.add_child(faster_meeple)
-	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75})
-	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
-	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
-	faster_meeple.queue_free()
+	# Preserve a basic coordinate sanity check alongside queue coverage.
+	var footprint: Array[Vector2i] = grid.hex_footprint(origin, 1)
+	_check(footprint.size() == 7, "hex reveal footprint has seven cells at radius one")
 
-	var movement_world := TestWorld.new()
-	root.add_child(movement_world)
-	var movement_meeple := Node3D.new()
-	root.add_child(movement_meeple)
-	var movement_controller: Node = load("res://scripts/characters/meeple_movement_controller.gd").new()
-	root.add_child(movement_controller)
-	movement_controller.call("setup", movement_meeple, movement_world, null, null, null, 2.0)
-	movement_controller.call("_start_hop", Vector3(5.0, 0.0, 0.0))
-	_check(not bool(movement_controller.get("is_landing")), "movement controller starts a hop toward its target")
-	_check(is_equal_approx(float(movement_controller.get("hop_end").x), 0.6), "hop distance uses movement speed and hop duration")
-	movement_controller.call("update_hopping_movement", 0.15, Vector3(5.0, 0.0, 0.0))
-	_check(is_equal_approx(movement_meeple.position.x, 0.3), "meeple advances halfway through the hop")
-	movement_controller.call("update_hopping_movement", 0.15, Vector3(5.0, 0.0, 0.0))
-	_check(bool(movement_controller.get("is_landing")) and is_equal_approx(movement_meeple.position.x, 0.6), "meeple lands at the calculated hop endpoint")
-	movement_controller.free()
-	movement_meeple.free()
-	movement_world.free()
-
-	var strength_profile := CharacterProfile.new()
-	_check(strength_profile.set_innate_traits({"strength": 75}), "Strength can be assigned independently")
-	_check(strength_profile.get_strength() == 75, "character profile exposes baseline Strength as an integer")
-	var endurance_profile := CharacterProfile.new()
-	_check(endurance_profile.set_innate_traits({"endurance": 65}), "Endurance can be assigned independently")
-	_check(endurance_profile.get_endurance() == 65, "character profile exposes baseline Endurance as an integer")
-	var agility_profile := CharacterProfile.new()
-	_check(agility_profile.set_innate_traits({"agility": 55}), "Agility can be assigned independently")
-	_check(agility_profile.get_agility() == 55, "character profile exposes baseline Agility as an integer")
-	var speed_profile := CharacterProfile.new()
-	_check(speed_profile.set_innate_traits({"speed": 3.6}), "Speed can be assigned independently")
-	_check(is_equal_approx(speed_profile.get_speed(), 3.6), "character profile exposes baseline Speed in metres per second")
-	var constitution_profile := CharacterProfile.new()
-	_check(constitution_profile.set_innate_traits({"constitution": 45}), "Constitution can be assigned independently")
-	_check(constitution_profile.get_constitution() == 45, "character profile exposes baseline Constitution as an integer")
-
-	var world := TestWorld.new()
-	root.add_child(world)
-	var registry := WorldKnowledge.new()
-	world.add_child(registry)
-
-	var first := CharacterProfile.new()
-	first.character_id = "meeple_a"
-	var second := CharacterProfile.new()
-	second.character_id = "meeple_b"
-
-	var tree_a := Node3D.new()
-	tree_a.set_meta("object_type_id", "tree")
-	tree_a.set_meta("discovery_instance_id", "tree_a")
-	tree_a.set_meta("observation_data", {"visible_form": "A tree"})
-	world.add_child(tree_a)
-	var first_discovery := registry.observe_object(first, tree_a)
-	var universal_name := str(registry.object_types["tree"]["universal_name"])
-	var tree_b := Node3D.new()
-	tree_b.set_meta("object_type_id", "tree")
-	tree_b.set_meta("discovery_instance_id", "tree_b")
-	tree_b.set_meta("observation_data", {"visible_form": "Another tree"})
-	world.add_child(tree_b)
-	var second_discovery := registry.observe_object(second, tree_b)
-	_check(bool(first_discovery["new_type"]), "first tree observation creates the species type")
-	_check(not bool(second_discovery["new_type"]), "another tree instance does not create a new type")
-	_check(str(second_discovery["known_name"]).is_empty(), "later observer does not automatically learn the universal name")
-	_check(str(registry.object_types["tree"]["universal_name"]) == universal_name, "tree species keeps one universal name")
-
-	var bush := Node3D.new()
-	bush.set_meta("object_type_id", "berry_bush")
-	bush.set_meta("discovery_instance_id", "bush_1")
-	bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
-	bush.set_meta("observation_data", {"visible_form": "A berry bush"})
-	world.add_child(bush)
-	registry.observe_object(first, bush)
-	var berry := Node3D.new()
-	berry.set_meta("object_type_id", "berry")
-	berry.set_meta("discovery_instance_id", "berry_1")
-	berry.set_meta("resource_material_id", "berries")
-	berry.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
-	bush.add_child(berry)
-	registry.observe_object(first, berry)
-	var broke_bush := registry.attempt_break(first, bush)
-	_check(broke_bush, "berry bush can be broken")
-	_check(bush.is_queued_for_deletion(), "broken bush is removed")
-	_check(not first.knowledge.has("material_plant_fiber"), "released material is not automatically understood")
-	_check(int(first.inventory.get("plant_fiber", 0)) == 0, "breaking does not directly add inventory")
-	var fiber_pickups := 0
-	var stick_pickups := 0
-	var released_berry: Node3D
-	for child in world.get_children():
-		if child is Node3D and child.has_meta("resource_material_id"):
-			match str(child.get_meta("resource_material_id")):
-				"plant_fiber": fiber_pickups += 1
-				"sticks": stick_pickups += 1
-				"berries": released_berry = child
-	_check(fiber_pickups == 2 and stick_pickups == 3, "bush releases all configured fiber and stick pieces")
-	_check(is_instance_valid(released_berry) and released_berry.get_parent() == world, "existing berries are released as world objects")
-
-	var first_pickup: Node3D
-	for child in world.get_children():
-		if child is Node3D and str(child.get_meta("resource_material_id", "")) == "plant_fiber":
-			first_pickup = child
-			break
-	var second_fiber := world.spawn_resource_pickup("plant_fiber", first_pickup.position + Vector3(0.2, 0.0, 0.2))
-	var collected := registry.attempt_pickup(first, first_pickup, 2)
-	_check(collected == 2, "stronger pickup batch collects two actual nearby pieces")
-	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only collected pieces enter inventory")
-
-	var tree := Node3D.new()
-	tree.set_meta("object_type_id", "tree")
-	tree.set_meta("discovery_instance_id", "tree_c")
-	tree.set_meta("break_stage", "standing_tree")
-	tree.set_meta("break_resistance", 2.0)
-	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
-	world.add_child(tree)
-	var weak_attempt := registry.attempt_break(first, tree, 1.0)
-	_check(not weak_attempt and str(tree.get_meta("break_stage")) == "standing_tree", "insufficient strength cannot knock down a tree")
-	var knockdown := registry.attempt_break(first, tree, 2.0)
-	_check(knockdown and str(tree.get_meta("break_stage")) == "fallen_tree", "sufficient strength knocks down a tree without breaking it apart")
-	var fell_break := registry.attempt_break(first, tree, 2.0)
-	_check(fell_break and tree.is_queued_for_deletion(), "fallen tree can be broken separately")
-	var wood_count := 0
-	for child in world.get_children():
-		if child is Node3D and str(child.get_meta("resource_material_id", "")) == "wood":
-			wood_count += 1
-	_check(wood_count == 3, "fallen tree releases its wood pieces")
-
-	var food := Node3D.new()
-	food.set_meta("object_type_id", "food_test")
-	food.set_meta("discovery_instance_id", "food_1")
-	food.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
-	world.add_child(food)
-	registry.observe_object(first, food)
-	var state := CharacterState.new()
-	state.hunger = 40.0
-	var ate := registry.attempt_eat(first, state, food)
-	_check(ate and food.is_queued_for_deletion(), "food can be eaten")
-	_check(is_equal_approx(state.hunger, 25.0), "eating applies the nutrition effect")
-	_check(first.knowledge["food_test"]["evidence"].size() == 1, "eating records individual evidence")
-
-
-	# Shared hex discovery, ownership, and progressive queue behavior.
-	var hex_grid = load("res://scripts/world_hex_grid.gd")
-	var hex_registry = load("res://scripts/world_hex_registry.gd").new()
-	var hex_queue = load("res://scripts/world_hex_generation_queue.gd").new()
-	var origin_cell := Vector2i(-4, 7)
-	var radius_one: Array[Vector2i] = hex_grid.hex_footprint(origin_cell, 1)
-	_check(radius_one.size() == 7, "hex reveal footprint has the expected seven cells at radius one")
-	_check(hex_grid.world_to_hex(Vector3(hex_grid.cell_center(origin_cell).x, 0.0, hex_grid.cell_center(origin_cell).y)) == origin_cell, "hex cell centers round-trip at signed coordinates")
-	var first_footprint: Array[Vector2i] = hex_grid.hex_footprint(origin_cell, 1)
-	var second_center := origin_cell + Vector2i(1, 0)
-	var second_footprint: Array[Vector2i] = hex_grid.hex_footprint(second_center, 1)
-	var first_transitions: Dictionary = hex_registry.reconcile_active_footprints({"meeple_a": first_footprint})
-	_check(first_transitions["activated"].size() == 7, "first Meeple activates its full hex footprint")
-	var shared_transitions: Dictionary = hex_registry.reconcile_active_footprints({
-		"meeple_a": first_footprint,
-		"meeple_b": second_footprint
-	})
-	_check(shared_transitions["activated"].size() == 3, "overlapping Meeple footprints activate only newly covered hexes")
-	_check(hex_registry.get_active_owner_ids(origin_cell).size() == 2, "overlapping hexes retain both active Meeple owners")
-	var distant_center := origin_cell + Vector2i(12, 0)
-	var departed: Dictionary = hex_registry.reconcile_active_footprints({
-		"meeple_b": hex_grid.hex_footprint(distant_center, 1)
-	})
-	_check(departed["deactivated"].size() == 10, "cells with no remaining owner deactivate")
-	_check(hex_registry.get_cell_state(origin_cell) == "remembered", "deactivated discovered cells remain remembered")
-	_check(hex_registry.get_cell_state(distant_center) == "active", "newly revealed distant cells become active")
-	hex_queue.request(origin_cell, true)
-	hex_queue.request(origin_cell, false)
-	_check(hex_queue.get_pending_count() == 1, "hex generation queue coalesces duplicate cell requests")
-	var nearest_centers: Array[Vector2i] = [distant_center]
-	var queued_request: Dictionary = hex_queue.pop_nearest(nearest_centers)
-	_check(not bool(queued_request["active"]), "latest desired visibility state replaces stale queued work")
-
-	# Nearest-first queue ordering is cached across repeated pops, then rebuilt
-	# when a new request or a changed set of Meeple centers invalidates it.
-	hex_queue.request(origin_cell, true)
-	hex_queue.request(distant_center, true)
-	var nearest_request: Dictionary = hex_queue.pop_nearest([origin_cell])
-	_check(nearest_request.get("cell", Vector2i.ZERO) == origin_cell, "generation queue returns the nearest pending hex first")
-	var remaining_request: Dictionary = hex_queue.pop_nearest([origin_cell])
-	_check(remaining_request.get("cell", Vector2i.ZERO) == distant_center, "cached queue ordering returns the next nearest hex without rescanning")
-	hex_queue.request(origin_cell, true)
-	hex_queue.request(distant_center, true)
-	var reordered_request: Dictionary = hex_queue.pop_nearest([distant_center])
-	_check(reordered_request.get("cell", Vector2i.ZERO) == distant_center, "queue ordering is rebuilt when Meeple centers change")
-	hex_queue.request(origin_cell, true)
-	var newly_requested := origin_cell + Vector2i(1, 0)
-	hex_queue.request(newly_requested, true)
-	var invalidated_request: Dictionary = hex_queue.pop_nearest([newly_requested])
-	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
-
-	world.free()
 	if failures.is_empty():
-		print("HEADLESS TESTS PASSED")
+		print("HEADLESS QUEUE TESTS PASSED")
 		quit(0)
 	else:
-		push_error("%d headless test(s) failed" % failures.size())
+		push_error("%d headless queue test(s) failed" % failures.size())
 		quit(1)

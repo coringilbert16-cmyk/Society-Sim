@@ -399,7 +399,7 @@ func _prepare_resource_for_world(object: Node3D) -> void:
 func attempt_lift_object(object: Node3D) -> bool:
 	if object == null or not is_instance_valid(object) or object == self:
 		return false
-	if carried_objects.has(object) or object.is_in_group("meeple"):
+	if carried_objects.has(object) or object.is_in_group("meeple") or object.has_meta("carried_by"):
 		return false
 	var mass := PhysicalActionRulesScript.handling_mass(object)
 	if is_inf(mass):
@@ -470,9 +470,8 @@ func drop_carried_object(object: Node3D = null) -> bool:
 ## Pull a heavy object toward the Meeple without adding it to inventory.
 ## The Strength/mass ratio determines progress; Endurance determines fatigue.
 func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> float:
-	if object == null or not is_instance_valid(object) or object == self or object.is_in_group("meeple"):
+	if object == null or not is_instance_valid(object) or object == self or object.is_in_group("meeple") or object.has_meta("carried_by"):
 		return 0.0
-	_prepare_resource_for_world(object)
 	var mass := PhysicalActionRulesScript.handling_mass(object)
 	if is_inf(mass) or mass <= 0.0:
 		return 0.0
@@ -480,6 +479,7 @@ func attempt_pull_object(object: Node3D, requested_distance: float = 0.75) -> fl
 	direction.y = 0.0
 	if direction.length() > 3.0 or direction.length() <= 0.05:
 		return 0.0
+	_prepare_resource_for_world(object)
 	var progress := PhysicalActionRulesScript.pull_progress_multiplier(character_profile.get_strength(), mass) * _get_arm_efficiency()
 	var moved := maxf(requested_distance, 0.0) * progress
 	var destination := object.global_position + direction.normalized() * moved

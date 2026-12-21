@@ -190,6 +190,26 @@ func _run_tests() -> void:
 			== generated_chunk_repeat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
 			"terrain geometry is repeatable for the same signed chunk"
 		)
+	var active_hex := terrain.call(
+		"generate_hex_cell",
+		Vector2i(-31, 19),
+		Callable(self, "_flat_test_height"),
+		false
+	) as MeshInstance3D
+	var remembered_hex := terrain.call(
+		"generate_hex_cell",
+		Vector2i(-31, 19),
+		Callable(self, "_flat_test_height"),
+		true
+	) as MeshInstance3D
+	_check(active_hex != null and active_hex.name == "HexTerrain_-31_19" and active_hex.mesh != null, "one active terrain hex can be generated independently at signed coordinates")
+	_check(remembered_hex != null and remembered_hex.mesh != null, "one remembered terrain hex retains its terrain geometry")
+	_check(active_hex != null and remembered_hex != null and active_hex.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == remembered_hex.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX], "active and remembered hexes share identical deterministic geometry")
+	_check(active_hex != null and remembered_hex != null and active_hex.material_override != remembered_hex.material_override, "remembered terrain receives a separate dimmed material without changing active terrain")
+	if active_hex != null:
+		active_hex.free()
+	if remembered_hex != null:
+		remembered_hex.free()
 	var test_chunk_world := TestChunkWorld.new()
 	root.add_child(test_chunk_world)
 	var chunk_manager := WorldChunkManagerScript.new()

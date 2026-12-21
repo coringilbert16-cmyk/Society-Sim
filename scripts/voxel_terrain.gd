@@ -35,13 +35,26 @@ func generate_hex_cell(cell: Vector2i, height_function: Callable, remembered: bo
 	var cell_mesh := MeshInstance3D.new()
 	cell_mesh.name = "HexTerrain_%d_%d" % [cell.x, cell.y]
 	cell_mesh.mesh = surface.commit()
-	if remembered:
-		var remembered_material := terrain_material.duplicate() as StandardMaterial3D
-		remembered_material.albedo_color = Color(0.38, 0.38, 0.38, 1.0)
-		cell_mesh.material_override = remembered_material
-	else:
-		cell_mesh.material_override = terrain_material
+	cell_mesh.material_override = terrain_material
 	return cell_mesh
+
+
+## Combine discovered hexes into one mesh. remembered_cells maps cell IDs to true.
+func generate_hex_batch(cells: Array[Vector2i], remembered_cells: Dictionary, height_function: Callable) -> MeshInstance3D:
+	_ensure_materials()
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for cell in cells:
+		var center: Vector2 = WorldHexGridScript.cell_center(cell)
+		var cell_id := WorldHexGridScript.cell_id(cell)
+		var tint := Color(0.38, 0.38, 0.38, 1.0) if bool(remembered_cells.get(cell_id, false)) else Color.WHITE
+		_build_hex_column(surface, cell.x, cell.y, center, height_function, tint)
+	surface.generate_normals()
+	var batch := MeshInstance3D.new()
+	batch.name = "HexTerrainBatch"
+	batch.mesh = surface.commit()
+	batch.material_override = terrain_material
+	return batch
 
 
 func _ensure_materials() -> void:
@@ -81,7 +94,7 @@ func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInsta
 	return chunk_mesh
 
 
-func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, height_function: Callable) -> void:
+func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, height_function: Callable, tint: Color = Color.WHITE) -> void:
 	var raw_height := float(height_function.call(center.x, center.y))
 	var top_y := maxf(LAYER_HEIGHT, roundf(raw_height / LAYER_HEIGHT) * LAYER_HEIGHT)
 	var vertices := PackedVector3Array()
@@ -106,7 +119,7 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 		neighbor_heights.append(neighbor_height)
 		max_step = maxf(max_step, absf(top_y - neighbor_height))
 	var slope := max_step / 0.2
-	var top_color := _top_color(top_y, slope)
+	var top_color := _top_color(top_y, slope) * tint
 	for i in range(6):
 		_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[(i + 1) % 6], vertices[i], top_color)
 	for edge in range(6):
@@ -115,10 +128,10 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 			continue
 		var a := vertices[edge]
 		var b := vertices[(edge + 1) % 6]
-		_add_exposed_wall(surface, a, b, neighbor_height, top_y, slope)
+		_add_exposed_wall(surface, a, b, neighbor_height, top_y, slope, tint)
 
 
-func _add_exposed_wall(surface: SurfaceTool, top_a: Vector3, top_b: Vector3, bottom_y: float, top_y: float, slope: float) -> void:
+func _add_exposed_wall(surface: SurfaceTool, top_a: Vector3, top_b: Vector3, bottom_y: float, top_y: float, slope: float, tint: Color = Color.WHITE) -> void:
 	var row_y := bottom_y
 	while row_y < top_y - 0.001:
 		var next_y := minf(row_y + LAYER_HEIGHT, top_y)
@@ -141,7 +154,7 @@ func _add_exposed_wall(surface: SurfaceTool, top_a: Vector3, top_b: Vector3, bot
 		var b0 := Vector3(top_b.x, inset_bottom, top_b.z)
 		var a1 := Vector3(top_a.x, inset_top, top_a.z)
 		var b1 := Vector3(top_b.x, inset_top, top_b.z)
-		_add_quad(surface, a0, a1, b1, b0, color)
+		_add_quad(surface, a0, a1, b1, b0, color * tint)
 		row_y = next_y
 
 

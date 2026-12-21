@@ -711,9 +711,13 @@ func _refresh_meeple_hud() -> void:
 			for injury in injuries:
 				injury_names.append(str(injury.get("name", injury.get("type", "Injury"))))
 			injury_text = ", ".join(injury_names)
-		hud_content.text = "HEALTH\n%.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nInjuries: %s" % [
+		var body_parts := PackedStringArray()
+		for part in ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]:
+			body_parts.append("%s %.0f%%" % [part.replace("_", " ").capitalize(), float(state.call("get_body_part_condition", part))])
+		hud_content.text = "HEALTH\n%.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nBODY PARTS\n%s\n\nInjuries: %s" % [
 			float(state.get("health")), float(state.get("hunger")), float(state.get("thirst")),
-			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")), injury_text
+			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")),
+			"\n".join(body_parts), injury_text
 		]
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")

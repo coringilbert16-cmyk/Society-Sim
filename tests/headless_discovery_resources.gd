@@ -887,10 +887,10 @@ func _run_tests() -> void:
 	_check(is_equal_approx(volume_limited.get_inventory_volume(), 0.245), "inventory tracks aggregate occupied volume")
 	_check(not volume_limited.can_store_inventory_item("berries"), "inventory volume capacity blocks the next berry")
 	var slot_limited := CharacterProfile.new()
-	for material_id in ["berries", "plant_fiber", "stone", "wood", "sticks", "clay", "seeds", "shells"]:
+	for material_id in ["berries", "plant_fiber", "stone", "clay", "seeds", "shells", "sand", "leaves"]:
 		slot_limited.add_inventory_item(material_id)
 	_check(slot_limited.get_inventory_slot_count() == 8, "inventory counts occupied material stacks as slots")
-	_check(not slot_limited.can_store_inventory_item("sand"), "inventory slot capacity blocks a ninth material stack")
+	_check(not slot_limited.can_store_inventory_item("water"), "inventory slot capacity blocks a ninth material stack")
 	_check(slot_limited.can_store_inventory_item("berries"), "existing stack can accept items without consuming another slot")
 
 

@@ -207,7 +207,7 @@ func _test_physical_actions() -> void:
 	var defender := Node3D.new()
 	defender.set_script(load("res://scripts/villager.gd"))
 	root.add_child(defender)
-	defender.call("setup", test_world, Vector3(1.0, 0.0, 0.0), 904, {"endurance": 100, "constitution": 50})
+	defender.call("setup", test_world, Vector3(1.0, 0.0, 0.0), 904, {"endurance": 100, "constitution": 50, "agility": 100})
 	_check(bool(defender.call("attempt_block")), "Meeple can deliberately enter a block window")
 	var health_before_blocked_strike := float(defender.get("character_state").get("health"))
 	_check(bool(attacker.call("attempt_strike", defender, "left_arm")), "close-range melee strike resolves against a Meeple")

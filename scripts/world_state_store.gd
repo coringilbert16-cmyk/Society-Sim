@@ -8,6 +8,23 @@ var dynamic_objects: Dictionary = {}
 var next_dynamic_id := 1
 
 
+func promote_world_object_to_dynamic(record: Dictionary) -> void:
+	var object_id := str(record.get("id", ""))
+	if object_id.is_empty():
+		return
+	object_states.erase(object_id)
+	removed_objects[object_id] = true
+	dynamic_objects[object_id] = record.duplicate(true)
+
+
+func register_dynamic_world_object(record: Dictionary) -> void:
+	var object_id := str(record.get("id", ""))
+	if object_id.is_empty():
+		return
+	removed_objects.erase(object_id)
+	dynamic_objects[object_id] = record.duplicate(true)
+
+
 func promote_resource_to_dynamic(object_id: String, material_id: String, position: Vector3) -> void:
 	if object_id.is_empty() or material_id.is_empty():
 		return
@@ -57,6 +74,7 @@ func mark_object_removed(object_id: String) -> void:
 		return
 	removed_objects[object_id] = true
 	object_states.erase(object_id)
+	dynamic_objects.erase(object_id)
 
 
 func is_object_removed(object_id: String) -> bool:

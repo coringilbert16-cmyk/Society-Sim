@@ -46,7 +46,7 @@ func setup(
 	world_camera.name = "WorldCamera"
 	world_camera.position = Vector3.ZERO
 	world_camera.fov = 48.0
-	world_camera.look_at(Vector3(0.0, 12.0, 0.0) - camera_rig.global_position, Vector3.UP)
+	world_camera.look_at_from_position(Vector3.ZERO, Vector3(0.0, 12.0, 0.0) - INITIAL_CAMERA_POSITION, Vector3.UP)
 	world_camera.current = true
 	camera_pivot.add_child(world_camera)
 

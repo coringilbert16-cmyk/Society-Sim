@@ -1,9 +1,44 @@
 class_name TraitGenerator
 extends RefCounted
 
-## Validates supplied innate values. Population generation and correlations
-## remain intentionally undefined.
+## Creates distinct, plausible starting profiles. Trait correlations are not
+## modeled yet; each trait is sampled independently around a human baseline.
 
+const GENERAL_TRAIT_MEAN := 50.0
+const GENERAL_TRAIT_DEVIATION := 15.0
+const SPEED_MEAN_METRES_PER_SECOND := 1.4
+const SPEED_DEVIATION_METRES_PER_SECOND := 0.25
+const SPEED_PLAUSIBLE_MIN := 0.7
+const SPEED_PLAUSIBLE_MAX := 2.2
+
+
+static func generate_random_trait_set(rng: RandomNumberGenerator) -> Dictionary:
+	var traits: Dictionary = {}
+	if rng == null:
+		return traits
+
+	for trait_id_variant in TraitCatalog.get_trait_ids():
+		var trait_id := str(trait_id_variant)
+		if trait_id == "speed":
+			traits[trait_id] = snappedf(
+				clampf(
+					rng.randfn(SPEED_MEAN_METRES_PER_SECOND, SPEED_DEVIATION_METRES_PER_SECOND),
+					SPEED_PLAUSIBLE_MIN,
+					SPEED_PLAUSIBLE_MAX
+				),
+				0.01
+			)
+		else:
+			traits[trait_id] = clampi(
+				int(round(rng.randfn(GENERAL_TRAIT_MEAN, GENERAL_TRAIT_DEVIATION))),
+				TraitCatalog.GENERAL_PHYSICAL_MIN,
+				TraitCatalog.GENERAL_PHYSICAL_MAX
+			)
+
+	return traits
+
+
+## Validates supplied innate values.
 static func validate_trait_set(traits: Dictionary) -> Array[String]:
 	var problems: Array[String] = []
 

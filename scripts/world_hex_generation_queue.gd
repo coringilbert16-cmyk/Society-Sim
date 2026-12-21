@@ -22,6 +22,18 @@ func get_pending_count() -> int:
 	return pending.size()
 
 
+## Return at most max_count nearest requests, providing a directly testable
+## per-frame work-budget primitive for the world controller.
+func pop_nearest_batch(meeple_centers: Array[Vector2i], max_count: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for _index in range(maxi(0, max_count)):
+		var request_data := pop_nearest(meeple_centers)
+		if request_data.is_empty():
+			break
+		result.append(request_data)
+	return result
+
+
 ## Remove and return the nearest pending cell. Distances are recalculated
 ## against current Meeple positions on every call, so moving Meeples reprioritize
 ## work already waiting in the queue. Ties are stable across runs.

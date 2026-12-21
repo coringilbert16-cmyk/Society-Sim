@@ -8,6 +8,21 @@ var dynamic_objects: Dictionary = {}
 var next_dynamic_id := 1
 
 
+func set_object_carried(object_id: String, carried: bool, position: Vector3) -> void:
+	if object_id.is_empty():
+		return
+	if dynamic_objects.has(object_id):
+		var dynamic_record: Dictionary = dynamic_objects[object_id]
+		dynamic_record["carried"] = carried
+		dynamic_record["position"] = position
+		dynamic_objects[object_id] = dynamic_record
+	else:
+		var state: Dictionary = object_states.get(object_id, {})
+		state["carried"] = carried
+		state["position"] = position
+		object_states[object_id] = state
+
+
 func record_object_state(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
 		return
@@ -42,6 +57,8 @@ func apply_object_state(object: Node3D, object_id: String) -> bool:
 	if not object_states.has(object_id):
 		return true
 	var state: Dictionary = object_states[object_id]
+	if bool(state.get("carried", false)):
+		return false
 	object.visible = bool(state.get("visible", true))
 	object.position = state.get("position", object.position)
 	object.rotation = state.get("rotation", object.rotation)
@@ -79,6 +96,8 @@ func get_dynamic_objects_for_chunk(chunk_coordinate: Vector2i) -> Array[Dictiona
 	var result: Array[Dictionary] = []
 	for object_id in dynamic_objects:
 		var record: Dictionary = dynamic_objects[object_id]
+		if bool(record.get("carried", false)):
+			continue
 		var position: Vector3 = record.get("position", Vector3.ZERO)
 		if floori(position.x / 16.0) == chunk_coordinate.x and floori(position.z / 16.0) == chunk_coordinate.y:
 			result.append(record.duplicate(true))

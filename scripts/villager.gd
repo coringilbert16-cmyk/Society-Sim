@@ -249,7 +249,7 @@ func _record_visible_discoveries() -> void:
 		if material_id == "berries" and character_state.hunger >= 10.0:
 			continue
 		if global_position.distance_to(object.global_position) <= 2.2:
-			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
+			var pickup_batch := 1
 			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 			if gathered > 0:
 				play_action_animation("gather")

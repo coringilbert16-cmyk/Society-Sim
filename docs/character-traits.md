@@ -1,10 +1,8 @@
-# Society Sim — Character Trait Framework
+# Society Sim — Physical Trait Framework
 
-## Approved innate traits
+This document defines only the physical traits currently implemented in Society Sim. It does not define any non-physical traits or psychological systems.
 
-All 22 proposed traits are approved. Trait values represent an individual's natural baseline characteristics. Health conditions and other temporary states affect actual performance separately; they do not overwrite the baseline trait.
-
-### Physical trait scales
+## Physical trait scales
 
 - **Strength, Endurance, Agility, Constitution:** shared integer scale from **0 to 100**, inclusive. Decimal values are invalid.
 - **Speed:** metres per second (**m/s**), using real human movement speeds as the reference. The current reference range is **0–12.4 m/s**; unlike the four ratings, Speed is a physical pace, not a score.
@@ -15,7 +13,7 @@ The terrain's spatial coordinates are measured in metres, so a Speed value in m/
 
 A newly created profile uses a neutral midpoint of **50** for an unassigned general physical trait and **1.4 m/s** for unassigned Speed. These are fallback values only; they do not generate a population distribution or prevent callers from assigning explicit individual values.
 
-### Physical
+## Physical traits
 
 | Trait | Intended influence |
 |---|---|
@@ -27,7 +25,7 @@ A newly created profile uses a neutral midpoint of **50** for an unassigned gene
 
 Strength directly influences the force an individual can inflict. It also contributes to their ability to withstand physical damage, but is not the sole determinant of damage resistance.
 
-#### Endurance
+### Endurance
 
 Endurance is an innate baseline trait. It influences:
 - How long an individual can perform physically demanding activities before becoming fatigued.
@@ -36,7 +34,7 @@ Endurance is an innate baseline trait. It influences:
 
 Fatigue is a health condition. Its definition and mechanics have not yet been designed. Endurance's influence on exertion and fatigue remains an intended trait relationship; it does not establish the definition, storage, or mechanics of fatigue.
 
-#### Agility
+### Agility
 
 Agility is an innate baseline trait describing coordination and controlled maneuverability. It influences:
 - **Dodging:** ability to evade incoming physical attacks.
@@ -49,7 +47,7 @@ Agility is an innate baseline trait describing coordination and controlled maneu
 
 Agility does not define movement speed, physical force, or endurance.
 
-#### Constitution
+### Constitution
 
 Constitution is an innate baseline trait describing general physical resilience. It influences:
 - **Illness and disease resistance:** how resistant an individual is to becoming ill when exposed to disease or illness-causing conditions.
@@ -60,65 +58,22 @@ Constitution is an innate baseline trait describing general physical resilience.
 
 The exposure meter's specific meaning and mechanics, as well as Constitution's exact influence on its fill and drain rates, remain to be defined.
 
-### Perception
-
-| Trait | Intended influence |
-|---|---|
-| Sight | Visual detection of detail and objects at a distance |
-| Hearing | Detection of sounds, including faint sounds and their direction |
-| Smell | Detection and distinction of scents |
-
-Sensory traits govern what information an individual can detect. The cognitive trait Perception governs interpretation and understanding of detected information.
-
-### Cognitive
-
-| Trait | Intended influence |
-|---|---|
-| Reasoning | Understanding situations and solving problems |
-| Learning | Acquiring skills and adapting through experience |
-| Memory | Retaining and recalling information |
-| Planning | Anticipating needs and organizing future actions |
-| Perception | Interpreting information detected by the senses |
-| Creativity | Developing novel ideas and approaches |
-
-### Temperament
-
-| Trait | Intended influence |
-|---|---|
-| Sociability | Desire for social interaction |
-| Agreeableness | Willingness to cooperate and accommodate |
-| Assertiveness | Tendency to initiate and press for decisions |
-| Aggressiveness | Tendency toward hostile or confrontational responses |
-| Risk Tolerance | Willingness to accept uncertainty or danger |
-| Patience | Tolerance for waiting and delayed results |
-| Persistence | Willingness to continue despite difficulty |
-| Generosity | Willingness to give or share resources |
-| Selfishness | Tendency to prioritize personal interests |
-
-Generosity and Selfishness are separate traits, not opposite ends of one value.
-
 ## Individual assignment and validation
 
-Each CharacterProfile stores its own innate trait values. Callers can supply different dictionaries when creating individuals; only supplied traits are changed. The world exposes an optional per-meeple profile array, indexed by spawn order, so individual values can be entered without code changes. No random trait generation, correlation, or population distribution is assumed.
+Each CharacterProfile stores its own innate physical trait values. Callers can supply different dictionaries when creating individuals; only supplied traits are changed. The world exposes an optional per-meeple profile array, indexed by spawn order, so individual values can be entered without code changes.
 
-Validation enforces the approved integer range for the four general physical traits and the m/s reference range for Speed. Other traits remain numeric until their own scales are defined.
+Validation enforces the approved integer range for the four general physical traits and the m/s reference range for Speed.
 
 ## Separate data layers
 
-- **Innate traits:** relatively stable baseline characteristics assigned to an individual.
-- **Developed characteristics:** skills, knowledge, and learned habits accumulated through experience.
-- **Current state and health conditions:** changing needs, conditions, emotions, and injuries.
+- **Innate physical traits:** relatively stable baseline physical characteristics assigned to an individual.
+- **Developed abilities:** skills and learned capabilities accumulated through experience.
+- **Current state and health conditions:** changing needs, conditions, and injuries.
 
 These layers must remain distinct in storage and behavior calculations.
 
-## Correlations and generation
-
-Traits may be statistically correlated, but correlations must remain tendencies rather than hard constraints. Unusual combinations must remain possible. No correlation strengths, latent factors, or population distributions have been selected.
-
-The current TraitGenerator validates supplied trait data. It does not randomly generate individuals or assume correlations.
-
 ## Implementation boundary
 
-Trait definitions establish intended influences, not numerical formulas. Strength currently feeds the prototype's force-based breaking and carrying behavior, with its new 0–100 rating converted to the existing force units. Speed directly establishes the current movement ceiling. Endurance, Agility, and Constitution still require their related fatigue, movement, illness, injury, and exposure systems before their full effects can be implemented accurately.
+Trait definitions establish intended influences, not numerical formulas. Strength currently feeds the prototype's force-based breaking and carrying behavior, with its new 0–100 rating converted to the existing force units. Speed directly establishes the current movement ceiling. Endurance, Agility, and Constitution have connected effects across exertion, movement, resilience, and recovery as documented in `docs/physical-trait-function-contracts.md`.
 
-Combat damage, damage resistance, fatigue mechanics, and exposure-meter mechanics remain undefined. Strength must remain a contributing factor rather than the only determinant of damage resistance.
+Combat damage, damage resistance, fatigue mechanics, and exposure-meter mechanics remain subject to their documented implementation boundaries. Strength must remain a contributing factor rather than the only determinant of damage resistance.

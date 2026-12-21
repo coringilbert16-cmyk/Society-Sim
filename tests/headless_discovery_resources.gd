@@ -6,6 +6,9 @@ class TestWorld:
 	func get_terrain_height(_x: float, _z: float) -> float:
 		return 0.0
 
+	func get_active_perceivable_objects_near(_observer_position: Vector3, _max_distance: float) -> Array[Node3D]:
+		return []
+
 	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 		var pickup := Node3D.new()
 		pickup.set_meta("resource_material_id", material_id)
@@ -275,6 +278,27 @@ func _run_tests() -> void:
 	_check(not cache_world.get("environment_records_by_chunk").has("0,0"), "environment chunk records are evicted after the final active hex releases them")
 	_check(not cache_world.get("environment_records_by_cell").has("0,0"), "evicted chunk records are removed from the per-cell lookup")
 	cache_world.free()
+
+
+	# Runtime diagnostics expose phase timings and per-vision candidate workload.
+	var diagnostic_world := Node3D.new()
+	diagnostic_world.set_script(load("res://scripts/world.gd"))
+	diagnostic_world.call("_record_performance_sample", "test_phase", 125)
+	var diagnostic_data: Dictionary = diagnostic_world.call("get_performance_diagnostics")
+	_check(int(diagnostic_data["timings"]["test_phase"]["last_usec"]) == 125, "world performance diagnostics expose the latest phase timing")
+	_check(int(diagnostic_data["timings"]["test_phase"]["samples"]) == 1, "world performance diagnostics count timing samples")
+	diagnostic_world.free()
+
+	var vision_world := TestWorld.new()
+	var vision_observer := Node3D.new()
+	vision_world.add_child(vision_observer)
+	var vision_node: Node = load("res://scripts/characters/vision.gd").new()
+	vision_observer.add_child(vision_node)
+	vision_node.call("_update_visible_objects")
+	var vision_diagnostics: Dictionary = vision_node.call("get_scan_diagnostics")
+	_check(int(vision_diagnostics["scans"]) == 1, "vision diagnostics count completed scans")
+	_check(int(vision_diagnostics["last_candidate_count"]) == 0, "vision diagnostics report candidate workload")
+	vision_world.free()
 
 	world.free()
 	if failures.is_empty():

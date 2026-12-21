@@ -42,6 +42,7 @@ var cell_object_nodes: Dictionary = {}
 var cell_perceivable_nodes: Dictionary = {}
 var environment_records_by_chunk: Dictionary = {}
 var environment_records_by_cell: Dictionary = {}
+var performance_metrics: Dictionary = {}
 # Active hexes retain the deterministic chunk records they currently depend on.
 var cell_chunk_keys: Dictionary = {}
 var active_chunk_refcounts: Dictionary = {}
@@ -108,8 +109,12 @@ func _process(delta: float) -> void:
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
 		visibility_reconcile_clock = 0.2
+		var visibility_started := Time.get_ticks_usec()
 		_update_hex_visibility()
+		_record_performance_sample("visibility_reconciliation", Time.get_ticks_usec() - visibility_started)
+	var queue_started := Time.get_ticks_usec()
 	_process_hex_generation_queue()
+	_record_performance_sample("generation_queue", Time.get_ticks_usec() - queue_started)
 
 func create_chunk_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	var object_id := str(record.get("id", ""))
@@ -388,9 +393,13 @@ func _process_hex_generation_queue() -> void:
 		var wants_active := bool(request_data["active"])
 		var state := str(world_hex_registry.call("get_cell_state", cell))
 		if wants_active and state == "active":
+			var activation_started := Time.get_ticks_usec()
 			_activate_hex(cell)
+			_record_performance_sample("hex_activation", Time.get_ticks_usec() - activation_started)
 		elif not wants_active and state == "remembered":
+			var deactivation_started := Time.get_ticks_usec()
 			_remember_hex(cell)
+			_record_performance_sample("hex_deactivation", Time.get_ticks_usec() - deactivation_started)
 	_flush_dirty_terrain_batches()
 
 func _activate_hex(cell: Vector2i) -> void:
@@ -557,9 +566,11 @@ func _rebuild_terrain_batch(tile_key: String) -> void:
 		var cell: Vector2i = entry["cell"]
 		cells.append(cell)
 		remembered_cells[cell_id] = bool(entry["remembered"])
+	var mesh_started := Time.get_ticks_usec()
 	var mesh := voxel_terrain.call(
 		"generate_hex_batch", cells, remembered_cells, Callable(self, "get_terrain_height")
 	) as MeshInstance3D
+	_record_performance_sample("terrain_batch_mesh_generation", Time.get_ticks_usec() - mesh_started)
 	if mesh == null:
 		return
 	add_child(mesh)
@@ -675,6 +686,51 @@ func _get_indexed_perceivable_object_count() -> int:
 	for objects in cell_perceivable_nodes.values():
 		count += objects.size()
 	return count
+
+
+func _record_performance_sample(metric_name: String, elapsed_usec: int) -> void:
+	var metric: Dictionary = performance_metrics.get(metric_name, {
+		"last_usec": 0,
+		"max_usec": 0,
+		"total_usec": 0,
+		"samples": 0
+	})
+	metric["last_usec"] = elapsed_usec
+	metric["max_usec"] = maxi(int(metric["max_usec"]), elapsed_usec)
+	metric["total_usec"] = int(metric["total_usec"]) + elapsed_usec
+	metric["samples"] = int(metric["samples"]) + 1
+	performance_metrics[metric_name] = metric
+
+
+func get_performance_diagnostics() -> Dictionary:
+	var vision_scans := 0
+	var vision_candidates := 0
+	var visible_objects := 0
+	var slowest_vision_scan_usec := 0
+	var scene_tree := get_tree()
+	if scene_tree != null:
+		for meeple in scene_tree.get_nodes_in_group("meeple"):
+			if not is_instance_valid(meeple):
+				continue
+			var vision: Node = meeple.get("vision")
+			if vision == null or not vision.has_method("get_scan_diagnostics"):
+				continue
+			var scan_data: Dictionary = vision.call("get_scan_diagnostics")
+			vision_scans += int(scan_data.get("scans", 0))
+			vision_candidates += int(scan_data.get("total_candidate_checks", 0))
+			visible_objects += int(scan_data.get("currently_visible_objects", 0))
+			slowest_vision_scan_usec = maxi(slowest_vision_scan_usec, int(scan_data.get("last_scan_duration_usec", 0)))
+	return {
+		"timings": performance_metrics.duplicate(true),
+		"cached_environment_chunks": environment_records_by_chunk.size(),
+		"active_environment_chunk_references": active_chunk_refcounts.size(),
+		"active_perceivable_objects": _get_indexed_perceivable_object_count(),
+		"active_terrain_batches": terrain_batch_nodes.size(),
+		"vision_scans": vision_scans,
+		"vision_candidate_checks": vision_candidates,
+		"currently_visible_objects": visible_objects,
+		"slowest_vision_scan_usec": slowest_vision_scan_usec
+	}
 
 
 ## Lightweight counters for runtime inspection and headless checks.

@@ -107,6 +107,7 @@ func apply_location_damage(location: String, amount: float, constitution: int = 
 	if adjusted_amount > 0.0:
 		injuries.append({
 			"location": location,
+			"name": location.replace("_", " ").capitalize() + " injury",
 			"damage": adjusted_amount,
 			"condition_after": after,
 			"recorded_at_unix": int(Time.get_unix_time_from_system())

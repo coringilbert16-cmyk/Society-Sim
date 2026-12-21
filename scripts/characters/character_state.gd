@@ -49,17 +49,32 @@ func recover_fatigue(amount: float) -> float:
 	return before - fatigue
 
 
-func add_exposure(amount: float) -> void:
-	exposure = clampf(exposure + amount, 0.0, 100.0)
+## Constitution 50 is neutral. Higher Constitution reduces adverse-condition
+## accumulation/damage, while lower Constitution increases it.
+static func constitution_resilience_multiplier(constitution: int) -> float:
+	return 1.5 - 0.01 * float(clampi(constitution, 0, 100))
 
 
-func reduce_exposure(amount: float) -> void:
-	exposure = clampf(exposure - maxf(amount, 0.0), 0.0, 100.0)
+## Higher Constitution improves recovery; 50 remains the neutral baseline.
+static func constitution_recovery_multiplier(constitution: int) -> float:
+	return 0.5 + 0.01 * float(clampi(constitution, 0, 100))
 
 
-func apply_damage(amount: float) -> void:
-	health = clampf(health - maxf(amount, 0.0), 0.0, 100.0)
+func add_exposure(amount: float, constitution: int = 50) -> void:
+	var adjusted_amount := maxf(amount, 0.0) * constitution_resilience_multiplier(constitution)
+	exposure = clampf(exposure + adjusted_amount, 0.0, 100.0)
 
 
-func heal(amount: float) -> void:
-	health = clampf(health + maxf(amount, 0.0), 0.0, 100.0)
+func reduce_exposure(amount: float, constitution: int = 50) -> void:
+	var adjusted_amount := maxf(amount, 0.0) * constitution_recovery_multiplier(constitution)
+	exposure = clampf(exposure - adjusted_amount, 0.0, 100.0)
+
+
+func apply_damage(amount: float, constitution: int = 50) -> void:
+	var adjusted_amount := maxf(amount, 0.0) * constitution_resilience_multiplier(constitution)
+	health = clampf(health - adjusted_amount, 0.0, 100.0)
+
+
+func heal(amount: float, constitution: int = 50) -> void:
+	var adjusted_amount := maxf(amount, 0.0) * constitution_recovery_multiplier(constitution)
+	health = clampf(health + adjusted_amount, 0.0, 100.0)

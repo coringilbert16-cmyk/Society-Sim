@@ -707,8 +707,20 @@ func get_performance_diagnostics() -> Dictionary:
 	var vision_candidates := 0
 	var visible_objects := 0
 	var slowest_vision_scan_usec := 0
-	for meeple in get_tree().get_nodes_in_group("meeple"):
-		if not is_instance_valid(meeple):
+	var scene_tree := get_tree()
+	if scene_tree != null:
+		for meeple in scene_tree.get_nodes_in_group("meeple"):
+			if not is_instance_valid(meeple):
+				continue
+			var vision: Node = meeple.get("vision")
+			if vision == null or not vision.has_method("get_scan_diagnostics"):
+				continue
+			var scan_data: Dictionary = vision.call("get_scan_diagnostics")
+			vision_scans += int(scan_data.get("scans", 0))
+			vision_candidates += int(scan_data.get("total_candidate_checks", 0))
+			visible_objects += int(scan_data.get("currently_visible_objects", 0))
+			slowest_vision_scan_usec = maxi(slowest_vision_scan_usec, int(scan_data.get("last_scan_duration_usec", 0)))
+	return {
 			continue
 		var vision: Node = meeple.get("vision")
 		if vision == null or not vision.has_method("get_scan_diagnostics"):

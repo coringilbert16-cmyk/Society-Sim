@@ -52,6 +52,12 @@ func get_constitution() -> int:
 	return int(innate_traits.get("constitution", DEFAULT_GENERAL_PHYSICAL_TRAIT))
 
 
+## Agility controls how quickly movement direction can change.
+## 50 is the neutral reference: 180 degrees per second.
+func get_turn_rate_degrees_per_second() -> float:
+	return 90.0 + float(get_agility()) * 1.8
+
+
 ## Returns maximum natural movement pace in metres per second.
 func get_speed() -> float:
 	return float(innate_traits.get("speed", DEFAULT_SPEED_METRES_PER_SECOND))

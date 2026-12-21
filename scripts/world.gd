@@ -739,7 +739,8 @@ func _refresh_meeple_hud() -> void:
 		if history.is_empty():
 			lines.append("No recorded activities yet.")
 		else:
-			for index in range(history.size() - 1, maxi(-1, history.size() - 16), -1):
+			var first_visible_index := maxi(0, history.size() - 10)
+			for index in range(history.size() - 1, first_visible_index - 1, -1):
 				var entry: Dictionary = history[index]
 				lines.append("• " + str(entry.get("activity", "Activity")))
 				var stamp := int(entry.get("recorded_at_unix", 0))

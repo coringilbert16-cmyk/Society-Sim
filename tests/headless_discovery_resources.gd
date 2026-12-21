@@ -201,6 +201,39 @@ func _run_tests() -> void:
 	_check(is_equal_approx(state.hunger, 25.0), "eating applies the nutrition effect")
 	_check(first.knowledge["food_test"]["evidence"].size() == 1, "eating records individual evidence")
 
+
+	# Shared hex discovery, ownership, and progressive queue behavior.
+	var hex_grid = load("res://scripts/world_hex_grid.gd")
+	var hex_registry = load("res://scripts/world_hex_registry.gd").new()
+	var hex_queue = load("res://scripts/world_hex_generation_queue.gd").new()
+	var origin_cell := Vector2i(-4, 7)
+	var radius_one: Array[Vector2i] = hex_grid.hex_footprint(origin_cell, 1)
+	_check(radius_one.size() == 7, "hex reveal footprint has the expected seven cells at radius one")
+	_check(hex_grid.world_to_hex(hex_grid.cell_center(origin_cell)) == origin_cell, "hex cell centers round-trip at signed coordinates")
+	var first_footprint: Array[Vector2i] = hex_grid.hex_footprint(origin_cell, 1)
+	var second_center := origin_cell + Vector2i(1, 0)
+	var second_footprint: Array[Vector2i] = hex_grid.hex_footprint(second_center, 1)
+	var first_transitions: Dictionary = hex_registry.reconcile_active_footprints({"meeple_a": first_footprint})
+	_check(first_transitions["activated"].size() == 7, "first Meeple activates its full hex footprint")
+	var shared_transitions: Dictionary = hex_registry.reconcile_active_footprints({
+		"meeple_a": first_footprint,
+		"meeple_b": second_footprint
+	})
+	_check(shared_transitions["activated"].size() == 5, "overlapping Meeple footprints activate only newly covered hexes")
+	_check(hex_registry.get_active_owner_ids(origin_cell).size() == 2, "overlapping hexes retain both active Meeple owners")
+	var distant_center := origin_cell + Vector2i(12, 0)
+	var departed: Dictionary = hex_registry.reconcile_active_footprints({
+		"meeple_b": hex_grid.hex_footprint(distant_center, 1)
+	})
+	_check(departed["deactivated"].size() == 7, "cells with no remaining owner deactivate")
+	_check(hex_registry.get_cell_state(origin_cell) == "remembered", "deactivated discovered cells remain remembered")
+	_check(hex_registry.get_cell_state(distant_center) == "active", "newly revealed distant cells become active")
+	hex_queue.request(origin_cell, true)
+	hex_queue.request(origin_cell, false)
+	_check(hex_queue.get_pending_count() == 1, "hex generation queue coalesces duplicate cell requests")
+	var queued_request: Dictionary = hex_queue.pop_nearest([distant_center])
+	_check(not bool(queued_request["active"]), "latest desired visibility state replaces stale queued work")
+
 	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")

@@ -8,11 +8,11 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 
 | Trait | Existing connection | Gap |
 |---|---|---|
-| Strength | `CharacterProfile.get_strength()` is converted to prototype force in `Meeple._get_physical_strength()`. The resulting force is checked against declared break resistance for standing and fallen objects. | The unrelated pickup-batch bonus has been removed. No lift, carry, push, or pull actions currently exist; physical-force defense is also deferred until combat exists. |
-| Endurance | Fatigue cost now uses an inverse multiplier derived from Endurance; existing breaking and loose-resource gathering actions apply fatigue through that shared calculation. | Other sustained actions and actual rest behavior do not yet exist or are not connected. |
-| Agility | `CharacterProfile.get_turn_rate_degrees_per_second()` derives a turn rate from Agility; Meeple facing updates at that rate and actual hop direction follows current facing. | Jumping, climbing, narrow-terrain traversal, and Dodge do not have functional action systems yet. |
-| Constitution | `CharacterState` scales exposure accumulation, exposure reduction, damage, and healing using Constitution. Harmful food consumption passes the individual's Constitution into damage handling. | No disease simulation or injury-specific recovery system exists yet. Other future sources of damage/exposure must pass the individual's Constitution. |
-| Speed | `CharacterProfile.get_speed()` initializes `Meeple.walk_speed`; hop cycle duration and distance preserve that natural pace. | Speed is copied once during setup. There is no separate condition/terrain movement modifier in this path; future effects must compose with rather than overwrite natural Speed. |
+| Strength | Converts to prototype force for breaking; controls lift/carry capacity, pull progress, and melee strike force. | Pushing and force resistance are not implemented in this scope. |
+| Endurance | Shared inverse fatigue multiplier applies to breaking, loose-resource gathering, lifting, sustained carrying, pulling, jumping, climbing, dodging, striking, and blocking. | Rest integration remains open. Harvesting and resisting are explicitly deferred. |
+| Agility | Controls turning, hop heading, intentional jump reach, climb reach, dodge distance, and dodge success probability. | Narrow/difficult-terrain traversal beyond explicit climbing remains deferred. |
+| Constitution | Scales exposure, general damage/healing, and localized body-part damage/recovery, including melee injuries. | Disease simulation and disease resistance remain deferred. |
+| Speed | Natural movement pace and hop cadence preserve each Meeple's m/s value. Carried load and leg condition apply separate movement modifiers without changing innate Speed. | Terrain-specific movement modifiers remain deferred. |
 
 ## Functional ownership contracts
 
@@ -27,7 +27,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 
 ### Strength
 - Force available for breaking and other implemented force actions.
-- Capacity for lifting/carrying/pushing/pulling only when those action systems exist.
+- Capacity for lifting/carrying and force for pulling are implemented; pushing remains deferred.
 - May contribute to resisting applied physical force, but is not the only defensive factor.
 - Do not use strength as a generic bonus to unrelated gathering or perception. The old pickup-count shortcut is removed; add a real capacity rule only when the inventory/carrying model supports it.
 
@@ -35,20 +35,20 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 - Scales fatigue cost for sustained physical exertion using a bounded inverse curve: rating 50 is neutral; 0 doubles baseline cost; 100 reduces it to two-thirds.
 - Existing breaking attempts and loose-resource gathering apply base fatigue costs scaled by the Meeple's Endurance.
 - `CharacterState` exposes shared exertion and fatigue-recovery methods; recovery is not yet wired to an in-game rest action.
-- Applies to exertion from harvesting, striking, blocking, and resisting when those actions exist.
+- Applies to exertion from striking and blocking. Harvesting and resisting remain explicitly deferred.
 - Does not replace Strength's force contribution.
 
 ### Agility
 - Controls direction-change performance through turn rate: 0 = 90 degrees/second, 50 = 180 degrees/second, 100 = 270 degrees/second.
 - Meeple hop direction uses current facing, so the turn-rate difference changes actual travel direction rather than only model rotation.
-- Jumping, climbing, narrow/difficult-terrain traversal, and Dodge remain integration points for future systems.
+- Intentional jumping, climbing, and Dodge are implemented. Narrow/difficult-terrain traversal beyond climbing remains deferred.
 - Dodge remains a distinct combat ability; Agility may contribute without replacing it.
 
 ### Constitution
 - Uses a resilience multiplier for exposure accumulation and damage: 0 = 1.5x, 50 = 1x, 100 = 0.5x.
 - Uses a recovery multiplier for exposure reduction and healing: 0 = 0.5x, 50 = 1x, 100 = 1.5x.
 - Harmful food consumption now applies the individual's Constitution to damage.
-- Disease simulation and injury-specific recovery remain deferred until those systems exist.
+- Localized injury damage and recovery are implemented. Disease simulation and disease resistance remain deferred.
 - Must not make a Meeple immune or invulnerable, and must not duplicate Endurance's exertion/fatigue role.
 
 ### Speed
@@ -60,7 +60,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 
 - Preserve integer 0–100 scales for Strength, Endurance, Agility, and Constitution; preserve Speed in m/s.
 - Do not add occupations, skill trees, a full combat system, disease simulation, or advanced carrying mechanics in this issue.
-- Where an underlying action does not exist, define the integration point and defer functional implementation until that action exists.
+- Where an underlying action does not exist, define the integration point and defer functional implementation until that action exists. Basic melee strike/block are included; advanced combat remains out of scope.
 - Tests should exercise observable calculations/outcomes, including low, neutral (50), and high trait values; avoid tests that only confirm getters return stored values.
 - Strength headless coverage verifies that low- and high-Strength Meeple profiles produce different break outcomes.
 - Agility headless coverage verifies low/neutral/high turn rates and confirms that turn-rate differences change actual hop travel direction.
@@ -99,7 +99,7 @@ The following foundational actions now have callable Meeple APIs in `scripts/vil
 Harvesting and resisting actions are not implemented or newly wired to Endurance. Disease simulation and disease resistance remain deferred. There are no weapons, armor, ranged attacks, advanced combat tactics, or death rules in this implementation.
 
 ### Validation status
-Focused headless assertions have been added for formulas, body-part damage/recovery, object handling, carried-load movement effects, object persistence flags, intentional jump/climb phases, dodge, strike, and block. CI/runtime results must be checked before treating these additions as verified.
+Focused headless assertions cover formulas, body-part damage/recovery, lifting/carrying/pulling, resource detachment, cell relocation, carried-object persistence, intentional jump/climb phases, dodge, strike, and block. GitHub Actions headless CI passes on the current PR head. In-game verification remains outstanding.
 
 
 ### Hex-streaming ownership safeguards

@@ -485,6 +485,8 @@ func _run_tests() -> void:
 	root.add_child(faster_meeple)
 	faster_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 100, {"speed": 4.0, "strength": 75, "endurance": 25})
 	_check(is_equal_approx(float(faster_meeple.get("walk_speed")), 4.0), "meeple movement ceiling uses its assigned Speed in metres per second")
+	_check(is_equal_approx(float(faster_meeple.get("hop_duration")) + float(faster_meeple.get("landing_pause")), 0.55 / 4.0), "hop cycle duration preserves the assigned natural Speed")
+	_check(is_equal_approx(float(faster_meeple.get("hop_duration")) / (float(faster_meeple.get("hop_duration")) + float(faster_meeple.get("landing_pause"))), 0.77), "hop flight and landing proportions remain consistent across individual speeds")
 	_check(is_equal_approx(float(faster_meeple.call("_get_physical_strength")), 3.0), "Strength ratings convert to the existing physical force scale")
 	faster_meeple.call("_apply_physical_exertion", 1.0)
 	_check(is_equal_approx(float(faster_meeple.get("character_state").get("fatigue")), 4.0 / 3.0), "Meeple breaking exertion uses its individual Endurance value")

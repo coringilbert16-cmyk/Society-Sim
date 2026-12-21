@@ -863,12 +863,12 @@ func _run_tests() -> void:
 			first_pickup = child
 			break
 	var second_fiber := world.spawn_resource_pickup("plant_fiber", first_pickup.position + Vector3(0.2, 0.0, 0.2))
-	_check(registry.attempt_pickup(first, first_pickup, 2) == 0, "loose resources cannot enter inventory before physical pickup")
+	_check(registry.attempt_pickup(first, first_pickup) == 0, "loose resources cannot enter inventory before physical pickup")
 	first_pickup.set_meta("carried_by", first.character_id)
 	var collected := registry.attempt_pickup(first, first_pickup, 2)
 	_check(collected == 1, "one physically lifted resource is stored per inventory operation")
 	second_fiber.set_meta("carried_by", first.character_id)
-	var collected_second := registry.attempt_pickup(first, second_fiber, 2)
+	var collected_second := registry.attempt_pickup(first, second_fiber)
 	_check(collected_second == 1, "a second physical pickup stores one additional resource")
 	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only physically picked-up pieces enter inventory")
 

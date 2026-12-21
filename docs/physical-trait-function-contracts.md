@@ -92,7 +92,7 @@ The following foundational actions now have callable Meeple APIs in `scripts/vil
 - `attempt_block()` opens a short defensive window. Endurance controls damage reduction, and arm condition controls how effectively the block is performed. A block never nullifies all damage.
 - A strike selects one of six shared body locations: head, torso, left/right arm, or left/right leg.
 - `CharacterState.apply_location_damage(location, amount, constitution)` updates both the selected part's condition and the overall health summary. `get_body_part_efficiency(location)` exposes the resulting functional factor.
-- Arm condition affects lifting, pulling, striking, and blocking; leg condition affects natural movement speed, jumping, climbing, and dodge distance.
+- Head condition reduces vision range and field of view; torso condition scales whole-body physical function; arm condition affects lifting, pulling, striking, and blocking; leg condition affects natural movement speed, jumping, climbing, and dodge distance.
 - `heal_location(location, amount, constitution)` restores the same part and overall health using the existing Constitution recovery multiplier.
 
 ### Deliberately deferred

@@ -56,6 +56,18 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		})
 		return true
 
+	# Any object may declare a force threshold. Standing trees use the
+	# threshold above to represent the force needed to knock them down;
+	# subsequent breaking (and other breakable objects) uses this shared check.
+	if stage != "standing_tree" and object.has_meta("break_resistance") and strength < resistance:
+		_record_discovery_evidence(profile, type_id, "breaking", {
+			"outcome": "insufficient_force",
+			"required_force": resistance,
+			"applied_force": strength,
+			"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+		})
+		return false
+
 	var yields: Dictionary = object.get_meta("break_yields", {})
 	if yields.is_empty():
 		_record_discovery_evidence(profile, type_id, "breaking", {

@@ -29,7 +29,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 - Force available for breaking and other implemented force actions.
 - Capacity for lifting/carrying and force for pulling are implemented; pushing remains deferred.
 - May contribute to resisting applied physical force, but is not the only defensive factor.
-- Do not use strength as a generic bonus to unrelated gathering or perception. The old pickup-count shortcut is removed; add a real capacity rule only when the inventory/carrying model supports it.
+- Do not use strength as a generic bonus to unrelated gathering or perception. Inventory storage is constrained by total weight, total volume, maximum individual item dimensions, and occupied material-stack slots. Storage requires physical pickup first; objects that do not fit remain carried world objects.
 
 ### Endurance
 - Scales fatigue cost for sustained physical exertion using a bounded inverse curve: rating 50 is neutral; 0 doubles baseline cost; 100 reduces it to two-thirds.
@@ -94,6 +94,17 @@ The following foundational actions now have callable Meeple APIs in `scripts/vil
 - `CharacterState.apply_location_damage(location, amount, constitution)` updates both the selected part's condition and the overall health summary. `get_body_part_efficiency(location)` exposes the resulting functional factor.
 - Head condition reduces vision range and field of view; torso condition scales whole-body physical function; arm condition affects lifting, pulling, striking, and blocking; leg condition affects natural movement speed, jumping, climbing, and dodge distance.
 - `heal_location(location, amount, constitution)` restores the same part and overall health using the existing Constitution recovery multiplier.
+
+### Inventory and physical pickup
+- Inventory is a set of material stacks with four independent constraints: maximum total weight (5.0 prototype units), maximum total volume (0.25 m³), maximum individual item dimension (0.5 m), and eight occupied material slots. Adding to an existing stack does not consume another slot.
+- Material specifications define prototype weight, volume, and dimensions. Berries, stone, and plant fiber fit the current item-size rule; sticks and wood pieces are too long and cannot be stored.
+- `Meeple.attempt_pickup_into_inventory(object)` first calls the physical lift action. Only an object marked as carried by that same Meeple can then be stored. Storage removes the world object and increments its material stack.
+- If inventory weight, volume, dimensions, or slots prevent storage, the item remains a real object in `carried_objects` and continues to use the existing Strength-based handling capacity, movement slowdown, and Endurance-scaled fatigue. It is not converted into an inventory count.
+- Loose-resource gathering now uses the lift-then-store path. Rocks and fallen trees remain eligible for the separate lift/carry/drop APIs and are not inventory items.
+
+### Behavior activation boundary
+- Physical action APIs are available and testable, but their existence does not authorize autonomous behavior. Strike, block, and dodge remain untriggered until psychology governs combat decisions. Jump and climb also remain explicit callable actions, not newly autonomous decisions. No aggression, threat-response, or combat target-selection rules are introduced here.
+
 
 ### Deliberately deferred
 Harvesting and resisting actions are not implemented or newly wired to Endurance. Disease simulation and disease resistance remain deferred. There are no weapons, armor, ranged attacks, advanced combat tactics, or death rules in this implementation.

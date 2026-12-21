@@ -583,6 +583,15 @@ func _run_tests() -> void:
 	_check(collected == 2, "stronger pickup batch collects two actual nearby pieces")
 	_check(int(first.inventory.get("plant_fiber", 0)) == 2, "only collected pieces enter inventory")
 
+	var weak_strength_meeple := Node3D.new()
+	weak_strength_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(weak_strength_meeple)
+	weak_strength_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 201, {"strength": 25})
+	var strong_strength_meeple := Node3D.new()
+	strong_strength_meeple.set_script(load("res://scripts/villager.gd"))
+	root.add_child(strong_strength_meeple)
+	strong_strength_meeple.call("setup", TestWorld.new(), Vector3.ZERO, 202, {"strength": 75})
+
 	var tree := Node3D.new()
 	tree.set_meta("object_type_id", "tree")
 	tree.set_meta("discovery_instance_id", "tree_c")
@@ -590,11 +599,11 @@ func _run_tests() -> void:
 	tree.set_meta("break_resistance", 2.0)
 	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
 	world.add_child(tree)
-	var weak_attempt := registry.attempt_break(first, tree, 1.0)
+	var weak_attempt := registry.attempt_break(first, tree, float(weak_strength_meeple.call("_get_physical_strength")))
 	_check(not weak_attempt and str(tree.get_meta("break_stage")) == "standing_tree", "insufficient strength cannot knock down a tree")
-	var knockdown := registry.attempt_break(first, tree, 2.0)
+	var knockdown := registry.attempt_break(first, tree, float(strong_strength_meeple.call("_get_physical_strength")))
 	_check(knockdown and str(tree.get_meta("break_stage")) == "fallen_tree", "sufficient strength knocks down a tree without breaking it apart")
-	var fell_break := registry.attempt_break(first, tree, 2.0)
+	var fell_break := registry.attempt_break(first, tree, float(strong_strength_meeple.call("_get_physical_strength")))
 	_check(fell_break and tree.is_queued_for_deletion(), "fallen tree can be broken separately")
 	var wood_count := 0
 	for child in world.get_children():
@@ -649,6 +658,8 @@ func _run_tests() -> void:
 	_check(is_equal_approx(low_constitution_health.health, 70.0) and is_equal_approx(high_constitution_health.health, 90.0), "Constitution changes the actual damage from the same harmful food")
 
 
+	weak_strength_meeple.free()
+	strong_strength_meeple.free()
 	world.free()
 	if failures.is_empty():
 		print("HEADLESS TESTS PASSED")

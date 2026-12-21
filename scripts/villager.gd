@@ -96,13 +96,13 @@ func _configure_hop_timing() -> void:
 		hop_duration = 0.30
 		landing_pause = 0.09
 		return
-	var cycle_duration := HOP_STRIDE_DISTANCE / _get_effective_walk_speed()
+	var cycle_duration := HOP_STRIDE_DISTANCE / maxf(_get_effective_walk_speed(), 0.05)
 	hop_duration = cycle_duration * HOP_FLIGHT_FRACTION
 	landing_pause = cycle_duration * (1.0 - HOP_FLIGHT_FRACTION)
 
 
 func _update_hopping_movement(delta: float) -> void:
-	if walk_speed <= 0.0:
+	if _get_effective_walk_speed() <= 0.0:
 		if meeple_visual != null:
 			meeple_visual.position.y = 0.0
 		return

@@ -252,6 +252,7 @@ func _record_visible_discoveries() -> void:
 			var pickup_batch := 1
 			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 			if gathered > 0:
+				_apply_physical_exertion(0.15 * float(gathered))
 				play_action_animation("gather")
 				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 				interaction_clock = 0.8

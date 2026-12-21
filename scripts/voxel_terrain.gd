@@ -3,6 +3,7 @@ extends Node3D
 ## Flat-top hexagons are tightly packed in a staggered axial grid.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 
 const LAYER_HEIGHT: float = 0.2
 const HEX_RADIUS: float = 0.11547005 # 0.2 m between the two flat sides
@@ -21,12 +22,36 @@ func generate_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshIns
 	return _build_chunk(chunk_coord, height_function)
 
 
+## Build exactly one canonical hex cell. The returned mesh is detached so the
+## world visibility controller can parent it independently of chunk ownership.
+## Remembered cells use a dimmed material while retaining identical geometry.
+func generate_hex_cell(cell: Vector2i, height_function: Callable, remembered: bool = false) -> MeshInstance3D:
+	_ensure_materials()
+	var center: Vector2 = WorldHexGridScript.cell_center(cell)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_build_hex_column(surface, cell.x, cell.y, center, height_function)
+	surface.generate_normals()
+	var cell_mesh := MeshInstance3D.new()
+	cell_mesh.name = "HexTerrain_%d_%d" % [cell.x, cell.y]
+	cell_mesh.mesh = surface.commit()
+	if remembered:
+		var remembered_material := terrain_material.duplicate() as StandardMaterial3D
+		remembered_material.albedo_color = Color(0.38, 0.38, 0.38, 1.0)
+		cell_mesh.material_override = remembered_material
+	else:
+		cell_mesh.material_override = terrain_material
+	return cell_mesh
+
+
 func _ensure_materials() -> void:
 	if terrain_material == null:
 		terrain_material = StandardMaterial3D.new()
 		terrain_material.vertex_color_use_as_albedo = true
 		terrain_material.roughness = 1.0
 		terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
 func _build_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -155,5 +180,3 @@ func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col
 func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	_add_triangle(surface, a, b, c, color)
 	_add_triangle(surface, a, c, d, color)
-
-

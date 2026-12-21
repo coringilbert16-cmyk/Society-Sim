@@ -53,6 +53,10 @@ static func strike_damage(strength: int) -> float:
 	return 2.0 + float(clampi(strength, 0, 100)) / 25.0 * 2.0
 
 
+static func dodge_success_probability(agility: int, attacker_strength: int) -> float:
+	return clampf(0.25 + float(clampi(agility, 0, 100)) * 0.006 - float(clampi(attacker_strength, 0, 100)) * 0.003, 0.1, 0.85)
+
+
 static func block_damage_multiplier(endurance: int) -> float:
 	# A block reduces damage but never nullifies it.
 	return clampf(0.75 - float(clampi(endurance, 0, 100)) * 0.004, 0.35, 0.75)

@@ -58,6 +58,8 @@ func unload_chunk(coordinate: Vector2i) -> bool:
 	if not loaded_chunks.has(coordinate):
 		return false
 	var chunk := loaded_chunks[coordinate] as Node3D
+	if world != null and world.has_method("persist_chunk_state"):
+		world.call("persist_chunk_state", chunk)
 	# Clear live Vision references before freeing chunk-owned scene nodes.
 	if world != null and world.has_method("clear_vision_references"):
 		world.call("clear_vision_references")

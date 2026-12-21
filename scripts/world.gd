@@ -4,9 +4,12 @@ const MeepleScript = preload("res://scripts/meeple.gd")
 const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
+const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
+const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
+const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WORLD_SEED := 481516
 
-const WORLD_HALF_WIDTH := 96.0
-const WORLD_HALF_LENGTH := 64.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -15,10 +18,19 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_knowledge: Node
 var berry_material: StandardMaterial3D
 var world_camera: Camera3D
+var terrain_generator: RefCounted
+var chunk_manager: Node3D
+var world_state_store: Node
+var chunk_interest_clock := 0.0
 
 
 func _ready() -> void:
-	rng.seed = 481516
+	rng.seed = WORLD_SEED
+	terrain_generator = WorldTerrainGeneratorScript.new()
+	terrain_generator.call("configure", WORLD_SEED)
+	world_state_store = WorldStateStoreScript.new() as Node
+	world_state_store.name = "WorldStateStore"
+	add_child(world_state_store)
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
@@ -30,28 +42,7 @@ func _ready() -> void:
 
 
 func get_terrain_height(x: float, z: float) -> float:
-	var river_distance := absf(x - _river_center(z))
-	var valley_roll := 2.2 + 0.55 * sin(z * 0.075 + x * 0.025) * cos(x * 0.035)
-	var mountain_base := 15.0 * exp(-pow((absf(x) - 78.0) / 29.0, 2.0))
-	var mountain_mask := exp(-pow((absf(x) - 82.0) / 31.0, 2.0))
-	var peaks := 0.0
-	if absf(x) > 48.0:
-		for peak_index in range(7):
-			var peak_z := -59.0 + float(peak_index) * 19.5
-			var peak_x := 78.0 + 5.0 * sin(float(peak_index) * 1.71)
-			var peak_width_x := 8.0 + float(posmod(peak_index * 7, 5))
-			var peak_width_z := 8.0 + float(posmod(peak_index * 11, 6))
-			var dx := (absf(x) - peak_x) / peak_width_x
-			var dz := (z - peak_z) / peak_width_z
-			peaks += (35.0 + float(posmod(peak_index * 13, 17))) * exp(-(dx * dx + dz * dz))
-	var jagged_ridge := mountain_mask * (
-		4.8 * absf(sin(x * 0.105 + z * 0.12) * cos(z * 0.16 - x * 0.045))
-		+ 2.2 * absf(sin(x * 0.23 - z * 0.19))
-	)
-	var mountain_height := mountain_base + peaks + jagged_ridge
-	var foothill_roughness := mountain_mask * 1.4 * absf(sin(x * 0.31 + z * 0.21) * cos(z * 0.24))
-	var river_cut := 0.9 if river_distance <= 1.0 else 0.9 * exp(-pow((river_distance - 1.0) / 0.9, 2.0))
-	return maxf(0.2, valley_roll + mountain_height + foothill_roughness - river_cut)
+	return float(terrain_generator.call("sample_height", x, z))
 
 
 func _setup_lighting() -> void:
@@ -82,7 +73,85 @@ func _create_terrain() -> void:
 	var voxel_terrain: Node3D = VoxelTerrainScript.new() as Node3D
 	voxel_terrain.name = "HexPrismTerrain"
 	add_child(voxel_terrain)
-	voxel_terrain.call("generate", Callable(self, "get_terrain_height"), Callable(self, "_river_center"))
+
+
+func _create_resources() -> void:
+	var manager := WorldChunkManagerScript.new() as Node3D
+	manager.name = "WorldChunkManager"
+	add_child(manager)
+	chunk_manager = manager
+	manager.call("setup", self, get_node("HexPrismTerrain"), WORLD_SEED)
+
+
+func _process(delta: float) -> void:
+	chunk_interest_clock -= delta
+	if chunk_interest_clock > 0.0 or chunk_manager == null:
+		return
+	chunk_interest_clock = 0.5
+	var positions: Array[Vector3] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if meeple is Node3D and is_instance_valid(meeple):
+			positions.append((meeple as Node3D).global_position)
+	chunk_manager.call("update_interest_sources", positions)
+
+
+func create_chunk_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
+	var object_id := str(record.get("id", ""))
+	var object_type := str(record.get("type", ""))
+	var at: Vector3 = record.get("position", Vector3.ZERO)
+	var object: Node3D
+	match object_type:
+		"berry_bush":
+			var bush := Node3D.new()
+			bush.set_script(BerryBushScript)
+			bush.set("berries_remaining", 9)
+			bush.name = object_id
+			bush.set_meta("object_type_id", "berry_bush")
+			bush.set_meta("discovery_instance_id", object_id)
+			bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
+			bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
+			bush.set_meta("break_stage", "intact")
+			bush.position = at
+			if not restore_chunk_object_state(bush, object_id):
+				bush.free()
+				return null
+			bush.add_to_group("perceivable")
+			parent.add_child(bush)
+			_add_voxel_bush(bush)
+			object = bush
+		"tree":
+			object = _add_tree(at, float(record.get("scale", 1.0)), parent, object_id)
+		"rock":
+			var rock := MeshInstance3D.new()
+			var rock_mesh := BoxMesh.new()
+			rock_mesh.size = record.get("size", Vector3.ONE)
+			rock.mesh = rock_mesh
+			rock.set_meta("object_type_id", "rock")
+			rock.set_meta("discovery_instance_id", object_id)
+			rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
+			rock.set_meta("break_yields", {"stone": 2})
+			rock.material_override = _material(Color(0.43, 0.46, 0.45))
+			rock.position = at + Vector3(0.0, 0.35, 0.0)
+			rock.rotation.y = float(record.get("rotation", 0.0))
+			if not restore_chunk_object_state(rock, object_id):
+				rock.free()
+				return null
+			rock.add_to_group("perceivable")
+			parent.add_child(rock)
+			object = rock
+	if object != null:
+		object.add_to_group("perceivable")
+	return object
+
+
+func restore_chunk_object_state(object: Node3D, object_id: String) -> bool:
+	return bool(world_state_store.call("apply_object_state", object, object_id))
+
+
+func persist_chunk_state(chunk: Node3D) -> void:
+	for object in chunk.find_children("*", "Node3D", true, false):
+		if object is Node3D and object.has_meta("discovery_instance_id"):
+			world_state_store.call("record_object_state", object)
 
 
 func _river_center(z: float) -> float:
@@ -192,18 +261,22 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		parent.add_child(berry)
 
 
-func _add_tree(at: Vector3, scale_factor: float) -> void:
+func _add_tree(at: Vector3, scale_factor: float, parent: Node3D = null, stable_id: String = "") -> Node3D:
 	var tree := Node3D.new()
 	tree.add_to_group("perceivable")
 	tree.set_meta("object_type_id", "tree")
-	tree.set_meta("discovery_instance_id", "tree_%d" % tree.get_instance_id())
+	tree.set_meta("discovery_instance_id", stable_id if not stable_id.is_empty() else "tree_%d" % tree.get_instance_id())
 	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown", "visual_hints": ["tall", "woody", "leafy"]})
 	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
 	tree.set_meta("break_stage", "standing_tree")
 	tree.set_meta("break_resistance", 2.0)
 	tree.position = at
 	tree.scale = Vector3.ONE * scale_factor
-	add_child(tree)
+	var tree_parent := parent if parent != null else self
+	tree_parent.add_child(tree)
+	if not stable_id.is_empty() and not restore_chunk_object_state(tree, stable_id):
+		tree.free()
+		return null
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for y in range(10):
@@ -228,6 +301,7 @@ func _add_tree(at: Vector3, scale_factor: float) -> void:
 	mesh_instance.mesh = surface.commit()
 	mesh_instance.material_override = _voxel_material()
 	tree.add_child(mesh_instance)
+	return tree
 
 
 func _add_voxel_block(surface: SurfaceTool, center: Vector3, size: Vector3, color: Color) -> void:
@@ -293,8 +367,8 @@ func _setup_camera() -> void:
 	camera_controller.call(
 		"setup",
 		Callable(self, "get_terrain_height"),
-		WORLD_HALF_WIDTH,
-		WORLD_HALF_LENGTH
+		0.0,
+		0.0
 	)
 	world_camera = camera_controller.call("get_camera") as Camera3D
 	var selection_controller := Node.new()

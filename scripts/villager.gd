@@ -298,10 +298,18 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
 		else:
 			play_action_animation("break")
+			_apply_physical_exertion(1.0)
 			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
 			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
 		return true
 	return false
+
+
+## Physical actions add fatigue according to the Meeple's innate Endurance.
+func _apply_physical_exertion(base_fatigue: float) -> void:
+	if character_state == null or character_profile == null:
+		return
+	character_state.apply_exertion(base_fatigue, character_profile.get_endurance())
 
 
 ## Converts the 0–100 Strength rating to the prototype's existing force units.

@@ -459,8 +459,9 @@ func _run_tests() -> void:
 	_check(is_equal_approx(low_constitution_state.health, 70.0), "low Constitution increases damage received")
 	high_constitution_state.apply_damage(20.0, 100)
 	_check(is_equal_approx(high_constitution_state.health, 90.0), "high Constitution reduces damage received")
+	high_constitution_state.health = 50.0
 	high_constitution_state.heal(10.0, 100)
-	_check(is_equal_approx(high_constitution_state.health, 100.0), "high Constitution improves recovery from damage")
+	_check(is_equal_approx(high_constitution_state.health, 65.0), "high Constitution improves recovery from damage")
 
 
 	_check(is_equal_approx(baseline_profile.get_speed(), 1.4), "unassigned Speed uses the ordinary walking reference pace")

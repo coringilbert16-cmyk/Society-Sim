@@ -308,11 +308,11 @@ func _run_tests() -> void:
 	var nearby_object := Node3D.new()
 	nearby_object.add_to_group("perceivable")
 	nearby_object.position = Vector3(1.0, 0.0, 1.0)
-	spatial_world.add_child(nearby_object)
+	root.add_child(nearby_object)
 	var distant_object := Node3D.new()
 	distant_object.add_to_group("perceivable")
 	distant_object.position = Vector3(20.0, 0.0, 20.0)
-	spatial_world.add_child(distant_object)
+	root.add_child(distant_object)
 	var spatial_objects: Array[Node3D] = [nearby_object, distant_object]
 	spatial_world.call("_cache_cell_perceivable_objects", "spatial_test_cell", spatial_objects)
 	var local_candidates: Array[Node3D] = spatial_world.call("get_active_perceivable_objects_near", Vector3.ZERO, 5.0)
@@ -320,6 +320,8 @@ func _run_tests() -> void:
 	spatial_world.call("_unindex_cell_perceivable_objects", "spatial_test_cell")
 	var after_release: Array[Node3D] = spatial_world.call("get_active_perceivable_objects_near", Vector3.ZERO, 5.0)
 	_check(after_release.is_empty(), "deactivated hex removes its objects from the spatial vision index")
+	nearby_object.free()
+	distant_object.free()
 	spatial_world.free()
 
 	world.free()

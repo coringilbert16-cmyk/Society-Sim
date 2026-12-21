@@ -133,6 +133,22 @@ func _test_physical_actions() -> void:
 	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).is_empty(), "carried dynamic resources are excluded from chunk restoration")
 	persistence.call("set_object_carried", dynamic_id, false, Vector3(2.0, 0.0, 2.0))
 	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).size() == 1, "dropped dynamic resources return to chunk restoration")
+
+	var moved_rock_record := {
+		"id": "moved_rock_test",
+		"kind": "world_object",
+		"object_type_id": "rock",
+		"position": Vector3(4.0, 0.0, 4.0),
+		"mesh_size": Vector3.ONE,
+		"break_yields": {"stone": 2}
+	}
+	persistence.call("promote_world_object_to_dynamic", moved_rock_record)
+	_check(bool(persistence.call("is_object_removed", "moved_rock_test")), "promoted rock is suppressed at its original generated location")
+	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).size() == 2, "promoted rock is restored as a dynamic world object at its new position")
+	persistence.call("set_object_carried", "moved_rock_test", true, Vector3(4.0, 0.0, 4.0))
+	_check((persistence.call("get_dynamic_objects_for_chunk", Vector2i.ZERO) as Array).size() == 1, "carried rocks are excluded from chunk restoration")
+	persistence.call("set_object_carried", "moved_rock_test", false, Vector3(4.0, 0.0, 4.0))
+
 	var static_object := Node3D.new()
 	static_object.set_meta("discovery_instance_id", "carried_static_test")
 	persistence.call("set_object_carried", "carried_static_test", true, Vector3.ZERO)

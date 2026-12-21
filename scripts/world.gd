@@ -434,10 +434,10 @@ func _process_hex_generation_queue() -> void:
 	if hex_generation_queue == null:
 		return
 	var centers := _get_current_meeple_hex_centers()
-	var batch: Array[Dictionary] = hex_generation_queue.call(
-		"pop_nearest_batch", centers, maxi(1, hex_generation_budget_per_frame)
-	)
-	for request_data in batch:
+	for _work_index in range(maxi(1, hex_generation_budget_per_frame)):
+		var request_data: Dictionary = hex_generation_queue.call("pop_nearest", centers)
+		if request_data.is_empty():
+			break
 		var cell: Vector2i = request_data["cell"]
 		var wants_active := bool(request_data["active"])
 		var state := str(world_hex_registry.call("get_cell_state", cell))

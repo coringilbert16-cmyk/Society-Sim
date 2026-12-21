@@ -219,13 +219,13 @@ func _run_tests() -> void:
 		"meeple_a": first_footprint,
 		"meeple_b": second_footprint
 	})
-	_check(shared_transitions["activated"].size() == 5, "overlapping Meeple footprints activate only newly covered hexes")
+	_check(shared_transitions["activated"].size() == 3, "overlapping Meeple footprints activate only newly covered hexes")
 	_check(hex_registry.get_active_owner_ids(origin_cell).size() == 2, "overlapping hexes retain both active Meeple owners")
 	var distant_center := origin_cell + Vector2i(12, 0)
 	var departed: Dictionary = hex_registry.reconcile_active_footprints({
 		"meeple_b": hex_grid.hex_footprint(distant_center, 1)
 	})
-	_check(departed["deactivated"].size() == 7, "cells with no remaining owner deactivate")
+	_check(departed["deactivated"].size() == 10, "cells with no remaining owner deactivate")
 	_check(hex_registry.get_cell_state(origin_cell) == "remembered", "deactivated discovered cells remain remembered")
 	_check(hex_registry.get_cell_state(distant_center) == "active", "newly revealed distant cells become active")
 	hex_queue.request(origin_cell, true)

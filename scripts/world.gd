@@ -545,3 +545,24 @@ func clear_vision_references() -> void:
 		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
 			vision.call("clear_visible_objects")
 
+
+
+## Lightweight counters for runtime inspection and headless checks.
+func get_hex_visibility_diagnostics() -> Dictionary:
+	var discovered_count := int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0
+	var active_count := int(world_hex_registry.call("get_active_cell_count")) if world_hex_registry != null else 0
+	var live_object_count := 0
+	for objects in cell_object_nodes.values():
+		for object_variant in objects:
+			var object := object_variant as Node3D
+			if object != null and is_instance_valid(object):
+				live_object_count += 1
+	return {
+		"unknown": "unbounded",
+		"remembered_hexes": maxi(0, discovered_count - active_count),
+		"active_hexes": active_count,
+		"queued_hex_transitions": int(hex_generation_queue.call("get_pending_count")) if hex_generation_queue != null else 0,
+		"live_terrain_hexes": cell_terrain_nodes.size(),
+		"live_environment_objects": live_object_count
+	}
+

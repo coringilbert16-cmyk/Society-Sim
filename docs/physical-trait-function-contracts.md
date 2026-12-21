@@ -12,7 +12,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 | Endurance | Fatigue cost now uses an inverse multiplier derived from Endurance; existing breaking and loose-resource gathering actions apply fatigue through that shared calculation. | Other sustained actions and actual rest behavior do not yet exist or are not connected. |
 | Agility | Getter and trait description exist. Action animation labels include movement/navigation/jump actions. | No runtime performance calculation reads Agility. Animation selection is not a functional effect. No supported jump/climb traversal action has a trait-based result yet. |
 | Constitution | `CharacterState` scales exposure accumulation, exposure reduction, damage, and healing using Constitution. Harmful food consumption passes the individual's Constitution into damage handling. | No disease simulation or injury-specific recovery system exists yet. Other future sources of damage/exposure must pass the individual's Constitution. |
-| Speed | `CharacterProfile.get_speed()` initializes `Meeple.walk_speed`; movement hop timing and distance use that value. | Speed is copied once during setup. There is no separate condition/terrain movement modifier in this path; verify future effects compose with rather than overwrite the natural speed value. |
+| Speed | `CharacterProfile.get_speed()` initializes `Meeple.walk_speed`; hop cycle duration and distance preserve that natural pace. | Speed is copied once during setup. There is no separate condition/terrain movement modifier in this path; future effects must compose with rather than overwrite natural Speed. |
 
 ## Functional ownership contracts
 
@@ -52,7 +52,7 @@ This document records the Milestone 1 audit against the Issue #32 implementation
 
 ### Speed
 - Remains the natural maximum movement pace in metres per second.
-- Hop cadence and average travel distance must remain consistent with the same natural speed.
+- Hop cadence and average travel distance preserve the same natural speed; headless tests verify cycle duration and flight/landing proportions.
 - Any terrain, fatigue, or injury effects must be applied as explicit modifiers to natural Speed, not by mutating or replacing the innate trait.
 
 ## Scope guardrails

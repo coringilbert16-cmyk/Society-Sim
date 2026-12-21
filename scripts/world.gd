@@ -365,9 +365,9 @@ func _create_villagers() -> void:
 		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
 		add_child(villager)
-		var initial_traits: Dictionary = {}
+		var initial_traits: Dictionary = TraitGeneratorScript.generate_random_trait_set(rng)
 		if i < villager_trait_profiles.size():
-			initial_traits = villager_trait_profiles[i]
+			initial_traits.merge(villager_trait_profiles[i], true)
 		villager.call("setup", self, spawn, i, initial_traits)
 	_update_chunk_interest_sources()
 

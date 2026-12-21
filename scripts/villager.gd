@@ -90,6 +90,7 @@ func _update_hopping_movement(delta: float) -> void:
 		if meeple_visual != null:
 			meeple_visual.position.y = 0.0
 		return
+	_update_facing(delta)
 	if is_landing:
 		hop_timer -= delta
 		if hop_timer <= 0.0:
@@ -114,13 +115,25 @@ func _update_hopping_movement(delta: float) -> void:
 		hop_timer = landing_pause
 
 
+## Turning rate is a functional movement effect: hop direction follows current facing,
+## so Agility changes how quickly a Meeple can redirect toward a new target.
+func _update_facing(delta: float) -> void:
+	if character_profile == null or delta <= 0.0:
+		return
+	var target_direction := Vector3(wander_target.x - position.x, 0.0, wander_target.z - position.z)
+	if target_direction.length() <= 0.1:
+		return
+	var target_yaw := atan2(-target_direction.x, -target_direction.z)
+	var turn_rate := deg_to_rad(character_profile.get_turn_rate_degrees_per_second())
+	rotation.y = rotate_toward(rotation.y, target_yaw, turn_rate * delta)
+
+
 func _start_hop() -> void:
 	var direction := Vector3(wander_target.x - position.x, 0.0, wander_target.z - position.z)
 	if direction.length() <= 0.1:
 		hop_timer = landing_pause
 		return
-	direction = direction.normalized()
-	rotation.y = atan2(-direction.x, -direction.z)
+	direction = Vector3(-sin(rotation.y), 0.0, -cos(rotation.y)).normalized()
 	hop_start = position
 	var remaining_distance := Vector2(wander_target.x - position.x, wander_target.z - position.z).length()
 	var hop_distance := minf(walk_speed * (hop_duration + landing_pause), remaining_distance)

@@ -76,12 +76,7 @@ func _process(delta: float) -> void:
 	character_state.advance_time(delta)
 	wander_clock -= delta
 	interaction_clock = maxf(0.0, interaction_clock - delta)
-	if not carried_objects.is_empty():
-		var carried_mass := 0.0
-		for carried in carried_objects:
-			if is_instance_valid(carried):
-				carried_mass += PhysicalActionRulesScript.handling_mass(carried)
-		_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("carry", carried_mass) * delta)
+	_apply_carry_exertion(delta)
 	block_window_remaining = maxf(0.0, block_window_remaining - delta)
 	dodge_window_remaining = maxf(0.0, dodge_window_remaining - delta)
 	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
@@ -571,6 +566,16 @@ func attempt_strike(target: Node3D, location: String = "torso") -> bool:
 	_record_activity("Struck " + str(target_profile.display_name))
 	combat_action_sequence += 1
 	return true
+
+
+func _apply_carry_exertion(delta: float) -> void:
+	if delta <= 0.0 or carried_objects.is_empty():
+		return
+	var carried_mass := 0.0
+	for carried in carried_objects:
+		if is_instance_valid(carried):
+			carried_mass += PhysicalActionRulesScript.handling_mass(carried)
+	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("carry", carried_mass) * delta)
 
 
 func _begin_special_movement(destination: Vector3, kind: String, duration: float) -> void:

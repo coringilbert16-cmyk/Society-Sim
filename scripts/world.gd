@@ -38,6 +38,7 @@ var terrain_batch_nodes: Dictionary = {}
 var terrain_cells_by_tile: Dictionary = {}
 const TERRAIN_BATCH_HEX_SIZE: int = 8
 var cell_object_nodes: Dictionary = {}
+var cell_perceivable_nodes: Dictionary = {}
 var environment_records_by_chunk: Dictionary = {}
 var environment_records_by_cell: Dictionary = {}
 
@@ -424,7 +425,8 @@ func _activate_hex(cell: Vector2i) -> void:
 		var object := create_chunk_environment_object(self, record)
 		if object != null:
 			live_objects.append(object)
-		_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
+	_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
+	_cache_cell_perceivable_objects(cell_id, live_objects)
 
 func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:
 	for chunk_variant in chunk_coordinates.values():
@@ -458,6 +460,7 @@ func _remember_hex(cell: Vector2i) -> void:
 					persist_object_state(child)
 		object.queue_free()
 	cell_object_nodes.erase(cell_id)
+	cell_perceivable_nodes.erase(cell_id)
 	_set_hex_terrain(cell, true)
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
@@ -503,27 +506,32 @@ func _rebuild_terrain_batch(tile_key: String) -> void:
 ## Return only live objects owned by active hexes, avoiding a scene-wide
 ## group scan. The final distance filter keeps vision work local to its observer.
 
+func _cache_cell_perceivable_objects(cell_id: String, objects: Array[Node3D]) -> void:
+	var perceivable: Array[Node3D] = []
+	for object in objects:
+		if object == null or not is_instance_valid(object):
+			continue
+		if object.is_in_group("perceivable"):
+			perceivable.append(object)
+		for child_variant in object.find_children("*", "Node3D", true, false):
+			var child := child_variant as Node3D
+			if child != null and is_instance_valid(child) and child.is_in_group("perceivable"):
+				perceivable.append(child)
+	cell_perceivable_nodes[cell_id] = perceivable
+
+
 func get_active_perceivable_objects_near(observer_position: Vector3, max_distance: float) -> Array[Node3D]:
 	var result: Array[Node3D] = []
 	var max_distance_squared := max_distance * max_distance
-	for objects in cell_object_nodes.values():
+	for objects in cell_perceivable_nodes.values():
 		for object_variant in objects:
 			var object := object_variant as Node3D
 			if object == null or not is_instance_valid(object):
 				continue
-			if object.is_in_group("perceivable"):
-				var object_offset: Vector3 = object.global_position - observer_position
-				object_offset.y = 0.0
-				if object_offset.length_squared() <= max_distance_squared:
-					result.append(object)
-			for child_variant in object.find_children("*", "Node3D", true, false):
-				var child := child_variant as Node3D
-				if child == null or not is_instance_valid(child) or not child.is_in_group("perceivable"):
-					continue
-				var child_offset: Vector3 = child.global_position - observer_position
-				child_offset.y = 0.0
-				if child_offset.length_squared() <= max_distance_squared:
-					result.append(child)
+			var object_offset: Vector3 = object.global_position - observer_position
+			object_offset.y = 0.0
+			if object_offset.length_squared() <= max_distance_squared:
+				result.append(object)
 	return result
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
@@ -534,6 +542,11 @@ func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
 		cell_object_nodes[cell_id] = []
 	var live_objects: Array = cell_object_nodes[cell_id]
 	live_objects.append(object)
+	if object.is_in_group("perceivable"):
+		if not cell_perceivable_nodes.has(cell_id):
+			cell_perceivable_nodes[cell_id] = []
+		var perceivable: Array = cell_perceivable_nodes[cell_id]
+		perceivable.append(object)
 
 func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
 	var pickup := Node3D.new()
@@ -594,6 +607,13 @@ func clear_vision_references() -> void:
 
 
 
+func _get_indexed_perceivable_object_count() -> int:
+	var count := 0
+	for objects in cell_perceivable_nodes.values():
+		count += objects.size()
+	return count
+
+
 ## Lightweight counters for runtime inspection and headless checks.
 func get_hex_visibility_diagnostics() -> Dictionary:
 	var discovered_count := int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0
@@ -611,6 +631,7 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"queued_hex_transitions": int(hex_generation_queue.call("get_pending_count")) if hex_generation_queue != null else 0,
 		"live_terrain_batches": terrain_batch_nodes.size(),
 		"batched_terrain_hexes": int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0,
-		"live_environment_objects": live_object_count
+		"live_environment_objects": live_object_count,
+		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()
 	}
 

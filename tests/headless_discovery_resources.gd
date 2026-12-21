@@ -427,6 +427,18 @@ func _run_tests() -> void:
 
 	var baseline_profile := CharacterProfile.new()
 	_check(baseline_profile.get_strength() == 50 and baseline_profile.get_endurance() == 50 and baseline_profile.get_agility() == 50 and baseline_profile.get_constitution() == 50, "unassigned general physical traits use the neutral midpoint")
+
+	_check(is_equal_approx(CharacterState.endurance_fatigue_multiplier(0), 2.0), "zero Endurance doubles the baseline fatigue cost")
+	_check(is_equal_approx(CharacterState.endurance_fatigue_multiplier(50), 1.0), "Endurance 50 leaves baseline fatigue cost unchanged")
+	_check(is_equal_approx(CharacterState.endurance_fatigue_multiplier(100), 2.0 / 3.0), "maximum Endurance reduces baseline fatigue cost along the inverse curve")
+	var endurance_state := CharacterState.new()
+	_check(is_equal_approx(endurance_state.apply_exertion(3.0, 50), 3.0), "neutral Endurance adds the unmodified physical exertion cost")
+	endurance_state.fatigue = 0.0
+	_check(is_equal_approx(endurance_state.apply_exertion(3.0, 0), 6.0), "low Endurance increases fatigue from the same exertion")
+	endurance_state.fatigue = 0.0
+	_check(is_equal_approx(endurance_state.apply_exertion(3.0, 100), 2.0), "high Endurance reduces fatigue from the same exertion")
+	_check(is_equal_approx(endurance_state.recover_fatigue(1.0), 1.0) and is_equal_approx(endurance_state.fatigue, 1.0), "shared fatigue recovery reduces accumulated fatigue")
+
 	_check(is_equal_approx(baseline_profile.get_speed(), 1.4), "unassigned Speed uses the ordinary walking reference pace")
 
 	var assigned_profile := CharacterProfile.new()

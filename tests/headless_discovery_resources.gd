@@ -150,7 +150,7 @@ func _test_physical_actions() -> void:
 	_check(bool(carrier.call("attempt_lift_object", fiber)), "Meeple can lift a loose resource pickup")
 	_check(fiber.get_parent() == carrier and carrier.get("carried_objects").size() == 1, "lifted resource remains a single world object attached to its carrier")
 	var fatigue_before_carry := float((carrier.get("character_state") as CharacterState).fatigue)
-	carrier.call("_process", 1.0)
+	carrier.call("_apply_carry_exertion", 1.0)
 	_check(float((carrier.get("character_state") as CharacterState).fatigue) > fatigue_before_carry, "sustained carrying accumulates Endurance-scaled fatigue")
 	var loaded_speed := float(carrier.call("_get_effective_walk_speed"))
 	_check(loaded_speed < float(carrier.get("walk_speed")), "carried load reduces actual movement speed")

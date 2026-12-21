@@ -280,12 +280,9 @@ func _record_visible_discoveries() -> void:
 		if material_id == "berries" and character_state.hunger >= 10.0:
 			continue
 		if global_position.distance_to(object.global_position) <= 2.2:
-			var pickup_batch := 1
-			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
-			if gathered > 0:
-				_apply_physical_exertion(0.15 * float(gathered))
+			if attempt_pickup_into_inventory(object):
 				play_action_animation("gather")
-				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
+				_record_activity("Stored %s in inventory" % material_id.replace("_", " "))
 				interaction_clock = 0.8
 				return
 
@@ -441,6 +438,27 @@ func attempt_lift_object(object: Node3D) -> bool:
 	_apply_physical_exertion(PhysicalActionRulesScript.exertion_cost("lift", mass))
 	play_action_animation("pick_up")
 	_record_activity("Lifting " + _handling_object_name(object))
+	return true
+
+
+
+## Inventory storage is a two-stage operation: physically lift the resource,
+## then store it if weight, dimensions, volume, and slot limits allow. If it
+## cannot fit, it stays in carried_objects as a world object.
+func attempt_pickup_into_inventory(object: Node3D) -> bool:
+	if object == null or not is_instance_valid(object):
+		return false
+	if not carried_objects.has(object) and not attempt_lift_object(object):
+		return false
+	var registry := world.get("world_knowledge") as Node
+	if registry == null:
+		return false
+	var stored := int(registry.call("attempt_pickup", character_profile, object, 1))
+	if stored <= 0:
+		_record_activity("Carrying " + _handling_object_name(object) + " (does not fit inventory)")
+		return false
+	carried_objects.erase(object)
+	_configure_hop_timing()
 	return true
 
 

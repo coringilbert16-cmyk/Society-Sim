@@ -142,6 +142,21 @@ func _test_physical_actions() -> void:
 	static_object.free()
 	persistence.free()
 
+
+	const HexGridForHandling = preload("res://scripts/world_hex_grid.gd")
+	var relocation_world := WorldScript.new()
+	var relocated_object := Node3D.new()
+	relocated_object.global_position = Vector3.ZERO
+	relocation_world.call("_track_cell_object", Vector2i.ZERO, relocated_object)
+	relocated_object.global_position = Vector3(4.0, 0.0, 0.0)
+	relocation_world.call("relocate_cell_object", relocated_object)
+	var relocation_records: Dictionary = relocation_world.get("cell_object_nodes")
+	var old_cell_id := HexGridForHandling.cell_id(Vector2i.ZERO)
+	var new_cell_id := HexGridForHandling.cell_id(HexGridForHandling.world_to_hex(relocated_object.global_position))
+	_check(not (relocation_records[old_cell_id] as Array).has(relocated_object) and (relocation_records[new_cell_id] as Array).has(relocated_object), "moved world objects transfer ownership to their destination hex cell")
+	relocated_object.free()
+	relocation_world.free()
+
 	var test_world := TestWorld.new()
 	root.add_child(test_world)
 	var carrier := Node3D.new()

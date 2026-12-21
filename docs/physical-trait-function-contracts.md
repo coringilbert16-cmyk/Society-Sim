@@ -107,3 +107,10 @@ Focused headless assertions cover formulas, body-part damage/recovery, lifting/c
 - Dropped/pulled objects are removed from their previous cell ownership list and assigned to the destination cell when it is active.
 - If the destination is outside active Meeple footprints, the moved object is written to world state and its scene node is released. It is recreated when that destination hex becomes active.
 - Rocks and fallen trees retain their stable IDs, break stage/yields, rotation, scale, and relevant mesh metadata through dynamic restoration.
+
+
+### Integrated condition audit
+- Natural Speed is initialized from the profile once. Effective movement composes one leg-condition multiplier and one carried-load multiplier; neither overwrites the innate Speed value. Fatigue and exposure do not currently add separate movement penalties.
+- Constitution is applied once to each damage event. Local body-part condition and the overall health summary receive the same adjusted damage amount as parallel representations; the amount is not subtracted twice from overall health.
+- Endurance scales exertion accumulation. Existing fatigue recovery subtracts its requested amount without resetting fatigue or altering the accumulated Endurance difference; focused tests cover this.
+- Terrain height is used to validate jump/climb destinations and landing height. A separate terrain-speed modifier does not yet exist, so terrain cannot double-apply a movement penalty.

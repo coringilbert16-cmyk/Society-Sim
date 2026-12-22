@@ -39,25 +39,49 @@ func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 
 ## Wait until all queued transitions for a section finish before building it.
 ## This batches initial discovery across frames into one geometry build.
-func flush_pending_geometry(pending_cells: Array) -> void:
+func flush_pending_geometry(
+	pending_cells: Array,
+	budget_usec: int = 2500,
+	maximum_updates: int = 2
+) -> Dictionary:
 	var pending_sections: Dictionary = {}
 	for cell_variant in pending_cells:
 		if not cell_variant is Vector2i:
 			continue
 		var cell: Vector2i = cell_variant
 		pending_sections[_section_key(cell)] = true
+	var started_usec := Time.get_ticks_usec()
+	var safe_budget := maxi(1, budget_usec)
+	var safe_maximum := maxi(1, maximum_updates)
+	var updates := 0
+	var deferred_by_budget := false
 	var geometry_keys: Array = dirty_geometry_sections.keys()
 	for key_variant in geometry_keys:
 		var section_key := str(key_variant)
 		if pending_sections.has(section_key):
 			continue
+		if updates >= safe_maximum or (updates > 0 and Time.get_ticks_usec() - started_usec >= safe_budget):
+			deferred_by_budget = true
+			break
 		_rebuild_geometry_section(section_key)
+		updates += 1
 	var overlay_keys: Array = dirty_overlay_sections.keys()
 	for key_variant in overlay_keys:
 		var section_key := str(key_variant)
 		if pending_sections.has(section_key):
 			continue
+		if updates >= safe_maximum or (updates > 0 and Time.get_ticks_usec() - started_usec >= safe_budget):
+			deferred_by_budget = true
+			break
 		_rebuild_overlay_section(section_key)
+		updates += 1
+	return {
+		"updates": updates,
+		"elapsed_usec": Time.get_ticks_usec() - started_usec,
+		"deferred_by_budget": deferred_by_budget,
+		"pending_geometry_sections": dirty_geometry_sections.size(),
+		"pending_overlay_sections": dirty_overlay_sections.size()
+	}
 
 
 func _rebuild_geometry_section(section_key: String) -> void:

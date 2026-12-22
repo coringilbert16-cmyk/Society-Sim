@@ -24,6 +24,10 @@ class TestWorld:
 var failures: Array[String] = []
 
 
+func _test_terrain_height(_x: float, _z: float) -> float:
+	return 2.0
+
+
 func _initialize() -> void:
 	_run_tests()
 
@@ -324,6 +328,35 @@ func _run_tests() -> void:
 	nearby_object.free()
 	distant_object.free()
 	spatial_world.free()
+
+	# Terrain geometry is retained across Active/Remembered state changes.
+	var terrain_source: Node3D = load("res://scripts/voxel_terrain.gd").new()
+	var terrain_renderer: Node3D = load("res://scripts/world_terrain_renderer.gd").new()
+	root.add_child(terrain_source)
+	root.add_child(terrain_renderer)
+	terrain_renderer.call("configure", terrain_source, Callable(self, "_test_terrain_height"))
+	var terrain_cell_a := Vector2i(-2, 3)
+	var terrain_cell_b := Vector2i(-1, 3)
+	terrain_renderer.call("set_cell_state", terrain_cell_a, false)
+	terrain_renderer.call("set_cell_state", terrain_cell_b, false)
+	var pending_terrain_cells: Array[Vector2i] = [terrain_cell_b]
+	terrain_renderer.call("flush_pending_geometry", pending_terrain_cells)
+	var terrain_diagnostics: Dictionary = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 0, "terrain section generation waits until queued discoveries in that section finish")
+	terrain_renderer.call("flush_pending_geometry", [])
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 1, "multiple newly discovered hexes are combined into one terrain section build")
+	terrain_renderer.call("set_cell_state", terrain_cell_a, true)
+	terrain_renderer.call("flush_pending_geometry", [])
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 1, "Active-to-Remembered transition does not rebuild terrain geometry")
+	_check(int(terrain_diagnostics["overlay_builds"]) == 1 and int(terrain_diagnostics["remembered_cells"]) == 1, "remembered state is represented by a lightweight overlay")
+	terrain_renderer.call("set_cell_state", terrain_cell_a, false)
+	terrain_renderer.call("flush_pending_geometry", [])
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 1 and int(terrain_diagnostics["remembered_cells"]) == 0, "Remembered-to-Active transition removes the overlay without rebuilding terrain geometry")
+	terrain_renderer.free()
+	terrain_source.free()
 
 	world.free()
 	if failures.is_empty():

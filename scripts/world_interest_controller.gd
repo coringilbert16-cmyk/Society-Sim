@@ -16,7 +16,8 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 			continue
 		var meeple := meeple_variant as Node3D
 		var stable_id := str(meeple.get_meta("discovery_instance_id", meeple.name))
-		current_centers[stable_id] = WorldHexGridScript.world_to_hex(meeple.global_position)
+		var world_position := meeple.global_position if meeple.is_inside_tree() else meeple.position
+		current_centers[stable_id] = WorldHexGridScript.world_to_hex(world_position)
 	if current_centers == last_meeple_centers:
 		return {}
 	var footprints: Dictionary = {}

@@ -420,6 +420,22 @@ func _run_tests() -> void:
 	distant_object.free()
 	spatial_world.free()
 
+	# Camera terrain coverage is independent of Meeple hex discovery and is built incrementally.
+	var coverage_camera := Camera3D.new()
+	root.add_child(coverage_camera)
+	coverage_camera.position = Vector3(0.0, 20.0, 30.0)
+	coverage_camera.look_at(Vector3.ZERO, Vector3.UP)
+	var camera_terrain_streamer: Node3D = load("res://scripts/world_camera_terrain_streamer.gd").new()
+	root.add_child(camera_terrain_streamer)
+	camera_terrain_streamer.call("configure", coverage_camera, Callable(self, "_test_terrain_height"))
+	var camera_terrain_result: Dictionary = camera_terrain_streamer.call("process_budget", 1.0, 100000, 2)
+	var camera_terrain_diagnostics: Dictionary = camera_terrain_streamer.call("get_diagnostics")
+	_check(int(camera_terrain_result.get("built", 0)) == 2, "camera terrain streamer builds only its configured number of sections per update")
+	_check(int(camera_terrain_diagnostics.get("pending_sections", 0)) > 0, "camera terrain coverage queues the remaining visible landscape sections")
+	_check(int(camera_terrain_diagnostics.get("sections", 0)) == 2, "camera terrain sections are retained independently of Meeple discovery")
+	camera_terrain_streamer.free()
+	coverage_camera.free()
+
 	# Terrain geometry is retained across Active/Remembered state changes.
 	var terrain_source: Node3D = load("res://scripts/voxel_terrain.gd").new()
 	var terrain_renderer: Node3D = load("res://scripts/world_terrain_renderer.gd").new()

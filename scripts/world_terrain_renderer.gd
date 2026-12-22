@@ -39,9 +39,12 @@ func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 
 ## Wait until all queued transitions for a section finish before building it.
 ## This batches initial discovery across frames into one geometry build.
-func flush_pending_geometry(pending_cells: Array[Vector2i]) -> void:
+func flush_pending_geometry(pending_cells: Array) -> void:
 	var pending_sections: Dictionary = {}
-	for cell in pending_cells:
+	for cell_variant in pending_cells:
+		if not cell_variant is Vector2i:
+			continue
+		var cell: Vector2i = cell_variant
 		pending_sections[_section_key(cell)] = true
 	var geometry_keys: Array = dirty_geometry_sections.keys()
 	for key_variant in geometry_keys:

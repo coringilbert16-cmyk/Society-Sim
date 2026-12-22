@@ -4,14 +4,15 @@ extends RefCounted
 
 const BerryBushScript = preload("res://scripts/berry_bush.gd")
 const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
+const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
 
 var world_state_store: Node
 var environment_library: RefCounted
 
 
-func configure(state_store: Node, shared_library: RefCounted) -> void:
+func configure(state_store: Node) -> void:
 	world_state_store = state_store
-	environment_library = shared_library
+	environment_library = WorldEnvironmentLibraryScript.new()
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:

@@ -63,7 +63,7 @@ func generate_hex_overlay_batch(cells: Array[Vector2i], height_function: Callabl
 		return null
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var remembered_tint := Color(0.38, 0.38, 0.38, 1.0)
+	var remembered_tint := Color(0.42, 0.42, 0.42, 1.0)
 	for cell in cells:
 		var center: Vector2 = WorldHexGridScript.cell_center(cell)
 		var top_y := maxf(LAYER_HEIGHT, roundf(float(height_function.call(center.x, center.y)) / LAYER_HEIGHT) * LAYER_HEIGHT) + 0.003

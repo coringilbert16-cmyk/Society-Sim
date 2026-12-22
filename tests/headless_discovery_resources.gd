@@ -326,7 +326,9 @@ func _run_tests() -> void:
 		"id": "factory_tree_b", "type": "tree", "position": Vector3(2.0, 0.0, 0.0), "scale": 1.0
 	})
 	_check(factory_tree_a != null and factory_tree_b != null, "environment factory creates deterministic tree instances")
-	_check(factory_tree_a.get_child(0).mesh == factory_tree_b.get_child(0).mesh, "environment factory assigns the shared tree mesh")
+	var factory_tree_mesh_a := factory_tree_a.get_child(0) as MeshInstance3D
+	var factory_tree_mesh_b := factory_tree_b.get_child(0) as MeshInstance3D
+	_check(factory_tree_mesh_a.mesh == factory_tree_mesh_b.mesh, "environment factory assigns the shared tree mesh")
 	factory_state_store.call("mark_object_removed", "factory_removed_tree")
 	var removed_tree: Node3D = environment_factory.create_environment_object(environment_parent, {
 		"id": "factory_removed_tree", "type": "tree", "position": Vector3.ZERO, "scale": 1.0

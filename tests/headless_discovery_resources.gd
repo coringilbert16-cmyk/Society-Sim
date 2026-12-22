@@ -398,7 +398,7 @@ func _run_tests() -> void:
 	terrain_renderer.call("flush_pending_geometry", [])
 	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
 	_check(int(terrain_diagnostics["geometry_builds"]) == 1, "Active-to-Remembered transition does not rebuild terrain geometry")
-	_check(int(terrain_diagnostics["overlay_builds"]) == 1 and int(terrain_diagnostics["remembered_cells"]) == 1, "remembered state is represented by a lightweight overlay")
+	_check(int(terrain_diagnostics["remembered_overlay_sections"]) == 1 and int(terrain_diagnostics["remembered_cells"]) == 1, "remembered state is represented by a lightweight overlay")
 	terrain_renderer.call("set_cell_state", terrain_cell_a, false)
 	terrain_renderer.call("flush_pending_geometry", [])
 	terrain_diagnostics = terrain_renderer.call("get_diagnostics")

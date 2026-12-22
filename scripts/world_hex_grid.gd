@@ -2,9 +2,10 @@ extends RefCounted
 ## Canonical flat-top hex grid used for world identity and discovery.
 ## Coordinates are axial (q, r), matching the terrain mesh's staggered layout.
 
-const HEX_RADIUS_METRES: float = 0.11547005
+const HEX_WIDTH_METRES: float = 1.0 / 3.0
+const HEX_RADIUS_METRES: float = HEX_WIDTH_METRES / sqrt(3.0)
 const HEX_X_STEP_METRES: float = HEX_RADIUS_METRES * 1.5
-const HEX_Z_STEP_METRES: float = 0.2
+const HEX_Z_STEP_METRES: float = HEX_WIDTH_METRES
 
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
 	Vector2i(1, 0),

@@ -13,6 +13,7 @@ const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
 const WorldHexGenerationQueueScript = preload("res://scripts/world_hex_generation_queue.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
+const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
 const WORLD_SEED := 481516
 
 
@@ -36,6 +37,7 @@ var hex_generation_queue: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
 @export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
 var terrain_renderer: Node3D
+var environment_library: RefCounted
 var cell_object_nodes: Dictionary = {}
 var cell_perceivable_nodes: Dictionary = {}
 var perceivable_objects_by_bucket: Dictionary = {}
@@ -50,6 +52,7 @@ var active_chunk_refcounts: Dictionary = {}
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
+	environment_library = WorldEnvironmentLibraryScript.new()
 	terrain_generator = WorldTerrainGeneratorScript.new()
 	terrain_generator.call("configure", WORLD_SEED)
 	world_hex_registry = WorldHexRegistryScript.new()
@@ -152,14 +155,13 @@ func create_chunk_environment_object(parent: Node3D, record: Dictionary) -> Node
 			object = _add_tree(at, float(record.get("scale", 1.0)), parent, object_id)
 		"rock":
 			var rock := MeshInstance3D.new()
-			var rock_mesh := BoxMesh.new()
-			rock_mesh.size = record.get("size", Vector3.ONE)
-			rock.mesh = rock_mesh
+			rock.mesh = environment_library.call("get_rock_mesh")
+			rock.scale = record.get("size", Vector3.ONE)
 			rock.set_meta("object_type_id", "rock")
 			rock.set_meta("discovery_instance_id", object_id)
 			rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
 			rock.set_meta("break_yields", {"stone": 2})
-			rock.material_override = _material(Color(0.43, 0.46, 0.45))
+			rock.material_override = environment_library.call("get_rock_material")
 			rock.position = at + Vector3(0.0, 0.35, 0.0)
 			rock.rotation.y = float(record.get("rotation", 0.0))
 			if not restore_chunk_object_state(rock, object_id):
@@ -190,25 +192,12 @@ func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 	return pickup
 
 func _add_voxel_bush(parent: Node3D) -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf_colors := [Color(0.19, 0.43, 0.16), Color(0.25, 0.53, 0.19), Color(0.32, 0.59, 0.22)]
-	for layer in range(4):
-		var y := 0.25 + float(layer) * 0.35
-		for ix in range(-2, 3):
-			for iz in range(-2, 3):
-				if absf(float(ix)) + absf(float(iz)) > (4.0 if layer < 2 else 3.0):
-					continue
-				var center := Vector3(float(ix) * 0.32, y, float(iz) * 0.32)
-				var color: Color = leaf_colors[posmod(ix * 3 + iz * 5 + layer, leaf_colors.size())]
-				_add_voxel_block(surface, center, Vector3.ONE * 0.34, color)
-	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.mesh = surface.commit()
-	mesh_instance.material_override = _voxel_material()
+	mesh_instance.mesh = environment_library.call("get_bush_mesh")
+	mesh_instance.material_override = environment_library.call("get_voxel_material")
 	parent.add_child(mesh_instance)
 
-	var berry_material := _material(Color(0.58, 0.10, 0.24))
+	var berry_material: Material = environment_library.call("get_berry_material")
 	for berry_index in range(9):
 		var angle := float(berry_index) * TAU / 9.0
 		var berry := MeshInstance3D.new()
@@ -219,10 +208,7 @@ func _add_voxel_bush(parent: Node3D) -> void:
 		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit", "visual_hints": ["small", "red", "fruit_like"]})
 		berry.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
 		berry.set_meta("resource_material_id", "berries")
-		var berry_mesh := SphereMesh.new()
-		berry_mesh.radius = 0.09
-		berry_mesh.height = 0.18
-		berry.mesh = berry_mesh
+		berry.mesh = environment_library.call("get_berry_mesh")
 		berry.material_override = berry_material
 		berry.position = Vector3(cos(angle) * 0.62, 0.48 + float(berry_index % 3) * 0.28, sin(angle) * 0.62)
 		if not restore_chunk_object_state(berry, str(berry.get_meta("discovery_instance_id"))):
@@ -247,72 +233,13 @@ func _add_tree(at: Vector3, scale_factor: float, parent: Node3D = null, stable_i
 	if not stable_id.is_empty() and not restore_chunk_object_state(tree, stable_id):
 		tree.free()
 		return null
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for y in range(10):
-		_add_voxel_block(surface, Vector3(0.0, 0.2 + float(y) * 0.38, 0.0), Vector3(0.42, 0.42, 0.42), Color(0.34, 0.20, 0.11))
-	for branch in range(4):
-		var angle := float(branch) * PI * 0.5
-		var offset := Vector3(cos(angle) * 0.42, 2.5 + float(branch % 2) * 0.35, sin(angle) * 0.42)
-		_add_voxel_block(surface, offset, Vector3(0.38, 0.38, 0.38), Color(0.38, 0.23, 0.12))
-	for layer in range(5):
-		var y := 2.7 + float(layer) * 0.48
-		var extent := 2 - int(absf(float(layer) - 2.0) * 0.5)
-		for ix in range(-extent, extent + 1):
-			for iz in range(-extent, extent + 1):
-				if absf(float(ix)) + absf(float(iz)) > float(extent * 2) - 0.5:
-					continue
-				if (ix * 7 + iz * 11 + layer * 5) % 7 == 0:
-					continue
-				var color := Color(0.16, 0.42, 0.18) if posmod(ix + iz + layer, 3) == 0 else Color(0.24, 0.53, 0.21)
-				_add_voxel_block(surface, Vector3(float(ix) * 0.58, y, float(iz) * 0.58), Vector3.ONE * 0.62, color)
-	surface.generate_normals()
 	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.mesh = surface.commit()
-	mesh_instance.material_override = _voxel_material()
+	mesh_instance.mesh = environment_library.call("get_tree_mesh")
+	mesh_instance.material_override = environment_library.call("get_voxel_material")
 	tree.add_child(mesh_instance)
 	return tree
 
 
-func _add_voxel_block(surface: SurfaceTool, center: Vector3, size: Vector3, color: Color) -> void:
-	var h := size * 0.5
-	var p000 := center + Vector3(-h.x, -h.y, -h.z)
-	var p001 := center + Vector3(-h.x, -h.y, h.z)
-	var p010 := center + Vector3(-h.x, h.y, -h.z)
-	var p011 := center + Vector3(-h.x, h.y, h.z)
-	var p100 := center + Vector3(h.x, -h.y, -h.z)
-	var p101 := center + Vector3(h.x, -h.y, h.z)
-	var p110 := center + Vector3(h.x, h.y, -h.z)
-	var p111 := center + Vector3(h.x, h.y, h.z)
-	_add_colored_quad(surface, p001, p101, p111, p011, color)
-	_add_colored_quad(surface, p100, p000, p010, p110, color * 0.78)
-	_add_colored_quad(surface, p000, p001, p011, p010, color * 0.88)
-	_add_colored_quad(surface, p101, p100, p110, p111, color * 0.72)
-	_add_colored_quad(surface, p010, p011, p111, p110, color * 1.08)
-	_add_colored_quad(surface, p000, p100, p101, p001, color * 0.68)
-
-
-func _add_colored_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
-	surface.set_color(color)
-	surface.add_vertex(a)
-	surface.set_color(color)
-	surface.add_vertex(b)
-	surface.set_color(color)
-	surface.add_vertex(c)
-	surface.set_color(color)
-	surface.add_vertex(a)
-	surface.set_color(color)
-	surface.add_vertex(c)
-	surface.set_color(color)
-	surface.add_vertex(d)
-
-
-func _voxel_material() -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return material
 
 
 func _create_meeples() -> void:
@@ -349,10 +276,8 @@ func _setup_camera() -> void:
 
 
 func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.9
-	return material
+	return environment_library.call("get_material", color) as StandardMaterial3D
+
 
 func _update_hex_visibility() -> void:
 	if world_hex_registry == null or hex_generation_queue == null:

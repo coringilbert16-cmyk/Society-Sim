@@ -312,6 +312,33 @@ func _run_tests() -> void:
 	_check(environment_library.get_rock_mesh() == environment_library.get_rock_mesh(), "rock instances reuse one shared mesh")
 	_check(environment_library.get_rock_material() == environment_library.get_rock_material(), "rock instances reuse one shared material")
 
+	# Environment object construction and mutation restoration are isolated in the factory.
+	var factory_state_store: Node = load("res://scripts/world_state_store.gd").new()
+	root.add_child(factory_state_store)
+	var environment_factory = load("res://scripts/world_environment_factory.gd").new()
+	environment_factory.configure(factory_state_store)
+	var environment_parent := Node3D.new()
+	root.add_child(environment_parent)
+	var factory_tree_a: Node3D = environment_factory.create_environment_object(environment_parent, {
+		"id": "factory_tree_a", "type": "tree", "position": Vector3.ZERO, "scale": 1.0
+	})
+	var factory_tree_b: Node3D = environment_factory.create_environment_object(environment_parent, {
+		"id": "factory_tree_b", "type": "tree", "position": Vector3(2.0, 0.0, 0.0), "scale": 1.0
+	})
+	_check(factory_tree_a != null and factory_tree_b != null, "environment factory creates deterministic tree instances")
+	_check(factory_tree_a.get_child(0).mesh == factory_tree_b.get_child(0).mesh, "environment factory assigns the shared tree mesh")
+	factory_state_store.call("mark_object_removed", "factory_removed_tree")
+	var removed_tree: Node3D = environment_factory.create_environment_object(environment_parent, {
+		"id": "factory_removed_tree", "type": "tree", "position": Vector3.ZERO, "scale": 1.0
+	})
+	_check(removed_tree == null, "environment factory does not restore world objects marked removed")
+	var factory_pickup: Node3D = environment_factory.instantiate_resource_pickup(
+		environment_parent, "factory_dynamic_wood", "wood", Vector3(3.0, 0.0, 0.0)
+	)
+	_check(factory_pickup.is_in_group("resource_pickup") and factory_pickup.get_meta("resource_material_id") == "wood", "environment factory creates registered dynamic pickups")
+	environment_parent.free()
+	factory_state_store.free()
+
 	# Environment record cache eviction is reference-counted across active hexes.
 	var cache_world := Node3D.new()
 	cache_world.set_script(load("res://scripts/world.gd"))

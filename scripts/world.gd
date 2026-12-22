@@ -9,7 +9,7 @@ const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
-const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
+const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
 const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
@@ -26,10 +26,9 @@ var berry_material: StandardMaterial3D
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
-var last_reconciled_meeple_centers: Dictionary = {}
+var interest_controller: RefCounted
 var terrain_generator: RefCounted
 var world_state_store: Node
-var world_hex_registry: RefCounted
 var streaming_scheduler: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
 @export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
@@ -53,7 +52,7 @@ func _ready() -> void:
 	environment_library = WorldEnvironmentLibraryScript.new()
 	terrain_generator = WorldTerrainGeneratorScript.new()
 	terrain_generator.call("configure", WORLD_SEED)
-	world_hex_registry = WorldHexRegistryScript.new()
+	interest_controller = WorldInterestControllerScript.new()
 	streaming_scheduler = WorldStreamingSchedulerScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
@@ -278,27 +277,15 @@ func _material(color: Color) -> StandardMaterial3D:
 
 
 func _update_hex_visibility() -> void:
-	if world_hex_registry == null or streaming_scheduler == null:
+	if interest_controller == null or streaming_scheduler == null:
 		return
-	var current_centers: Dictionary = {}
-	for meeple in get_tree().get_nodes_in_group("meeple"):
-		if not meeple is Node3D or not is_instance_valid(meeple):
-			continue
-		var meeple_node := meeple as Node3D
-		var stable_id := str(meeple_node.get_meta("discovery_instance_id", meeple_node.name))
-		current_centers[stable_id] = WorldHexGridScript.world_to_hex(meeple_node.global_position)
-
-	# Meeples usually remain in the same hex for many frames. Avoid rebuilding
-	# every full reveal footprint and reconciling all ownership until one moves.
-	if current_centers == last_reconciled_meeple_centers:
+	var transitions: Dictionary = interest_controller.call(
+		"reconcile_meeples",
+		get_tree().get_nodes_in_group("meeple"),
+		reveal_radius_hexes
+	)
+	if transitions.is_empty():
 		return
-
-	var footprints: Dictionary = {}
-	for owner_id in current_centers:
-		var center: Vector2i = current_centers[owner_id]
-		footprints[owner_id] = WorldHexGridScript.hex_footprint(center, reveal_radius_hexes)
-	var transitions: Dictionary = world_hex_registry.call("reconcile_active_footprints", footprints)
-	last_reconciled_meeple_centers = current_centers.duplicate()
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
@@ -332,7 +319,7 @@ func _process_hex_generation_queue() -> void:
 func _process_hex_request(request_data: Dictionary) -> void:
 	var cell: Vector2i = request_data["cell"]
 	var wants_active := bool(request_data["active"])
-	var state := str(world_hex_registry.call("get_cell_state", cell))
+	var state := interest_controller.get_cell_state(cell)
 	if wants_active and state == "active":
 		var activation_started := Time.get_ticks_usec()
 		_activate_hex(cell)
@@ -687,8 +674,8 @@ func get_performance_diagnostics() -> Dictionary:
 
 ## Lightweight counters for runtime inspection and headless checks.
 func get_hex_visibility_diagnostics() -> Dictionary:
-	var discovered_count := int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0
-	var active_count := int(world_hex_registry.call("get_active_cell_count")) if world_hex_registry != null else 0
+	var discovered_count := interest_controller.get_discovered_cell_count() if interest_controller != null else 0
+	var active_count := interest_controller.get_active_cell_count() if interest_controller != null else 0
 	var live_object_count := 0
 	for objects in cell_object_nodes.values():
 		for object_variant in objects:
@@ -701,7 +688,7 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"active_hexes": active_count,
 		"queued_hex_transitions": int(streaming_scheduler.call("get_pending_count")) if streaming_scheduler != null else 0,
 		"live_terrain_batches": int(terrain_renderer.call("get_batch_count")) if terrain_renderer != null else 0,
-		"batched_terrain_hexes": int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0,
+		"batched_terrain_hexes": interest_controller.get_discovered_cell_count() if interest_controller != null else 0,
 		"live_environment_objects": live_object_count,
 		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()
 	}

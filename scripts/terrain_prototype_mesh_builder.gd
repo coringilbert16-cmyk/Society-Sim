@@ -1,0 +1,102 @@
+extends RefCounted
+## Combined chunk mesh builder. Input and ownership use canonical axial hex cells.
+
+const GRID = preload("res://scripts/world_hex_grid.gd")
+const LAYER_HEIGHT := 1.0 / 3.0
+const FACE_INSET := 0.002
+const SNOW_LINE := 48.0
+const MOUNTAIN_LINE := 17.0
+var height_cache: Dictionary = {}
+
+
+func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
+	height_cache.clear()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for cell in cells:
+		var center: Vector2 = GRID.cell_center(cell)
+		var top := _height(cell, sampler)
+		var corners := PackedVector3Array()
+		for i in range(6):
+			var angle := deg_to_rad(float(i) * 60.0)
+			corners.append(Vector3(center.x + cos(angle) * (GRID.HEX_RADIUS_METRES - FACE_INSET), top, center.y + sin(angle) * (GRID.HEX_RADIUS_METRES - FACE_INSET)))
+		var neighbor_heights := PackedFloat32Array()
+		var max_step := 0.0
+		for offset in GRID.NEIGHBOR_OFFSETS:
+			var adjacent_height := _height(cell + offset, sampler)
+			neighbor_heights.append(adjacent_height)
+			max_step = maxf(max_step, absf(top - adjacent_height))
+		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
+		for i in range(6):
+			_triangle(vertices, normals, colors, indices, Vector3(center.x, top, center.y), corners[(i + 1) % 6], corners[i], Vector3.UP, top_color)
+		for edge in range(6):
+			var lower := neighbor_heights[edge]
+			if lower >= top - 0.0001:
+				continue
+			var a := corners[edge]
+			var b := corners[(edge + 1) % 6]
+			var normal := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
+			var bottom_a := Vector3(a.x, lower + FACE_INSET, a.z)
+			var bottom_b := Vector3(b.x, lower + FACE_INSET, b.z)
+			var upper_a := Vector3(a.x, top - FACE_INSET, a.z)
+			var upper_b := Vector3(b.x, top - FACE_INSET, b.z)
+			_quad(vertices, normals, colors, indices, bottom_a, upper_a, upper_b, bottom_b, normal, _side_color(top, lower))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var result := ArrayMesh.new()
+	if not vertices.is_empty():
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result
+
+
+func _height(cell: Vector2i, sampler: Callable) -> float:
+	if height_cache.has(cell):
+		return float(height_cache[cell])
+	var center: Vector2 = GRID.cell_center(cell)
+	var value := maxf(LAYER_HEIGHT, roundf(float(sampler.call(center.x, center.y)) / LAYER_HEIGHT) * LAYER_HEIGHT)
+	height_cache[cell] = value
+	return value
+
+
+func _top_color(height: float, slope: float) -> Color:
+	if height >= SNOW_LINE:
+		return Color(0.91, 0.95, 0.98)
+	if height >= MOUNTAIN_LINE and slope > 0.5:
+		return Color(0.48, 0.51, 0.49)
+	var variation := 0.94 + float(posmod(int(height * 13.0), 7)) * 0.012
+	return Color(0.25, 0.59, 0.21) * variation
+
+
+func _side_color(top: float, bottom: float) -> Color:
+	var middle := (top + bottom) * 0.5
+	if top >= SNOW_LINE and middle >= SNOW_LINE - 1.0:
+		return Color(0.86, 0.92, 0.96)
+	if top >= MOUNTAIN_LINE and top - middle > 0.8:
+		return _rock_color(middle)
+	if top - middle <= 1.0:
+		return Color(0.42, 0.29, 0.19)
+	return _rock_color(middle)
+
+
+func _rock_color(height: float) -> Color:
+	var band := 0.92 + float(posmod(int(height * 3.0), 5)) * 0.025
+	return Color(0.43, 0.46, 0.45) * band
+
+
+func _triangle(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, normal: Vector3, color: Color) -> void:
+	var base := v.size()
+	v.append_array(PackedVector3Array([a, b, d]))
+	n.append_array(PackedVector3Array([normal, normal, normal]))
+	c.append_array(PackedColorArray([color, color, color]))
+	ix.append_array(PackedInt32Array([base, base + 1, base + 2]))
+
+
+func _quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:
+	_triangle(v, n, c, ix, a, b, d, normal, color)
+	_triangle(v, n, c, ix, a, d, e, normal, color)

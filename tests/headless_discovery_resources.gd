@@ -22,10 +22,15 @@ class TestWorld:
 
 
 var failures: Array[String] = []
+var scheduled_requests: Array[Dictionary] = []
 
 
 func _test_terrain_height(_x: float, _z: float) -> float:
 	return 2.0
+
+
+func _capture_scheduled_request(request_data: Dictionary) -> void:
+	scheduled_requests.append(request_data)
 
 
 func _initialize() -> void:
@@ -263,6 +268,21 @@ func _run_tests() -> void:
 	var invalidated_request: Dictionary = hex_queue.pop_nearest(centers_at_new)
 	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
+
+	# The streaming scheduler applies both a time budget and a hard request cap.
+	var streaming_scheduler = load("res://scripts/world_streaming_scheduler.gd").new()
+	var scheduler_centers: Array[Vector2i] = [origin_cell]
+	streaming_scheduler.request(origin_cell, true)
+	streaming_scheduler.request(distant_center, true)
+	scheduled_requests.clear()
+	var scheduler_result: Dictionary = streaming_scheduler.process_budget(
+		scheduler_centers, 1000000, 1, Callable(self, "_capture_scheduled_request")
+	)
+	_check(int(scheduler_result["processed"]) == 1 and int(scheduler_result["remaining"]) == 1, "streaming scheduler respects its per-frame request cap")
+	_check(scheduled_requests.size() == 1 and scheduled_requests[0]["cell"] == origin_cell, "streaming scheduler dispatches the nearest pending cell first")
+	var remaining_scheduler_cells: Array[Vector2i] = streaming_scheduler.get_pending_cells()
+	_check(remaining_scheduler_cells.size() == 1 and remaining_scheduler_cells[0] == distant_center, "streaming scheduler exposes pending cells for terrain section coalescing")
+	streaming_scheduler.free()
 
 	# Environment record cache eviction is reference-counted across active hexes.
 	var cache_world := Node3D.new()

@@ -84,13 +84,51 @@ func _build_field() -> void:
 	build_usec = Time.get_ticks_usec() - started
 
 
+var camera_rig: Node3D
+var prototype_camera: Camera3D
+var camera_dragging := false
+var camera_pitch := -0.55
+
+
 func _setup_camera() -> void:
-	var rig := Node3D.new()
-	rig.name = "CameraRig"
-	rig.position = Vector3(0.0, 78.0, 105.0)
-	add_child(rig)
-	var camera := Camera3D.new()
-	camera.fov = 48.0
-	camera.current = true
-	rig.add_child(camera)
-	camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
+	camera_rig = Node3D.new()
+	camera_rig.name = "CameraRig"
+	camera_rig.position = Vector3(0.0, 48.0, 58.0)
+	add_child(camera_rig)
+	prototype_camera = Camera3D.new()
+	prototype_camera.fov = 48.0
+	prototype_camera.current = true
+	camera_rig.add_child(prototype_camera)
+	prototype_camera.look_at(Vector3(0.0, 10.0, 0.0), Vector3.UP)
+	camera_pitch = camera_rig.rotation.x
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_RIGHT:
+			camera_dragging = button.pressed
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if camera_dragging else Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseMotion and camera_dragging:
+		var motion := event as InputEventMouseMotion
+		camera_rig.rotate_y(-motion.relative.x * 0.005)
+		camera_pitch = clampf(camera_pitch - motion.relative.y * 0.005, -1.25, 0.2)
+		camera_rig.rotation.x = camera_pitch
+
+
+func _process(delta: float) -> void:
+	var movement := Vector3.ZERO
+	if Input.is_key_pressed(KEY_W):
+		movement.z -= 1.0
+	if Input.is_key_pressed(KEY_S):
+		movement.z += 1.0
+	if Input.is_key_pressed(KEY_A):
+		movement.x -= 1.0
+	if Input.is_key_pressed(KEY_D):
+		movement.x += 1.0
+	if movement.length_squared() > 0.0:
+		camera_rig.global_position += camera_rig.global_basis * movement.normalized() * 24.0 * delta
+	if Input.is_key_pressed(KEY_Q):
+		camera_rig.rotate_y(1.0 * delta)
+	if Input.is_key_pressed(KEY_E):
+		camera_rig.rotate_y(-1.0 * delta)

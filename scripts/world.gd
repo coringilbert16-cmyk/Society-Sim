@@ -319,7 +319,7 @@ func _process_hex_generation_queue() -> void:
 func _process_hex_request(request_data: Dictionary) -> void:
 	var cell: Vector2i = request_data["cell"]
 	var wants_active := bool(request_data["active"])
-	var state := interest_controller.get_cell_state(cell)
+	var state := str(interest_controller.call("get_cell_state", cell))
 	if wants_active and state == "active":
 		var activation_started := Time.get_ticks_usec()
 		_activate_hex(cell)
@@ -674,8 +674,8 @@ func get_performance_diagnostics() -> Dictionary:
 
 ## Lightweight counters for runtime inspection and headless checks.
 func get_hex_visibility_diagnostics() -> Dictionary:
-	var discovered_count := interest_controller.get_discovered_cell_count() if interest_controller != null else 0
-	var active_count := interest_controller.get_active_cell_count() if interest_controller != null else 0
+	var discovered_count := int(interest_controller.call("get_discovered_cell_count")) if interest_controller != null else 0
+	var active_count := int(interest_controller.call("get_active_cell_count")) if interest_controller != null else 0
 	var live_object_count := 0
 	for objects in cell_object_nodes.values():
 		for object_variant in objects:
@@ -688,7 +688,7 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"active_hexes": active_count,
 		"queued_hex_transitions": int(streaming_scheduler.call("get_pending_count")) if streaming_scheduler != null else 0,
 		"live_terrain_batches": int(terrain_renderer.call("get_batch_count")) if terrain_renderer != null else 0,
-		"batched_terrain_hexes": interest_controller.get_discovered_cell_count() if interest_controller != null else 0,
+		"batched_terrain_hexes": int(interest_controller.call("get_discovered_cell_count")) if interest_controller != null else 0,
 		"live_environment_objects": live_object_count,
 		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()
 	}

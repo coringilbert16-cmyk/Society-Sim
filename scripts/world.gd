@@ -5,13 +5,12 @@ const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
-const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
-const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
+const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WORLD_SEED := 481516
 
 
@@ -35,16 +34,12 @@ var streaming_scheduler: RefCounted
 @export_range(1, 16, 1) var terrain_render_max_updates_per_frame: int = 2
 var terrain_renderer: Node3D
 var environment_factory: RefCounted
+var environment_data_cache: RefCounted
 var cell_object_nodes: Dictionary = {}
 var cell_perceivable_nodes: Dictionary = {}
 var perceivable_objects_by_bucket: Dictionary = {}
 const PERCEIVABLE_BUCKET_SIZE := 4.0
-var environment_records_by_chunk: Dictionary = {}
-var environment_records_by_cell: Dictionary = {}
 var performance_metrics: Dictionary = {}
-# Active hexes retain the deterministic chunk records they currently depend on.
-var cell_chunk_keys: Dictionary = {}
-var active_chunk_refcounts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -53,6 +48,7 @@ func _ready() -> void:
 	terrain_generator.call("configure", WORLD_SEED)
 	interest_controller = WorldInterestControllerScript.new()
 	streaming_scheduler = WorldStreamingSchedulerScript.new()
+	environment_data_cache = WorldEnvironmentDataCacheScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -235,36 +231,12 @@ func _activate_hex(cell: Vector2i) -> void:
 		return
 	var live_objects: Array[Node3D] = []
 	cell_object_nodes[cell_id] = live_objects
-	var center := WorldHexGridScript.cell_center(cell)
-	var chunk_coordinates: Dictionary = {}
-	for offset_x in [-0.2, 0.0, 0.2]:
-		for offset_z in [-0.2, 0.0, 0.2]:
-			var coordinate := WorldCoordinatesScript.world_to_chunk(
-				Vector3(center.x + offset_x, 0.0, center.y + offset_z)
-			)
-			chunk_coordinates["%d,%d" % [coordinate.x, coordinate.y]] = coordinate
-	var retained_chunk_keys: Array[String] = []
-	for chunk_variant in chunk_coordinates.values():
-		var chunk_coordinate: Vector2i = chunk_variant
-		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
-		retained_chunk_keys.append(chunk_key)
-		active_chunk_refcounts[chunk_key] = int(active_chunk_refcounts.get(chunk_key, 0)) + 1
-		if not environment_records_by_chunk.has(chunk_key):
-			var generated_records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
-				WORLD_SEED, chunk_coordinate, Callable(self, "get_terrain_height")
-			)
-			environment_records_by_chunk[chunk_key] = generated_records
-			# Index each deterministic record by its owning hex once, rather
-			# than rescanning neighboring chunk arrays for every activated hex.
-			for generated_record in generated_records:
-				var record_cell: Vector2i = WorldHexGridScript.world_to_hex(generated_record["position"])
-				var record_cell_id := WorldHexGridScript.cell_id(record_cell)
-				if not environment_records_by_cell.has(record_cell_id):
-					environment_records_by_cell[record_cell_id] = []
-				environment_records_by_cell[record_cell_id].append(generated_record)
+	var data_result: Dictionary = environment_data_cache.call(
+		"acquire_cell", cell, WORLD_SEED, Callable(self, "get_terrain_height")
+	)
+	var chunk_coordinates: Array[Vector2i] = data_result["chunk_coordinates"]
 
-	cell_chunk_keys[cell_id] = retained_chunk_keys
-	for record_variant in environment_records_by_cell.get(cell_id, []):
+	for record_variant in data_result.get("records", []):
 		var record: Dictionary = record_variant
 		var object := create_environment_object(self, record)
 		if object != null:
@@ -273,50 +245,14 @@ func _activate_hex(cell: Vector2i) -> void:
 	_cache_cell_perceivable_objects(cell_id, live_objects)
 
 
-## Release generated records once their final active hex no longer needs them.
-## The world-state store retains mutations, so a later activation can regenerate
-## the deterministic records and reapply harvested/removed object state.
-func _release_cell_environment_chunks(cell_id: String) -> void:
-	var chunk_keys: Array = cell_chunk_keys.get(cell_id, [])
-	cell_chunk_keys.erase(cell_id)
-	for chunk_key_variant in chunk_keys:
-		var chunk_key := str(chunk_key_variant)
-		var remaining := maxi(0, int(active_chunk_refcounts.get(chunk_key, 0)) - 1)
-		if remaining > 0:
-			active_chunk_refcounts[chunk_key] = remaining
-			continue
-		active_chunk_refcounts.erase(chunk_key)
-		if not environment_records_by_chunk.has(chunk_key):
-			continue
-		var records: Array = environment_records_by_chunk[chunk_key]
-		environment_records_by_chunk.erase(chunk_key)
-		for record_variant in records:
-			var record: Dictionary = record_variant
-			var record_cell_id := WorldHexGridScript.cell_id(
-				WorldHexGridScript.world_to_hex(record.get("position", Vector3.ZERO))
-			)
-			if not environment_records_by_cell.has(record_cell_id):
-				continue
-			var indexed_records: Array = environment_records_by_cell[record_cell_id]
-			for index in range(indexed_records.size() - 1, -1, -1):
-				if str(indexed_records[index].get("id", "")) == str(record.get("id", "")):
-					indexed_records.remove_at(index)
-			if indexed_records.is_empty():
-				environment_records_by_cell.erase(record_cell_id)
-			else:
-				environment_records_by_cell[record_cell_id] = indexed_records
 
 
 func get_environment_cache_diagnostics() -> Dictionary:
-	return {
-		"cached_environment_chunks": environment_records_by_chunk.size(),
-		"active_environment_chunk_references": active_chunk_refcounts.size()
-	}
+	return environment_data_cache.call("get_diagnostics")
 
 
-func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Dictionary, live_objects: Array[Node3D]) -> void:
-	for chunk_variant in chunk_coordinates.values():
-		var chunk_coordinate: Vector2i = chunk_variant
+func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[Vector2i], live_objects: Array[Node3D]) -> void:
+	for chunk_coordinate in chunk_coordinates:
 		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
 		for record in records:
 			var position: Vector3 = record.get("position", Vector3.ZERO)
@@ -348,7 +284,7 @@ func _remember_hex(cell: Vector2i) -> void:
 	cell_object_nodes.erase(cell_id)
 	_unindex_cell_perceivable_objects(cell_id)
 	cell_perceivable_nodes.erase(cell_id)
-	_release_cell_environment_chunks(cell_id)
+	environment_data_cache.call("release_cell", cell_id)
 	_set_hex_terrain(cell, true)
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
@@ -544,12 +480,14 @@ func get_performance_diagnostics() -> Dictionary:
 			vision_candidates += int(scan_data.get("total_candidate_checks", 0))
 			visible_objects += int(scan_data.get("currently_visible_objects", 0))
 			slowest_vision_scan_usec = maxi(slowest_vision_scan_usec, int(scan_data.get("last_scan_duration_usec", 0)))
+	var environment_cache_diagnostics: Dictionary = get_environment_cache_diagnostics()
 	return {
 		"timings": performance_metrics.duplicate(true),
 		"streaming_scheduler": performance_metrics.get("streaming_scheduler_last", {}).duplicate(true),
 		"terrain_rendering": terrain_renderer.call("get_diagnostics") if terrain_renderer != null else {},
-		"cached_environment_chunks": environment_records_by_chunk.size(),
-		"active_environment_chunk_references": active_chunk_refcounts.size(),
+		"environment_data": environment_cache_diagnostics,
+		"cached_environment_chunks": int(environment_cache_diagnostics.get("cached_environment_chunks", 0)),
+		"active_environment_chunk_references": int(environment_cache_diagnostics.get("active_environment_chunk_references", 0)),
 		"active_perceivable_objects": _get_indexed_perceivable_object_count(),
 		"perceivable_spatial_buckets": perceivable_objects_by_bucket.size(),
 		"active_terrain_batches": int(terrain_renderer.call("get_batch_count")) if terrain_renderer != null else 0,

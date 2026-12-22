@@ -31,6 +31,7 @@ func _test_terrain_height(_x: float, _z: float) -> float:
 
 func _capture_scheduled_request(request_data: Dictionary) -> void:
 	scheduled_requests.append(request_data)
+	OS.delay_usec(2000)
 
 
 func _initialize() -> void:
@@ -291,12 +292,25 @@ func _run_tests() -> void:
 	streaming_scheduler.request(distant_center, true)
 	scheduled_requests.clear()
 	var scheduler_result: Dictionary = streaming_scheduler.process_budget(
-		scheduler_centers, 1000000, 1, Callable(self, "_capture_scheduled_request")
+		scheduler_centers, 1, 8, Callable(self, "_capture_scheduled_request")
 	)
-	_check(int(scheduler_result["processed"]) == 1 and int(scheduler_result["remaining"]) == 1, "streaming scheduler respects its per-frame request cap")
+	_check(int(scheduler_result["processed"]) == 1 and int(scheduler_result["remaining"]) == 1, "streaming scheduler stops starting new work when its elapsed-time budget is exhausted")
+	_check(bool(scheduler_result["deferred_by_budget"]), "streaming scheduler reports when work was deferred by its time budget")
 	_check(scheduled_requests.size() == 1 and scheduled_requests[0]["cell"] == origin_cell, "streaming scheduler dispatches the nearest pending cell first")
 	var remaining_scheduler_cells: Array[Vector2i] = streaming_scheduler.get_pending_cells()
 	_check(remaining_scheduler_cells.size() == 1 and remaining_scheduler_cells[0] == distant_center, "streaming scheduler exposes pending cells for terrain section coalescing")
+	var final_scheduler_result: Dictionary = streaming_scheduler.process_budget(
+		scheduler_centers, 1000000, 1, Callable(self, "_capture_scheduled_request")
+	)
+	_check(int(final_scheduler_result["processed"]) == 1 and int(final_scheduler_result["remaining"]) == 0, "streaming scheduler drains remaining work within the available budget")
+
+	# Environment geometry and materials are shared across repeated instances.
+	var environment_library = load("res://scripts/world_environment_library.gd").new()
+	_check(environment_library.get_tree_mesh() == environment_library.get_tree_mesh(), "tree instances reuse one shared mesh")
+	_check(environment_library.get_bush_mesh() == environment_library.get_bush_mesh(), "bush instances reuse one shared mesh")
+	_check(environment_library.get_berry_mesh() == environment_library.get_berry_mesh(), "berry instances reuse one shared mesh")
+	_check(environment_library.get_rock_mesh() == environment_library.get_rock_mesh(), "rock instances reuse one shared mesh")
+	_check(environment_library.get_rock_material() == environment_library.get_rock_material(), "rock instances reuse one shared material")
 
 	# Environment record cache eviction is reference-counted across active hexes.
 	var cache_world := Node3D.new()

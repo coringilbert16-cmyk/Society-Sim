@@ -248,6 +248,8 @@ func _activate_hex(cell: Vector2i) -> void:
 
 
 func get_environment_cache_diagnostics() -> Dictionary:
+	if environment_data_cache == null:
+		return {}
 	return environment_data_cache.call("get_diagnostics")
 
 

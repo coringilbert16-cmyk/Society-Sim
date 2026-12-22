@@ -344,24 +344,35 @@ func _run_tests() -> void:
 	environment_parent.free()
 	factory_state_store.free()
 
-	# Environment record cache eviction is reference-counted across active hexes.
-	var cache_world := Node3D.new()
-	cache_world.set_script(load("res://scripts/world.gd"))
-	var shared_record := {"id": "synthetic_tree", "position": Vector3.ZERO}
-	cache_world.set("cell_chunk_keys", {
-		"cell_a": ["0,0"],
-		"cell_b": ["0,0"]
-	})
-	cache_world.set("active_chunk_refcounts", {"0,0": 2})
-	cache_world.set("environment_records_by_chunk", {"0,0": [shared_record]})
-	cache_world.set("environment_records_by_cell", {"0,0": [shared_record]})
-	cache_world.call("_release_cell_environment_chunks", "cell_a")
-	_check(int(cache_world.get("active_chunk_refcounts").get("0,0", 0)) == 1, "shared environment chunk remains retained while another active hex uses it")
-	_check(cache_world.get("environment_records_by_chunk").has("0,0"), "shared chunk records are not evicted prematurely")
-	cache_world.call("_release_cell_environment_chunks", "cell_b")
-	_check(not cache_world.get("environment_records_by_chunk").has("0,0"), "environment chunk records are evicted after the final active hex releases them")
-	_check(not cache_world.get("environment_records_by_cell").has("0,0"), "evicted chunk records are removed from the per-cell lookup")
-	cache_world.free()
+	# Deterministic environment data is reference-counted independently of scene nodes.
+	var environment_cache = load("res://scripts/world_environment_data_cache.gd").new()
+	var cache_cell_a := Vector2i(0, 0)
+	var cache_cell_b := Vector2i(1, 0)
+	var cache_result_a: Dictionary = environment_cache.acquire_cell(
+		cache_cell_a, 481516, Callable(self, "_test_terrain_height")
+	)
+	var cache_result_b: Dictionary = environment_cache.acquire_cell(
+		cache_cell_b, 481516, Callable(self, "_test_terrain_height")
+	)
+	var shared_chunk_key := ""
+	for chunk_a in cache_result_a["chunk_coordinates"]:
+		for chunk_b in cache_result_b["chunk_coordinates"]:
+			if chunk_a == chunk_b:
+				shared_chunk_key = "%d,%d" % [chunk_a.x, chunk_a.y]
+				break
+		if not shared_chunk_key.is_empty():
+			break
+	var cache_diagnostics: Dictionary = environment_cache.get_diagnostics()
+	_check(not shared_chunk_key.is_empty(), "nearby active hexes share deterministic environment data chunks")
+	_check(int(cache_diagnostics["active_chunk_refcounts"].get(shared_chunk_key, 0)) == 2, "shared environment data chunk has two active cell references")
+	environment_cache.release_cell(str(cache_result_a["cell_id"]))
+	cache_diagnostics = environment_cache.get_diagnostics()
+	_check(int(cache_diagnostics["active_chunk_refcounts"].get(shared_chunk_key, 0)) == 1, "shared environment data remains retained while another active hex uses it")
+	_check(int(cache_diagnostics["cached_environment_chunks"]) > 0, "shared deterministic records are not evicted prematurely")
+	environment_cache.release_cell(str(cache_result_b["cell_id"]))
+	cache_diagnostics = environment_cache.get_diagnostics()
+	_check(int(cache_diagnostics["cached_environment_chunks"]) == 0, "environment data chunks are evicted after the final active hex releases them")
+	_check(int(cache_diagnostics["indexed_environment_cells"]) == 0, "evicted environment records are removed from the per-cell lookup")
 
 
 	# Runtime diagnostics expose phase timings and per-vision candidate workload.

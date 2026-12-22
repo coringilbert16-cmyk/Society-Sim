@@ -462,7 +462,7 @@ func _flush_dirty_terrain_batches() -> void:
 	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
 		return
 	var pending_cells: Array[Vector2i] = []
-	if hex_generation_queue != null:
+	if streaming_scheduler != null:
 		pending_cells = streaming_scheduler.call("get_pending_cells")
 	var rebuild_started := Time.get_ticks_usec()
 	var render_result: Dictionary = terrain_renderer.call(

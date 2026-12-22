@@ -22,7 +22,6 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 @export_range(1, 100, 1) var initial_meeple_count: int = 5
 @export var meeple_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
-var berry_material: StandardMaterial3D
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
@@ -272,8 +271,6 @@ func _setup_camera() -> void:
 	selection_controller.call("setup", self, world_camera)
 
 
-func _material(color: Color) -> StandardMaterial3D:
-	return environment_library.call("get_material", color) as StandardMaterial3D
 
 
 func _update_hex_visibility() -> void:

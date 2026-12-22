@@ -11,6 +11,7 @@ const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_sch
 const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
+const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
 const WORLD_SEED := 481516
 
 
@@ -35,10 +36,8 @@ var streaming_scheduler: RefCounted
 var terrain_renderer: Node3D
 var environment_factory: RefCounted
 var environment_data_cache: RefCounted
+var perception_index: RefCounted
 var cell_object_nodes: Dictionary = {}
-var cell_perceivable_nodes: Dictionary = {}
-var perceivable_objects_by_bucket: Dictionary = {}
-const PERCEIVABLE_BUCKET_SIZE := 4.0
 var performance_metrics: Dictionary = {}
 
 
@@ -49,6 +48,7 @@ func _ready() -> void:
 	interest_controller = WorldInterestControllerScript.new()
 	streaming_scheduler = WorldStreamingSchedulerScript.new()
 	environment_data_cache = WorldEnvironmentDataCacheScript.new()
+	perception_index = WorldPerceptionIndexScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -285,7 +285,6 @@ func _remember_hex(cell: Vector2i) -> void:
 		object.queue_free()
 	cell_object_nodes.erase(cell_id)
 	_unindex_cell_perceivable_objects(cell_id)
-	cell_perceivable_nodes.erase(cell_id)
 	environment_data_cache.call("release_cell", cell_id)
 	_set_hex_terrain(cell, true)
 
@@ -315,92 +314,32 @@ func _flush_dirty_terrain_batches() -> void:
 ## Return only live objects owned by active hexes, avoiding a scene-wide
 ## group scan. The final distance filter keeps vision work local to its observer.
 
-func _get_perceivable_object_position(object: Node3D) -> Vector3:
-	return object.global_position if object.is_inside_tree() else object.position
-
-
-func _perceivable_bucket_key(position: Vector3) -> String:
-	var bucket_x := floori(position.x / PERCEIVABLE_BUCKET_SIZE)
-	var bucket_z := floori(position.z / PERCEIVABLE_BUCKET_SIZE)
-	return "%d,%d" % [bucket_x, bucket_z]
-
-
-func _index_perceivable_object(object: Node3D) -> void:
-	if object == null or not is_instance_valid(object):
-		return
-	var bucket_key := _perceivable_bucket_key(_get_perceivable_object_position(object))
-	if not perceivable_objects_by_bucket.has(bucket_key):
-		perceivable_objects_by_bucket[bucket_key] = {}
-	var bucket: Dictionary = perceivable_objects_by_bucket[bucket_key]
-	bucket[object.get_instance_id()] = object
-
-
 func _unindex_cell_perceivable_objects(cell_id: String) -> void:
-	var objects: Array = cell_perceivable_nodes.get(cell_id, [])
-	for object_variant in objects:
-		var object := object_variant as Node3D
-		if object == null or not is_instance_valid(object):
-			continue
-		var bucket_key := _perceivable_bucket_key(_get_perceivable_object_position(object))
-		if not perceivable_objects_by_bucket.has(bucket_key):
-			continue
-		var bucket: Dictionary = perceivable_objects_by_bucket[bucket_key]
-		bucket.erase(object.get_instance_id())
-		if bucket.is_empty():
-			perceivable_objects_by_bucket.erase(bucket_key)
+	if perception_index != null:
+		perception_index.call("unindex_cell", cell_id)
 
 
 func _cache_cell_perceivable_objects(cell_id: String, objects: Array[Node3D]) -> void:
-	var perceivable: Array[Node3D] = []
-	for object in objects:
-		if object == null or not is_instance_valid(object):
-			continue
-		if object.is_in_group("perceivable"):
-			perceivable.append(object)
-			_index_perceivable_object(object)
-		for child_variant in object.find_children("*", "Node3D", true, false):
-			var child := child_variant as Node3D
-			if child != null and is_instance_valid(child) and child.is_in_group("perceivable"):
-				perceivable.append(child)
-				_index_perceivable_object(child)
-	cell_perceivable_nodes[cell_id] = perceivable
+	if perception_index != null:
+		perception_index.call("cache_cell_objects", cell_id, objects)
 
 
 func get_active_perceivable_objects_near(observer_position: Vector3, max_distance: float) -> Array[Node3D]:
-	var result: Array[Node3D] = []
-	var max_distance_squared := max_distance * max_distance
-	var minimum_x := floori((observer_position.x - max_distance) / PERCEIVABLE_BUCKET_SIZE)
-	var maximum_x := floori((observer_position.x + max_distance) / PERCEIVABLE_BUCKET_SIZE)
-	var minimum_z := floori((observer_position.z - max_distance) / PERCEIVABLE_BUCKET_SIZE)
-	var maximum_z := floori((observer_position.z + max_distance) / PERCEIVABLE_BUCKET_SIZE)
-	for bucket_x in range(minimum_x, maximum_x + 1):
-		for bucket_z in range(minimum_z, maximum_z + 1):
-			var bucket_key := "%d,%d" % [bucket_x, bucket_z]
-			var bucket: Dictionary = perceivable_objects_by_bucket.get(bucket_key, {})
-			for object_variant in bucket.values():
-				var object := object_variant as Node3D
-				if object == null or not is_instance_valid(object):
-					continue
-				var object_offset: Vector3 = _get_perceivable_object_position(object) - observer_position
-				object_offset.y = 0.0
-				if object_offset.length_squared() <= max_distance_squared:
-					result.append(object)
-	return result
+	if perception_index == null:
+		return []
+	return perception_index.call("get_objects_near", observer_position, max_distance)
+
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
-	if object == null:
+	if object == null or not is_instance_valid(object):
 		return
 	var cell_id := WorldHexGridScript.cell_id(cell)
 	if not cell_object_nodes.has(cell_id):
 		cell_object_nodes[cell_id] = []
 	var live_objects: Array = cell_object_nodes[cell_id]
 	live_objects.append(object)
-	if object.is_in_group("perceivable"):
-		if not cell_perceivable_nodes.has(cell_id):
-			cell_perceivable_nodes[cell_id] = []
-		var perceivable: Array = cell_perceivable_nodes[cell_id]
-		perceivable.append(object)
-		_index_perceivable_object(object)
+	if perception_index != null:
+		perception_index.call("track_cell_object", cell_id, object)
 
 func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
 	return environment_factory.call("instantiate_resource_pickup", parent, object_id, material_id, at) as Node3D
@@ -444,10 +383,7 @@ func clear_vision_references() -> void:
 
 
 func _get_indexed_perceivable_object_count() -> int:
-	var count := 0
-	for objects in cell_perceivable_nodes.values():
-		count += objects.size()
-	return count
+	return int(perception_index.call("get_indexed_object_count")) if perception_index != null else 0
 
 
 func _record_performance_sample(metric_name: String, elapsed_usec: int) -> void:
@@ -491,7 +427,7 @@ func get_performance_diagnostics() -> Dictionary:
 		"cached_environment_chunks": int(environment_cache_diagnostics.get("cached_environment_chunks", 0)),
 		"active_environment_chunk_references": int(environment_cache_diagnostics.get("active_environment_chunk_references", 0)),
 		"active_perceivable_objects": _get_indexed_perceivable_object_count(),
-		"perceivable_spatial_buckets": perceivable_objects_by_bucket.size(),
+		"perceivable_spatial_buckets": int(perception_index.call("get_bucket_count")) if perception_index != null else 0,
 		"active_terrain_batches": int(terrain_renderer.call("get_batch_count")) if terrain_renderer != null else 0,
 		"vision_scans": vision_scans,
 		"vision_candidate_checks": vision_candidates,

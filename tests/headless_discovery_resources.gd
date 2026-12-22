@@ -272,6 +272,7 @@ func _run_tests() -> void:
 	# The interest controller owns discovery reconciliation independently of rendering.
 	var interest_controller = load("res://scripts/world_interest_controller.gd").new()
 	var interest_meeple := Node3D.new()
+	root.add_child(interest_meeple)
 	interest_meeple.name = "InterestControllerTestMeeple"
 	interest_meeple.position = Vector3.ZERO
 	var interest_first: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)

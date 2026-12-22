@@ -4,8 +4,8 @@
 
 - Horizontal hex width across flats: 1/3 m (approximately 0.333333 m).
 - Vertical terrain increment: 1/3 m.
-- Regular-hex circumradius: 1/(3√3) m (approximately 0.192450 m).
-- Pointy-oriented row spacing, if matching the existing canonical orientation: √3/6 m (approximately 0.288675 m).
+- Regular-hex circumradius: 1/(3√3) m (approximately 0.192450 m), preserving the existing flat-top orientation.
+- Canonical axial center mapping: X step = √3/6 m (approximately 0.288675 m); Z step = 1/3 m, with the existing half-row offset of Z step / 2 for each q step.
 - Fixed prototype field: approximately 64 m × 64 m.
 - Existing world seed, canonical hex identity, coordinate conventions, and terrain sampling remain authoritative.
 - Prototype is isolated from Meeples, discovery, environmental objects, and live world streaming.

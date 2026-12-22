@@ -5,7 +5,6 @@ const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const BerryBushScript: Script = preload("res://scripts/berry_bush.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
-const WorldChunkManagerScript = preload("res://scripts/world_chunk_manager.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -29,9 +28,7 @@ var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
 var last_reconciled_meeple_centers: Dictionary = {}
 var terrain_generator: RefCounted
-var chunk_manager: Node3D
 var world_state_store: Node
-var chunk_interest_clock := 0.0
 var world_hex_registry: RefCounted
 var hex_generation_queue: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6

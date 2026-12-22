@@ -36,7 +36,7 @@ var streaming_scheduler: RefCounted
 var terrain_renderer: Node3D
 var environment_factory: RefCounted
 var environment_data_cache: RefCounted
-var perception_index: RefCounted
+var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
 var performance_metrics: Dictionary = {}
 
@@ -48,7 +48,6 @@ func _ready() -> void:
 	interest_controller = WorldInterestControllerScript.new()
 	streaming_scheduler = WorldStreamingSchedulerScript.new()
 	environment_data_cache = WorldEnvironmentDataCacheScript.new()
-	perception_index = WorldPerceptionIndexScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)

@@ -40,21 +40,49 @@ func generate_hex_cell(cell: Vector2i, height_function: Callable, remembered: bo
 
 
 ## Combine discovered hexes into one mesh. remembered_cells maps cell IDs to true.
-func generate_hex_batch(cells: Array[Vector2i], remembered_cells: Dictionary, height_function: Callable) -> MeshInstance3D:
+func generate_hex_batch(cells: Array[Vector2i], _remembered_cells: Dictionary, height_function: Callable) -> MeshInstance3D:
 	_ensure_materials()
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for cell in cells:
 		var center: Vector2 = WorldHexGridScript.cell_center(cell)
-		var cell_id := WorldHexGridScript.cell_id(cell)
-		var tint := Color(0.38, 0.38, 0.38, 1.0) if bool(remembered_cells.get(cell_id, false)) else Color.WHITE
-		_build_hex_column(surface, cell.x, cell.y, center, height_function, tint)
+		# Geometry is independent of visibility state. Remembered tint is rendered
+		# by a separate lightweight top-surface overlay batch.
+		_build_hex_column(surface, cell.x, cell.y, center, height_function)
 	surface.generate_normals()
 	var batch := MeshInstance3D.new()
 	batch.name = "HexTerrainBatch"
 	batch.mesh = surface.commit()
 	batch.material_override = terrain_material
 	return batch
+
+
+func generate_hex_overlay_batch(cells: Array[Vector2i], height_function: Callable) -> MeshInstance3D:
+	_ensure_materials()
+	if cells.is_empty():
+		return null
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var remembered_tint := Color(0.38, 0.38, 0.38, 1.0)
+	for cell in cells:
+		var center: Vector2 = WorldHexGridScript.cell_center(cell)
+		var top_y := maxf(LAYER_HEIGHT, roundf(float(height_function.call(center.x, center.y)) / LAYER_HEIGHT) * LAYER_HEIGHT) + 0.003
+		var vertices := PackedVector3Array()
+		for index in range(6):
+			var angle := deg_to_rad(float(index) * 60.0)
+			vertices.append(Vector3(
+				center.x + cos(angle) * (HEX_RADIUS - FACE_INSET),
+				top_y,
+				center.y + sin(angle) * (HEX_RADIUS - FACE_INSET)
+			))
+		for index in range(6):
+			_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[(index + 1) % 6], vertices[index], remembered_tint)
+	surface.generate_normals()
+	var overlay := MeshInstance3D.new()
+	overlay.name = "RememberedTerrainOverlay"
+	overlay.mesh = surface.commit()
+	overlay.material_override = terrain_material
+	return overlay
 
 
 func _ensure_materials() -> void:

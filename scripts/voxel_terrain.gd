@@ -1,14 +1,14 @@
 extends Node3D
-## Hex-prism terrain. Each vertical layer is 0.2 metres high.
+## Hex-prism terrain. Each vertical layer is one-third metre high.
 ## Flat-top hexagons are tightly packed in a staggered axial grid.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 
-const LAYER_HEIGHT: float = 0.2
-const HEX_RADIUS: float = 0.11547005 # 0.2 m between the two flat sides
-const HEX_X_STEP: float = HEX_RADIUS * 1.5
-const HEX_Z_STEP: float = 0.2
+const LAYER_HEIGHT: float = 1.0 / 3.0
+const HEX_RADIUS: float = WorldHexGridScript.HEX_RADIUS_METRES
+const HEX_X_STEP: float = WorldHexGridScript.HEX_X_STEP_METRES
+const HEX_Z_STEP: float = WorldHexGridScript.HEX_Z_STEP_METRES
 const CHUNK_SIZE_METRES: float = WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const FACE_INSET: float = 0.006
 const SNOW_LINE: float = 48.0
@@ -146,7 +146,7 @@ func _build_hex_column(surface: SurfaceTool, q: int, r: int, center: Vector2, he
 		var neighbor_height := maxf(LAYER_HEIGHT, roundf(float(height_function.call(neighbor_x, neighbor_z)) / LAYER_HEIGHT) * LAYER_HEIGHT)
 		neighbor_heights.append(neighbor_height)
 		max_step = maxf(max_step, absf(top_y - neighbor_height))
-	var slope := max_step / 0.2
+	var slope := max_step / LAYER_HEIGHT
 	var top_color := _top_color(top_y, slope) * tint
 	for i in range(6):
 		_add_triangle(surface, Vector3(center.x, top_y, center.y), vertices[(i + 1) % 6], vertices[i], top_color)

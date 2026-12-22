@@ -802,4 +802,3 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"live_environment_objects": live_object_count,
 		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()
 	}
-

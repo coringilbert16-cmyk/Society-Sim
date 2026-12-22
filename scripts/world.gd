@@ -665,6 +665,8 @@ func get_performance_diagnostics() -> Dictionary:
 			slowest_vision_scan_usec = maxi(slowest_vision_scan_usec, int(scan_data.get("last_scan_duration_usec", 0)))
 	return {
 		"timings": performance_metrics.duplicate(true),
+		"streaming_scheduler": performance_metrics.get("streaming_scheduler_last", {}).duplicate(true),
+		"terrain_rendering": terrain_renderer.call("get_diagnostics") if terrain_renderer != null else {},
 		"cached_environment_chunks": environment_records_by_chunk.size(),
 		"active_environment_chunk_references": active_chunk_refcounts.size(),
 		"active_perceivable_objects": _get_indexed_perceivable_object_count(),
@@ -693,6 +695,7 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"active_hexes": active_count,
 		"queued_hex_transitions": int(streaming_scheduler.call("get_pending_count")) if streaming_scheduler != null else 0,
 		"live_terrain_batches": int(terrain_renderer.call("get_batch_count")) if terrain_renderer != null else 0,
+		"terrain_rendering": terrain_renderer.call("get_diagnostics") if terrain_renderer != null else {},
 		"batched_terrain_hexes": int(interest_controller.call("get_discovered_cell_count")) if interest_controller != null else 0,
 		"live_environment_objects": live_object_count,
 		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()

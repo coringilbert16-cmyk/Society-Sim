@@ -645,7 +645,7 @@ func get_performance_diagnostics() -> Dictionary:
 	var vision_candidates := 0
 	var visible_objects := 0
 	var slowest_vision_scan_usec := 0
-	var scene_tree := get_tree()
+	var scene_tree: SceneTree = get_tree() if is_inside_tree() else null
 	if scene_tree != null:
 		for meeple in scene_tree.get_nodes_in_group("meeple"):
 			if not is_instance_valid(meeple):

@@ -32,6 +32,8 @@ var streaming_scheduler: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
 @export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
 @export_range(100, 10000, 100) var streaming_budget_usec_per_frame: int = 2500
+@export_range(100, 10000, 100) var terrain_render_budget_usec_per_frame: int = 2000
+@export_range(1, 16, 1) var terrain_render_max_updates_per_frame: int = 2
 var terrain_renderer: Node3D
 var environment_library: RefCounted
 var cell_object_nodes: Dictionary = {}
@@ -463,8 +465,14 @@ func _flush_dirty_terrain_batches() -> void:
 	if hex_generation_queue != null:
 		pending_cells = streaming_scheduler.call("get_pending_cells")
 	var rebuild_started := Time.get_ticks_usec()
-	terrain_renderer.call("flush_pending_geometry", pending_cells)
+	var render_result: Dictionary = terrain_renderer.call(
+		"flush_pending_geometry",
+		pending_cells,
+		terrain_render_budget_usec_per_frame,
+		terrain_render_max_updates_per_frame
+	)
 	_record_performance_sample("terrain_render_updates", Time.get_ticks_usec() - rebuild_started)
+	performance_metrics["terrain_render_updates_last"] = render_result
 
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide

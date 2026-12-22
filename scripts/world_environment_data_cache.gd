@@ -1,0 +1,102 @@
+extends RefCounted
+## Owns deterministic environment records and their active-cell reference counts.
+## This layer stores plain data only; it never creates or retains scene nodes.
+
+const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldGenerationScript = preload("res://scripts/world_generation.gd")
+const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
+
+var records_by_chunk: Dictionary = {}
+var records_by_cell: Dictionary = {}
+var cell_chunk_keys: Dictionary = {}
+var active_chunk_refcounts: Dictionary = {}
+
+
+func acquire_cell(cell: Vector2i, world_seed: int, height_function: Callable) -> Dictionary:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if cell_chunk_keys.has(cell_id):
+		return {
+			"cell_id": cell_id,
+			"records": records_by_cell.get(cell_id, []),
+			"chunk_coordinates": _get_cell_chunk_coordinates(cell)
+		}
+	var chunk_coordinates := _get_cell_chunk_coordinates(cell)
+	var retained_chunk_keys: Array[String] = []
+	for chunk_coordinate in chunk_coordinates:
+		var chunk_key := "%d,%d" % [chunk_coordinate.x, chunk_coordinate.y]
+		retained_chunk_keys.append(chunk_key)
+		active_chunk_refcounts[chunk_key] = int(active_chunk_refcounts.get(chunk_key, 0)) + 1
+		if records_by_chunk.has(chunk_key):
+			continue
+		var generated_records: Array[Dictionary] = WorldGenerationScript.generate_environment_records(
+			world_seed, chunk_coordinate, height_function
+		)
+		records_by_chunk[chunk_key] = generated_records
+		for generated_record in generated_records:
+			var record_cell: Vector2i = WorldHexGridScript.world_to_hex(generated_record["position"])
+			var record_cell_id := WorldHexGridScript.cell_id(record_cell)
+			if not records_by_cell.has(record_cell_id):
+				records_by_cell[record_cell_id] = []
+			records_by_cell[record_cell_id].append(generated_record)
+	cell_chunk_keys[cell_id] = retained_chunk_keys
+	return {
+		"cell_id": cell_id,
+		"records": records_by_cell.get(cell_id, []),
+		"chunk_coordinates": chunk_coordinates
+	}
+
+
+func release_cell(cell_id: String) -> void:
+	var chunk_keys: Array = cell_chunk_keys.get(cell_id, [])
+	cell_chunk_keys.erase(cell_id)
+	for chunk_key_variant in chunk_keys:
+		var chunk_key := str(chunk_key_variant)
+		var remaining := maxi(0, int(active_chunk_refcounts.get(chunk_key, 0)) - 1)
+		if remaining > 0:
+			active_chunk_refcounts[chunk_key] = remaining
+			continue
+		active_chunk_refcounts.erase(chunk_key)
+		if not records_by_chunk.has(chunk_key):
+			continue
+		var records: Array = records_by_chunk[chunk_key]
+		records_by_chunk.erase(chunk_key)
+		for record_variant in records:
+			var record: Dictionary = record_variant
+			var record_cell_id := WorldHexGridScript.cell_id(
+				WorldHexGridScript.world_to_hex(record.get("position", Vector3.ZERO))
+			)
+			if not records_by_cell.has(record_cell_id):
+				continue
+			var indexed_records: Array = records_by_cell[record_cell_id]
+			for index in range(indexed_records.size() - 1, -1, -1):
+				if str(indexed_records[index].get("id", "")) == str(record.get("id", "")):
+					indexed_records.remove_at(index)
+			if indexed_records.is_empty():
+				records_by_cell.erase(record_cell_id)
+			else:
+				records_by_cell[record_cell_id] = indexed_records
+
+
+func _get_cell_chunk_coordinates(cell: Vector2i) -> Array[Vector2i]:
+	var center := WorldHexGridScript.cell_center(cell)
+	var coordinates_by_key: Dictionary = {}
+	for offset_x in [-0.2, 0.0, 0.2]:
+		for offset_z in [-0.2, 0.0, 0.2]:
+			var coordinate := WorldCoordinatesScript.world_to_chunk(
+				Vector3(center.x + offset_x, 0.0, center.y + offset_z)
+			)
+			coordinates_by_key["%d,%d" % [coordinate.x, coordinate.y]] = coordinate
+	var result: Array[Vector2i] = []
+	for coordinate_variant in coordinates_by_key.values():
+		result.append(coordinate_variant)
+	return result
+
+
+func get_diagnostics() -> Dictionary:
+	return {
+		"cached_environment_chunks": records_by_chunk.size(),
+		"indexed_environment_cells": records_by_cell.size(),
+		"active_environment_chunk_references": active_chunk_refcounts.size(),
+		"active_chunk_refcounts": active_chunk_refcounts.duplicate(true),
+		"active_cells": cell_chunk_keys.size()
+	}

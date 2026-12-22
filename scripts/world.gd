@@ -29,7 +29,7 @@ var terrain_generator: RefCounted
 var world_state_store: Node
 var streaming_scheduler: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
-@export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
+@export_range(1, 32, 1) var streaming_max_requests_per_frame: int = 8
 @export_range(100, 10000, 100) var streaming_budget_usec_per_frame: int = 2500
 @export_range(100, 10000, 100) var terrain_render_budget_usec_per_frame: int = 2000
 @export_range(1, 16, 1) var terrain_render_max_updates_per_frame: int = 2
@@ -59,7 +59,6 @@ func _ready() -> void:
 	_setup_lighting()
 	_create_terrain()
 	_create_terrain_renderer()
-	_create_resources()
 	_create_meeples()
 	_setup_camera()
 
@@ -105,10 +104,6 @@ func _create_terrain_renderer() -> void:
 	terrain_renderer.call("configure", voxel_terrain, Callable(self, "get_terrain_height"))
 
 
-func _create_resources() -> void:
-	# Environmental objects are created only when their owning hex becomes active.
-	pass
-
 func _process(delta: float) -> void:
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
@@ -117,8 +112,8 @@ func _process(delta: float) -> void:
 		_update_hex_visibility()
 		_record_performance_sample("visibility_reconciliation", Time.get_ticks_usec() - visibility_started)
 	var queue_started := Time.get_ticks_usec()
-	_process_hex_generation_queue()
-	_record_performance_sample("generation_queue", Time.get_ticks_usec() - queue_started)
+	_process_streaming_work()
+	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	return environment_factory.call("create_environment_object", parent, record) as Node3D
@@ -206,7 +201,7 @@ func _process_hex_generation_queue() -> void:
 	)
 	_record_performance_sample("streaming_scheduler", Time.get_ticks_usec() - schedule_started)
 	performance_metrics["streaming_scheduler_last"] = schedule_result
-	_flush_dirty_terrain_batches()
+	_flush_terrain_render_work()
 
 
 func _process_hex_request(request_data: Dictionary) -> void:

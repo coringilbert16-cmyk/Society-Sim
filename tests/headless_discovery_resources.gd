@@ -22,6 +22,16 @@ class TestWorld:
 
 
 var failures: Array[String] = []
+var scheduled_requests: Array[Dictionary] = []
+
+
+func _test_terrain_height(_x: float, _z: float) -> float:
+	return 2.0
+
+
+func _capture_scheduled_request(request_data: Dictionary) -> void:
+	scheduled_requests.append(request_data)
+	OS.delay_usec(2000)
 
 
 func _initialize() -> void:
@@ -260,24 +270,109 @@ func _run_tests() -> void:
 	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
 
-	# Environment record cache eviction is reference-counted across active hexes.
-	var cache_world := Node3D.new()
-	cache_world.set_script(load("res://scripts/world.gd"))
-	var shared_record := {"id": "synthetic_tree", "position": Vector3.ZERO}
-	cache_world.set("cell_chunk_keys", {
-		"cell_a": ["0,0"],
-		"cell_b": ["0,0"]
+	# The interest controller owns discovery reconciliation independently of rendering.
+	var interest_controller = load("res://scripts/world_interest_controller.gd").new()
+	var interest_meeple := Node3D.new()
+	root.add_child(interest_meeple)
+	interest_meeple.name = "InterestControllerTestMeeple"
+	interest_meeple.position = Vector3.ZERO
+	var interest_first: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)
+	_check(interest_first.get("activated", []).size() == 1, "interest controller activates the first Meeple's current hex")
+	var interest_unchanged: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)
+	_check(interest_unchanged.is_empty(), "interest controller skips unchanged Meeple centers")
+	interest_meeple.position = Vector3(4.0, 0.0, 0.0)
+	var interest_moved: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)
+	_check(interest_moved.get("activated", []).size() == 1 and interest_moved.get("deactivated", []).size() == 1, "interest controller reports only the cells affected by Meeple movement")
+	interest_meeple.free()
+
+	# The streaming scheduler applies both a time budget and a hard request cap.
+	var streaming_scheduler = load("res://scripts/world_streaming_scheduler.gd").new()
+	var scheduler_centers: Array[Vector2i] = [origin_cell]
+	streaming_scheduler.request(origin_cell, true)
+	streaming_scheduler.request(distant_center, true)
+	scheduled_requests.clear()
+	var scheduler_result: Dictionary = streaming_scheduler.process_budget(
+		scheduler_centers, 1, 8, Callable(self, "_capture_scheduled_request")
+	)
+	_check(int(scheduler_result["processed"]) == 1 and int(scheduler_result["remaining"]) == 1, "streaming scheduler stops starting new work when its elapsed-time budget is exhausted")
+	_check(bool(scheduler_result["deferred_by_budget"]), "streaming scheduler reports when work was deferred by its time budget")
+	_check(scheduled_requests.size() == 1 and scheduled_requests[0]["cell"] == origin_cell, "streaming scheduler dispatches the nearest pending cell first")
+	var remaining_scheduler_cells: Array[Vector2i] = streaming_scheduler.get_pending_cells()
+	_check(remaining_scheduler_cells.size() == 1 and remaining_scheduler_cells[0] == distant_center, "streaming scheduler exposes pending cells for terrain section coalescing")
+	var final_scheduler_result: Dictionary = streaming_scheduler.process_budget(
+		scheduler_centers, 1000000, 1, Callable(self, "_capture_scheduled_request")
+	)
+	_check(int(final_scheduler_result["processed"]) == 1 and int(final_scheduler_result["remaining"]) == 0, "streaming scheduler drains remaining work within the available budget")
+
+	# Environment geometry and materials are shared across repeated instances.
+	var environment_library = load("res://scripts/world_environment_library.gd").new()
+	_check(environment_library.get_tree_mesh() == environment_library.get_tree_mesh(), "tree instances reuse one shared mesh")
+	_check(environment_library.get_bush_mesh() == environment_library.get_bush_mesh(), "bush instances reuse one shared mesh")
+	_check(environment_library.get_berry_mesh() == environment_library.get_berry_mesh(), "berry instances reuse one shared mesh")
+	_check(environment_library.get_rock_mesh() == environment_library.get_rock_mesh(), "rock instances reuse one shared mesh")
+	_check(environment_library.get_rock_material() == environment_library.get_rock_material(), "rock instances reuse one shared material")
+
+	# Environment object construction and mutation restoration are isolated in the factory.
+	var factory_state_store: Node = load("res://scripts/world_state_store.gd").new()
+	root.add_child(factory_state_store)
+	var environment_factory = load("res://scripts/world_environment_factory.gd").new()
+	environment_factory.configure(factory_state_store)
+	var environment_parent := Node3D.new()
+	root.add_child(environment_parent)
+	var factory_tree_a: Node3D = environment_factory.create_environment_object(environment_parent, {
+		"id": "factory_tree_a", "type": "tree", "position": Vector3.ZERO, "scale": 1.0
 	})
-	cache_world.set("active_chunk_refcounts", {"0,0": 2})
-	cache_world.set("environment_records_by_chunk", {"0,0": [shared_record]})
-	cache_world.set("environment_records_by_cell", {"0,0": [shared_record]})
-	cache_world.call("_release_cell_environment_chunks", "cell_a")
-	_check(int(cache_world.get("active_chunk_refcounts").get("0,0", 0)) == 1, "shared environment chunk remains retained while another active hex uses it")
-	_check(cache_world.get("environment_records_by_chunk").has("0,0"), "shared chunk records are not evicted prematurely")
-	cache_world.call("_release_cell_environment_chunks", "cell_b")
-	_check(not cache_world.get("environment_records_by_chunk").has("0,0"), "environment chunk records are evicted after the final active hex releases them")
-	_check(not cache_world.get("environment_records_by_cell").has("0,0"), "evicted chunk records are removed from the per-cell lookup")
-	cache_world.free()
+	var factory_tree_b: Node3D = environment_factory.create_environment_object(environment_parent, {
+		"id": "factory_tree_b", "type": "tree", "position": Vector3(2.0, 0.0, 0.0), "scale": 1.0
+	})
+	_check(factory_tree_a != null and factory_tree_b != null, "environment factory creates deterministic tree instances")
+	var factory_trees_share_mesh := false
+	if factory_tree_a != null and factory_tree_b != null:
+		var factory_tree_mesh_a := factory_tree_a.get_child(0) as MeshInstance3D
+		var factory_tree_mesh_b := factory_tree_b.get_child(0) as MeshInstance3D
+		factory_trees_share_mesh = factory_tree_mesh_a.mesh == factory_tree_mesh_b.mesh
+	_check(factory_trees_share_mesh, "environment factory assigns the shared tree mesh")
+	factory_state_store.call("mark_object_removed", "factory_removed_tree")
+	var removed_tree: Node3D = environment_factory.create_environment_object(environment_parent, {
+		"id": "factory_removed_tree", "type": "tree", "position": Vector3.ZERO, "scale": 1.0
+	})
+	_check(removed_tree == null, "environment factory does not restore world objects marked removed")
+	var factory_pickup: Node3D = environment_factory.instantiate_resource_pickup(
+		environment_parent, "factory_dynamic_wood", "wood", Vector3(3.0, 0.0, 0.0)
+	)
+	_check(factory_pickup.is_in_group("resource_pickup") and factory_pickup.get_meta("resource_material_id") == "wood", "environment factory creates registered dynamic pickups")
+	environment_parent.free()
+	factory_state_store.free()
+
+	# Deterministic environment data is reference-counted independently of scene nodes.
+	var environment_cache = load("res://scripts/world_environment_data_cache.gd").new()
+	var cache_cell_a := Vector2i(0, 0)
+	var cache_cell_b := Vector2i(1, 0)
+	var cache_result_a: Dictionary = environment_cache.acquire_cell(
+		cache_cell_a, 481516, Callable(self, "_test_terrain_height")
+	)
+	var cache_result_b: Dictionary = environment_cache.acquire_cell(
+		cache_cell_b, 481516, Callable(self, "_test_terrain_height")
+	)
+	var shared_chunk_key := ""
+	for chunk_a in cache_result_a["chunk_coordinates"]:
+		for chunk_b in cache_result_b["chunk_coordinates"]:
+			if chunk_a == chunk_b:
+				shared_chunk_key = "%d,%d" % [chunk_a.x, chunk_a.y]
+				break
+		if not shared_chunk_key.is_empty():
+			break
+	var cache_diagnostics: Dictionary = environment_cache.get_diagnostics()
+	_check(not shared_chunk_key.is_empty(), "nearby active hexes share deterministic environment data chunks")
+	_check(int(cache_diagnostics["active_chunk_refcounts"].get(shared_chunk_key, 0)) == 2, "shared environment data chunk has two active cell references")
+	environment_cache.release_cell(str(cache_result_a["cell_id"]))
+	cache_diagnostics = environment_cache.get_diagnostics()
+	_check(int(cache_diagnostics["active_chunk_refcounts"].get(shared_chunk_key, 0)) == 1, "shared environment data remains retained while another active hex uses it")
+	_check(int(cache_diagnostics["cached_environment_chunks"]) > 0, "shared deterministic records are not evicted prematurely")
+	environment_cache.release_cell(str(cache_result_b["cell_id"]))
+	cache_diagnostics = environment_cache.get_diagnostics()
+	_check(int(cache_diagnostics["cached_environment_chunks"]) == 0, "environment data chunks are evicted after the final active hex releases them")
+	_check(int(cache_diagnostics["indexed_environment_cells"]) == 0, "evicted environment records are removed from the per-cell lookup")
 
 
 	# Runtime diagnostics expose phase timings and per-vision candidate workload.
@@ -324,6 +419,45 @@ func _run_tests() -> void:
 	nearby_object.free()
 	distant_object.free()
 	spatial_world.free()
+
+	# Terrain geometry is retained across Active/Remembered state changes.
+	var terrain_source: Node3D = load("res://scripts/voxel_terrain.gd").new()
+	var terrain_renderer: Node3D = load("res://scripts/world_terrain_renderer.gd").new()
+	root.add_child(terrain_source)
+	root.add_child(terrain_renderer)
+	terrain_renderer.call("configure", terrain_source, Callable(self, "_test_terrain_height"))
+	var terrain_cell_a := Vector2i(-2, 3)
+	var terrain_cell_b := Vector2i(-1, 3)
+	terrain_renderer.call("set_cell_state", terrain_cell_a, false)
+	terrain_renderer.call("set_cell_state", terrain_cell_b, false)
+	var pending_terrain_cells: Array[Vector2i] = [terrain_cell_b]
+	terrain_renderer.call("flush_pending_geometry", pending_terrain_cells)
+	var terrain_diagnostics: Dictionary = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 0, "terrain section generation waits until queued discoveries in that section finish")
+	terrain_renderer.call("flush_pending_geometry", [])
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 1, "multiple newly discovered hexes are combined into one terrain section build")
+	terrain_renderer.call("set_cell_state", terrain_cell_a, true)
+	terrain_renderer.call("flush_pending_geometry", [])
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 1, "Active-to-Remembered transition does not rebuild terrain geometry")
+	_check(int(terrain_diagnostics["remembered_overlay_sections"]) == 1 and int(terrain_diagnostics["remembered_cells"]) == 1, "remembered state is represented by a lightweight overlay")
+	terrain_renderer.call("set_cell_state", terrain_cell_a, false)
+	terrain_renderer.call("flush_pending_geometry", [])
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 1 and int(terrain_diagnostics["remembered_cells"]) == 0, "Remembered-to-Active transition removes the overlay without rebuilding terrain geometry")
+	var terrain_cell_c := Vector2i(16, 3)
+	var terrain_cell_d := Vector2i(24, 3)
+	terrain_renderer.call("set_cell_state", terrain_cell_c, false)
+	terrain_renderer.call("set_cell_state", terrain_cell_d, false)
+	terrain_renderer.call("flush_pending_geometry", [], 1000000, 1)
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 2 and int(terrain_diagnostics["pending_geometry_sections"]) == 1, "terrain renderer limits section construction to its configured update count")
+	terrain_renderer.call("flush_pending_geometry", [], 1000000, 1)
+	terrain_diagnostics = terrain_renderer.call("get_diagnostics")
+	_check(int(terrain_diagnostics["geometry_builds"]) == 3 and int(terrain_diagnostics["pending_geometry_sections"]) == 0, "deferred terrain section construction resumes on the next update")
+	terrain_renderer.free()
+	terrain_source.free()
 
 	world.free()
 	if failures.is_empty():

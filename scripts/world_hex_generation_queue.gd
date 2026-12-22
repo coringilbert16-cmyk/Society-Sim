@@ -27,6 +27,14 @@ func get_pending_count() -> int:
 	return pending.size()
 
 
+func get_pending_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for request_data in pending.values():
+		var cell: Vector2i = request_data["cell"]
+		cells.append(cell)
+	return cells
+
+
 ## Sort pending work once for a stable set of Meeple centers. Subsequent pops
 ## are O(1), rather than rescanning the entire pending dictionary per hex.
 ## A new request or changed center set invalidates the cached ordering.

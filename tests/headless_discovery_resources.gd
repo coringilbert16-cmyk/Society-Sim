@@ -282,7 +282,6 @@ func _run_tests() -> void:
 	_check(scheduled_requests.size() == 1 and scheduled_requests[0]["cell"] == origin_cell, "streaming scheduler dispatches the nearest pending cell first")
 	var remaining_scheduler_cells: Array[Vector2i] = streaming_scheduler.get_pending_cells()
 	_check(remaining_scheduler_cells.size() == 1 and remaining_scheduler_cells[0] == distant_center, "streaming scheduler exposes pending cells for terrain section coalescing")
-	streaming_scheduler.free()
 
 	# Environment record cache eviction is reference-counted across active hexes.
 	var cache_world := Node3D.new()

@@ -150,7 +150,6 @@ func _build_section(section: Vector2i) -> void:
 
 func _terrain_vertex(x: float, z: float) -> Vector3:
 	var height := float(height_function.call(x, z)) - TERRAIN_DEPTH_OFFSET
-	var color := _terrain_color(height)
 	return Vector3(x, height, z)
 
 
@@ -165,10 +164,10 @@ func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> 
 
 func _terrain_color(height: float) -> Color:
 	if height >= 48.0:
-		return Color(0.88, 0.93, 0.97)
+		return Color(0.34, 0.38, 0.41)
 	if height >= 17.0:
-		return Color(0.43, 0.46, 0.44)
-	return Color(0.25, 0.56, 0.22)
+		return Color(0.22, 0.24, 0.23)
+	return Color(0.11, 0.25, 0.10)
 
 
 func _key(section: Vector2i) -> String:

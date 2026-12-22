@@ -125,14 +125,10 @@ func _process(delta: float) -> void:
 	_process_hex_generation_queue()
 	_record_performance_sample("generation_queue", Time.get_ticks_usec() - queue_started)
 
-func create_chunk_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
+func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	return environment_factory.call("create_environment_object", parent, record) as Node3D
 
 
-func persist_chunk_state(chunk: Node3D) -> void:
-	for object in chunk.find_children("*", "Node3D", true, false):
-		if object is Node3D and object.has_meta("discovery_instance_id"):
-			world_state_store.call("record_object_state", object)
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
@@ -270,7 +266,7 @@ func _activate_hex(cell: Vector2i) -> void:
 	cell_chunk_keys[cell_id] = retained_chunk_keys
 	for record_variant in environment_records_by_cell.get(cell_id, []):
 		var record: Dictionary = record_variant
-		var object := create_chunk_environment_object(self, record)
+		var object := create_environment_object(self, record)
 		if object != null:
 			live_objects.append(object)
 	_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
@@ -472,15 +468,7 @@ func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id
 	return environment_factory.call("instantiate_resource_pickup", parent, object_id, material_id, at) as Node3D
 
 
-func restore_chunk_dynamic_objects(chunk: Node3D, coordinate: Vector2i) -> void:
-	var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", coordinate)
-	for record in records:
-		_instantiate_resource_pickup(
-			chunk,
-			str(record["id"]),
-			str(record["material_id"]),
-			record["position"]
-		)
+
 
 func persist_object_state(object: Node3D) -> void:
 	world_state_store.call("record_object_state", object)

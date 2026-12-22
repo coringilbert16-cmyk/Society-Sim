@@ -10,7 +10,7 @@ const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
-const WorldHexGenerationQueueScript = preload("res://scripts/world_hex_generation_queue.gd")
+const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
 const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
 const WORLD_SEED := 481516
@@ -30,9 +30,10 @@ var last_reconciled_meeple_centers: Dictionary = {}
 var terrain_generator: RefCounted
 var world_state_store: Node
 var world_hex_registry: RefCounted
-var hex_generation_queue: RefCounted
+var streaming_scheduler: RefCounted
 @export_range(1, 24, 1) var reveal_radius_hexes: int = 6
 @export_range(1, 32, 1) var hex_generation_budget_per_frame: int = 8
+@export_range(100, 10000, 100) var streaming_budget_usec_per_frame: int = 2500
 var terrain_renderer: Node3D
 var environment_library: RefCounted
 var cell_object_nodes: Dictionary = {}
@@ -53,7 +54,7 @@ func _ready() -> void:
 	terrain_generator = WorldTerrainGeneratorScript.new()
 	terrain_generator.call("configure", WORLD_SEED)
 	world_hex_registry = WorldHexRegistryScript.new()
-	hex_generation_queue = WorldHexGenerationQueueScript.new()
+	streaming_scheduler = WorldStreamingSchedulerScript.new()
 	world_state_store = WorldStateStoreScript.new() as Node
 	world_state_store.name = "WorldStateStore"
 	add_child(world_state_store)
@@ -277,7 +278,7 @@ func _material(color: Color) -> StandardMaterial3D:
 
 
 func _update_hex_visibility() -> void:
-	if world_hex_registry == null or hex_generation_queue == null:
+	if world_hex_registry == null or streaming_scheduler == null:
 		return
 	var current_centers: Dictionary = {}
 	for meeple in get_tree().get_nodes_in_group("meeple"):
@@ -299,9 +300,9 @@ func _update_hex_visibility() -> void:
 	var transitions: Dictionary = world_hex_registry.call("reconcile_active_footprints", footprints)
 	last_reconciled_meeple_centers = current_centers.duplicate()
 	for cell in transitions.get("activated", []):
-		hex_generation_queue.call("request", cell, true)
+		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
-		hex_generation_queue.call("request", cell, false)
+		streaming_scheduler.call("request", cell, false)
 
 
 func _get_current_meeple_hex_centers() -> Array[Vector2i]:
@@ -312,25 +313,35 @@ func _get_current_meeple_hex_centers() -> Array[Vector2i]:
 	return centers
 
 func _process_hex_generation_queue() -> void:
-	if hex_generation_queue == null:
+	if streaming_scheduler == null:
 		return
 	var centers := _get_current_meeple_hex_centers()
-	for _work_index in range(maxi(1, hex_generation_budget_per_frame)):
-		var request_data: Dictionary = hex_generation_queue.call("pop_nearest", centers)
-		if request_data.is_empty():
-			break
-		var cell: Vector2i = request_data["cell"]
-		var wants_active := bool(request_data["active"])
-		var state := str(world_hex_registry.call("get_cell_state", cell))
-		if wants_active and state == "active":
-			var activation_started := Time.get_ticks_usec()
-			_activate_hex(cell)
-			_record_performance_sample("hex_activation", Time.get_ticks_usec() - activation_started)
-		elif not wants_active and state == "remembered":
-			var deactivation_started := Time.get_ticks_usec()
-			_remember_hex(cell)
-			_record_performance_sample("hex_deactivation", Time.get_ticks_usec() - deactivation_started)
+	var schedule_started := Time.get_ticks_usec()
+	var schedule_result: Dictionary = streaming_scheduler.call(
+		"process_budget",
+		centers,
+		streaming_budget_usec_per_frame,
+		hex_generation_budget_per_frame,
+		Callable(self, "_process_hex_request")
+	)
+	_record_performance_sample("streaming_scheduler", Time.get_ticks_usec() - schedule_started)
+	performance_metrics["streaming_scheduler_last"] = schedule_result
 	_flush_dirty_terrain_batches()
+
+
+func _process_hex_request(request_data: Dictionary) -> void:
+	var cell: Vector2i = request_data["cell"]
+	var wants_active := bool(request_data["active"])
+	var state := str(world_hex_registry.call("get_cell_state", cell))
+	if wants_active and state == "active":
+		var activation_started := Time.get_ticks_usec()
+		_activate_hex(cell)
+		_record_performance_sample("hex_activation", Time.get_ticks_usec() - activation_started)
+	elif not wants_active and state == "remembered":
+		var deactivation_started := Time.get_ticks_usec()
+		_remember_hex(cell)
+		_record_performance_sample("hex_deactivation", Time.get_ticks_usec() - deactivation_started)
+
 
 func _activate_hex(cell: Vector2i) -> void:
 	_set_hex_terrain(cell, false)
@@ -466,7 +477,7 @@ func _flush_dirty_terrain_batches() -> void:
 		return
 	var pending_cells: Array[Vector2i] = []
 	if hex_generation_queue != null:
-		pending_cells = hex_generation_queue.call("get_pending_cells")
+		pending_cells = streaming_scheduler.call("get_pending_cells")
 	var rebuild_started := Time.get_ticks_usec()
 	terrain_renderer.call("flush_pending_geometry", pending_cells)
 	_record_performance_sample("terrain_render_updates", Time.get_ticks_usec() - rebuild_started)
@@ -688,7 +699,7 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"unknown": "unbounded",
 		"remembered_hexes": maxi(0, discovered_count - active_count),
 		"active_hexes": active_count,
-		"queued_hex_transitions": int(hex_generation_queue.call("get_pending_count")) if hex_generation_queue != null else 0,
+		"queued_hex_transitions": int(streaming_scheduler.call("get_pending_count")) if streaming_scheduler != null else 0,
 		"live_terrain_batches": int(terrain_renderer.call("get_batch_count")) if terrain_renderer != null else 0,
 		"batched_terrain_hexes": int(world_hex_registry.call("get_discovered_cell_count")) if world_hex_registry != null else 0,
 		"live_environment_objects": live_object_count,

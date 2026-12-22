@@ -269,6 +269,20 @@ func _run_tests() -> void:
 	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
 
+	# The interest controller owns discovery reconciliation independently of rendering.
+	var interest_controller = load("res://scripts/world_interest_controller.gd").new()
+	var interest_meeple := Node3D.new()
+	interest_meeple.name = "InterestControllerTestMeeple"
+	interest_meeple.position = Vector3.ZERO
+	var interest_first: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)
+	_check(interest_first.get("activated", []).size() == 1, "interest controller activates the first Meeple's current hex")
+	var interest_unchanged: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)
+	_check(interest_unchanged.is_empty(), "interest controller skips unchanged Meeple centers")
+	interest_meeple.position = Vector3(4.0, 0.0, 0.0)
+	var interest_moved: Dictionary = interest_controller.call("reconcile_meeples", [interest_meeple], 0)
+	_check(interest_moved.get("activated", []).size() == 1 and interest_moved.get("deactivated", []).size() == 1, "interest controller reports only the cells affected by Meeple movement")
+	interest_meeple.free()
+
 	# The streaming scheduler applies both a time budget and a hard request cap.
 	var streaming_scheduler = load("res://scripts/world_streaming_scheduler.gd").new()
 	var scheduler_centers: Array[Vector2i] = [origin_cell]

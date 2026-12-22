@@ -187,7 +187,7 @@ func _get_current_meeple_hex_centers() -> Array[Vector2i]:
 			centers.append(WorldHexGridScript.world_to_hex(meeple.global_position))
 	return centers
 
-func _process_hex_generation_queue() -> void:
+func _process_streaming_work() -> void:
 	if streaming_scheduler == null:
 		return
 	var centers := _get_current_meeple_hex_centers()
@@ -196,7 +196,7 @@ func _process_hex_generation_queue() -> void:
 		"process_budget",
 		centers,
 		streaming_budget_usec_per_frame,
-		hex_generation_budget_per_frame,
+		streaming_max_requests_per_frame,
 		Callable(self, "_process_hex_request")
 	)
 	_record_performance_sample("streaming_scheduler", Time.get_ticks_usec() - schedule_started)
@@ -288,7 +288,7 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 	terrain_renderer.call("set_cell_state", cell, remembered)
 
 
-func _flush_dirty_terrain_batches() -> void:
+func _flush_terrain_render_work() -> void:
 	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
 		return
 	var pending_cells: Array[Vector2i] = []

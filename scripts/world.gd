@@ -12,6 +12,7 @@ const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
+const WorldCameraTerrainStreamerScript = preload("res://scripts/world_camera_terrain_streamer.gd")
 const WORLD_SEED := 481516
 
 
@@ -34,6 +35,7 @@ var streaming_scheduler: RefCounted
 @export_range(100, 10000, 100) var terrain_render_budget_usec_per_frame: int = 2000
 @export_range(1, 16, 1) var terrain_render_max_updates_per_frame: int = 2
 var terrain_renderer: Node3D
+var camera_terrain_streamer: Node3D
 var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
@@ -61,6 +63,7 @@ func _ready() -> void:
 	_create_terrain_renderer()
 	_create_meeples()
 	_setup_camera()
+	_create_camera_terrain_streamer()
 
 
 func get_terrain_height(x: float, z: float) -> float:
@@ -114,6 +117,7 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	_process_camera_terrain(delta)
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	return environment_factory.call("create_environment_object", parent, record) as Node3D
@@ -162,6 +166,22 @@ func _setup_camera() -> void:
 	selection_controller.call("setup", self, world_camera)
 
 
+
+
+func _create_camera_terrain_streamer() -> void:
+	camera_terrain_streamer = WorldCameraTerrainStreamerScript.new() as Node3D
+	camera_terrain_streamer.name = "CameraTerrainStreamer"
+	add_child(camera_terrain_streamer)
+	camera_terrain_streamer.call("configure", world_camera, Callable(self, "get_terrain_height"))
+
+
+func _process_camera_terrain(delta: float) -> void:
+	if camera_terrain_streamer == null or not is_instance_valid(camera_terrain_streamer):
+		return
+	var started := Time.get_ticks_usec()
+	var result: Dictionary = camera_terrain_streamer.call("process_budget", delta, 1800, 3)
+	_record_performance_sample("camera_terrain_streaming", Time.get_ticks_usec() - started)
+	performance_metrics["camera_terrain_last"] = result
 
 
 func _update_hex_visibility() -> void:
@@ -417,6 +437,7 @@ func get_performance_diagnostics() -> Dictionary:
 		"timings": performance_metrics.duplicate(true),
 		"streaming_scheduler": performance_metrics.get("streaming_scheduler_last", {}).duplicate(true),
 		"terrain_rendering": terrain_renderer.call("get_diagnostics") if terrain_renderer != null else {},
+		"camera_terrain": camera_terrain_streamer.call("get_diagnostics") if camera_terrain_streamer != null else {},
 		"environment_data": environment_cache_diagnostics,
 		"cached_environment_chunks": int(environment_cache_diagnostics.get("cached_environment_chunks", 0)),
 		"active_environment_chunk_references": int(environment_cache_diagnostics.get("active_environment_chunk_references", 0)),

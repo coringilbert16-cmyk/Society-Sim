@@ -14,102 +14,153 @@ const CORNER_OFFSETS := [
 	Vector2(-0.5, -0.8660254037844386),
 	Vector2(0.5, -0.8660254037844386),
 ]
+
 var height_cache: Dictionary = {}
 var last_height_sampling_usec := 0
 var last_geometry_buffer_usec := 0
 var last_mesh_creation_usec := 0
 var last_mesh_upload_usec := 0
+var last_total_build_usec := 0
 var _height_sampling_usec := 0
+var _geometry_buffer_usec := 0
+var _cells: Array[Vector2i] = []
+var _sampler: Callable
+var _cell_index := 0
+var _neighbor_heights := PackedFloat32Array()
+var _vertices := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()
+var _indices := PackedInt32Array()
+var _chunk_active := false
 
 
-func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
+func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
 	height_cache.clear()
+	_cells = cells
+	_sampler = sampler
+	_cell_index = 0
+	_neighbor_heights.resize(6)
+	_vertices = PackedVector3Array()
+	_normals = PackedVector3Array()
+	_colors = PackedColorArray()
+	_indices = PackedInt32Array()
 	_height_sampling_usec = 0
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	var geometry_started := Time.get_ticks_usec()
-	# Reuse one six-value buffer for every cell in this chunk. Each neighbor height
-	# is fetched from the cache once, then reused for slope and wall decisions.
-	var neighbor_heights := PackedFloat32Array()
-	neighbor_heights.resize(6)
-	for cell in cells:
-		var center: Vector2 = GRID.cell_center(cell)
-		var top := _height(cell, sampler)
-		var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
-		var max_step := 0.0
-		for edge in range(6):
-			var adjacent_height := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], sampler)
-			neighbor_heights[edge] = adjacent_height
-			max_step = maxf(max_step, absf(top - adjacent_height))
-		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
-		# Emit the top's seven shared vertices directly; avoid a temporary per-cell index Array.
-		var top_vertex_base := vertices.size()
-		vertices.append(Vector3(center.x, top, center.y))
-		normals.append(Vector3.UP)
-		colors.append(top_color)
-		for corner_offset in CORNER_OFFSETS:
-			vertices.append(Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius))
-			normals.append(Vector3.UP)
-			colors.append(top_color)
-		for i in range(6):
-			indices.append(top_vertex_base)
-			indices.append(top_vertex_base + 1 + ((i + 1) % 6))
-			indices.append(top_vertex_base + 1 + i)
-		for edge in range(6):
-			var lower := neighbor_heights[edge]
-			if lower >= top - 0.0001:
-				continue
-			var a_offset: Vector2 = CORNER_OFFSETS[edge]
-			var b_offset: Vector2 = CORNER_OFFSETS[(edge + 1) % 6]
-			var a_x := center.x + a_offset.x * radius
-			var a_z := center.y + a_offset.y * radius
-			var b_x := center.x + b_offset.x * radius
-			var b_z := center.y + b_offset.y * radius
-			var normal := Vector3(b_z - a_z, 0.0, a_x - b_x).normalized()
-			var bottom_a := Vector3(a_x, lower + FACE_INSET, a_z)
-			var bottom_b := Vector3(b_x, lower + FACE_INSET, b_z)
-			var upper_a := Vector3(a_x, top - FACE_INSET, a_z)
-			var upper_b := Vector3(b_x, top - FACE_INSET, b_z)
-			# Emit each side quad directly to avoid repeated helper dispatch.
-			var side_base := vertices.size()
-			var side_color := _side_color(top, lower)
-			vertices.append(bottom_a)
-			vertices.append(upper_a)
-			vertices.append(upper_b)
-			vertices.append(bottom_b)
-			normals.append(normal)
-			normals.append(normal)
-			normals.append(normal)
-			normals.append(normal)
-			colors.append(side_color)
-			colors.append(side_color)
-			colors.append(side_color)
-			colors.append(side_color)
-			indices.append(side_base)
-			indices.append(side_base + 1)
-			indices.append(side_base + 2)
-			indices.append(side_base)
-			indices.append(side_base + 2)
-			indices.append(side_base + 3)
-	last_geometry_buffer_usec = Time.get_ticks_usec() - geometry_started - _height_sampling_usec
-	last_height_sampling_usec = _height_sampling_usec
+	_geometry_buffer_usec = 0
+	last_height_sampling_usec = 0
+	last_geometry_buffer_usec = 0
+	last_mesh_creation_usec = 0
+	last_mesh_upload_usec = 0
+	last_total_build_usec = 0
+	_chunk_active = true
+
+
+func process_chunk_step(budget_usec: int) -> bool:
+	if not _chunk_active:
+		return true
+	var step_started := Time.get_ticks_usec()
+	var sampling_before := _height_sampling_usec
+	var processed := 0
+	while _cell_index < _cells.size() and (processed == 0 or Time.get_ticks_usec() - step_started < budget_usec):
+		_emit_cell(_cells[_cell_index])
+		_cell_index += 1
+		processed += 1
+	var elapsed := Time.get_ticks_usec() - step_started
+	_geometry_buffer_usec += elapsed - (_height_sampling_usec - sampling_before)
+	return _cell_index >= _cells.size()
+
+
+func finish_chunk() -> ArrayMesh:
+	if not _chunk_active or _cell_index < _cells.size():
+		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_VERTEX] = _vertices
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh_creation_started := Time.get_ticks_usec()
 	var result := ArrayMesh.new()
 	last_mesh_creation_usec = Time.get_ticks_usec() - mesh_creation_started
 	last_mesh_upload_usec = 0
-	if not vertices.is_empty():
+	if not _vertices.is_empty():
 		var upload_started := Time.get_ticks_usec()
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		last_mesh_upload_usec = Time.get_ticks_usec() - upload_started
+	last_height_sampling_usec = _height_sampling_usec
+	last_geometry_buffer_usec = _geometry_buffer_usec
+	last_total_build_usec = (
+		last_height_sampling_usec + last_geometry_buffer_usec
+		+ last_mesh_creation_usec + last_mesh_upload_usec
+	)
+	_chunk_active = false
+	_cells.clear()
 	return result
+
+
+func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
+	begin_chunk(cells, sampler)
+	while not process_chunk_step(1000000000):
+		pass
+	return finish_chunk()
+
+
+func _emit_cell(cell: Vector2i) -> void:
+	var center: Vector2 = GRID.cell_center(cell)
+	var top := _height(cell, _sampler)
+	var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
+	var max_step := 0.0
+	for edge in range(6):
+		var adjacent_height := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], _sampler)
+		_neighbor_heights[edge] = adjacent_height
+		max_step = maxf(max_step, absf(top - adjacent_height))
+	var top_color := _top_color(top, max_step / LAYER_HEIGHT)
+	var top_vertex_base := _vertices.size()
+	_vertices.append(Vector3(center.x, top, center.y))
+	_normals.append(Vector3.UP)
+	_colors.append(top_color)
+	for corner_offset in CORNER_OFFSETS:
+		_vertices.append(Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius))
+		_normals.append(Vector3.UP)
+		_colors.append(top_color)
+	for i in range(6):
+		_indices.append(top_vertex_base)
+		_indices.append(top_vertex_base + 1 + ((i + 1) % 6))
+		_indices.append(top_vertex_base + 1 + i)
+	for edge in range(6):
+		var lower := _neighbor_heights[edge]
+		if lower >= top - 0.0001:
+			continue
+		var a_offset: Vector2 = CORNER_OFFSETS[edge]
+		var b_offset: Vector2 = CORNER_OFFSETS[(edge + 1) % 6]
+		var a_x := center.x + a_offset.x * radius
+		var a_z := center.y + a_offset.y * radius
+		var b_x := center.x + b_offset.x * radius
+		var b_z := center.y + b_offset.y * radius
+		var normal := Vector3(b_z - a_z, 0.0, a_x - b_x).normalized()
+		var bottom_a := Vector3(a_x, lower + FACE_INSET, a_z)
+		var bottom_b := Vector3(b_x, lower + FACE_INSET, b_z)
+		var upper_a := Vector3(a_x, top - FACE_INSET, a_z)
+		var upper_b := Vector3(b_x, top - FACE_INSET, b_z)
+		var side_base := _vertices.size()
+		var side_color := _side_color(top, lower)
+		_vertices.append(bottom_a)
+		_vertices.append(upper_a)
+		_vertices.append(upper_b)
+		_vertices.append(bottom_b)
+		_normals.append(normal)
+		_normals.append(normal)
+		_normals.append(normal)
+		_normals.append(normal)
+		_colors.append(side_color)
+		_colors.append(side_color)
+		_colors.append(side_color)
+		_colors.append(side_color)
+		_indices.append(side_base)
+		_indices.append(side_base + 1)
+		_indices.append(side_base + 2)
+		_indices.append(side_base)
+		_indices.append(side_base + 2)
+		_indices.append(side_base + 3)
 
 
 func _height(cell: Vector2i, sampler: Callable) -> float:
@@ -147,4 +198,3 @@ func _side_color(top: float, bottom: float) -> Color:
 func _rock_color(height: float) -> Color:
 	var band := 0.92 + float(posmod(int(height * 3.0), 5)) * 0.025
 	return Color(0.43, 0.46, 0.45) * band
-

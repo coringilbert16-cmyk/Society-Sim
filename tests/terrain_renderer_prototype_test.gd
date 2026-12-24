@@ -45,18 +45,18 @@ func _initialize() -> void:
 		var incremental_arrays: Array = incremental_mesh.surface_get_arrays(0)
 		_check((full_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array) == (incremental_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array), "incremental building preserves vertex geometry")
 		_check((full_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array) == (incremental_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array), "incremental building preserves mesh topology")
-		_check((full_arrays[Mesh.ARRAY_CUSTOM0] as PackedByteArray) == (incremental_arrays[Mesh.ARRAY_CUSTOM0] as PackedByteArray), "incremental building preserves compact vertex colors")
+		_check((full_arrays[Mesh.ARRAY_COLOR] as PackedColorArray) == (incremental_arrays[Mesh.ARRAY_COLOR] as PackedColorArray), "incremental building preserves standard vertex colors")
 	_check(mesh.get_surface_count() == 1, "cells combine into one mesh surface")
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)
 		_check(not (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty(), "combined mesh contains vertices")
 		var vertices := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
 		var indices := arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
-		var compact_colors := arrays[Mesh.ARRAY_CUSTOM0] as PackedByteArray
+		var vertex_colors := arrays[Mesh.ARRAY_COLOR] as PackedColorArray
 		var surface_format := mesh.surface_get_format(0)
-		_check((surface_format & Mesh.ARRAY_FORMAT_CUSTOM0) != 0, "mesh stores terrain colors in custom vertex channel zero")
-		_check((surface_format & Mesh.ARRAY_FORMAT_COLOR) == 0, "mesh does not retain full-width float vertex colors")
-		_check(compact_colors.size() == vertices.size() * 4, "terrain colors use four bytes per vertex")
+		_check((surface_format & Mesh.ARRAY_FORMAT_COLOR) != 0, "mesh stores terrain colors in the standard vertex-color channel")
+		_check((surface_format & Mesh.ARRAY_FORMAT_CUSTOM0) == 0, "mesh does not use custom vertex channel zero for terrain colors")
+		_check(vertex_colors.size() == vertices.size(), "each terrain vertex has one standard vertex color")
 		_check(not indices.is_empty(), "combined mesh contains indexed triangles")
 		_check(indices.size() % 3 == 0, "mesh index count is divisible into triangles")
 		_check(vertices.size() < indices.size(), "indexed mesh reuses vertices across triangles")

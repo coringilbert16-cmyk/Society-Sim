@@ -19,6 +19,8 @@ var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var meeple_id := 0
 var current_activity: String = ""
 var meeple_visual: Node3D
+var meeple_model_source := "uninitialized"
+var meeple_model_mesh_count := 0
 var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
@@ -230,15 +232,33 @@ func _create_appearance() -> void:
 	var visual: Node3D
 	if meeple_scene != null:
 		visual = meeple_scene.instantiate() as Node3D
+		if visual != null:
+			meeple_model_mesh_count = _count_renderable_meshes(visual)
+			if meeple_model_mesh_count == 0:
+				push_error("Meeple GLB loaded but contains no MeshInstance3D geometry: %s" % MEEPLE_SCENE_PATH)
+				visual.free()
+				visual = null
 	if visual == null:
-		push_warning("Meeple model is unavailable at %s; using the built-in fallback appearance." % MEEPLE_SCENE_PATH)
+		meeple_model_source = "fallback"
 		visual = _create_fallback_appearance()
 		if visual == null:
+			push_error("Meeple fallback appearance could not be created.")
 			return
+		meeple_model_mesh_count = _count_renderable_meshes(visual)
+		push_warning("Meeple GLB was not instantiated; using fallback. path=%s exists=%s" % [
+			MEEPLE_SCENE_PATH,
+			str(ResourceLoader.exists(MEEPLE_SCENE_PATH))
+		])
 	else:
+		meeple_model_source = "blender_glb"
 		visual.name = "MeepleVisual"
 		visual.scale = Vector3.ONE * 0.7
 		visual.position = Vector3.ZERO
+
+	# Imported scenes can contain hidden nodes inherited from the source file.
+	# Explicitly enable the complete visual hierarchy before adding it to the world.
+	_force_visual_hierarchy_visible(visual)
+	meeple_model_mesh_count = _count_renderable_meshes(visual)
 	meeple_visual = visual
 	add_child(visual)
 
@@ -257,6 +277,31 @@ func _create_appearance() -> void:
 	movement_controller.name = "MeepleMovementController"
 	add_child(movement_controller)
 	movement_controller.call("setup", self, world, meeple_visual, meeple_articulation, action_animation_controller, walk_speed)
+
+
+func _count_renderable_meshes(root: Node) -> int:
+	var count := 0
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh != null:
+			count += 1
+	return count
+
+
+func _force_visual_hierarchy_visible(root: Node) -> void:
+	if root is VisualInstance3D:
+		(root as VisualInstance3D).visible = true
+	for child in root.get_children():
+		_force_visual_hierarchy_visible(child)
+
+
+func get_model_diagnostics() -> Dictionary:
+	return {
+		"source": meeple_model_source,
+		"mesh_count": meeple_model_mesh_count,
+		"visual_valid": meeple_visual != null and is_instance_valid(meeple_visual),
+		"visual_visible_in_tree": meeple_visual != null and is_instance_valid(meeple_visual) and meeple_visual.is_visible_in_tree()
+	}
 
 
 func _create_fallback_appearance() -> Node3D:

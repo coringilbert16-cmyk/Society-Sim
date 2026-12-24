@@ -32,7 +32,7 @@ var _cell_index := 0
 var _neighbor_heights := PackedFloat32Array()
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
-var _colors := PackedColorArray()
+var _color_bytes := PackedByteArray()
 var _indices := PackedInt32Array()
 var _chunk_active := false
 
@@ -45,7 +45,7 @@ func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
 	_neighbor_heights.resize(6)
 	_vertices = PackedVector3Array()
 	_normals = PackedVector3Array()
-	_colors = PackedColorArray()
+	_color_bytes = PackedByteArray()
 	_indices = PackedInt32Array()
 	_height_sampling_usec = 0
 	_geometry_buffer_usec = 0
@@ -82,13 +82,13 @@ func finish_chunk() -> ArrayMesh:
 	last_mesh_index_count = _indices.size()
 	last_mesh_payload_bytes = (
 		last_mesh_vertex_count * 12 + last_mesh_vertex_count * 12
-		+ last_mesh_vertex_count * 16 + last_mesh_index_count * 4
+		+ _color_bytes.size() + last_mesh_index_count * 4
 	)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
 	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_CUSTOM0] = _color_bytes
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh_creation_started := Time.get_ticks_usec()
 	var result := ArrayMesh.new()
@@ -96,12 +96,14 @@ func finish_chunk() -> ArrayMesh:
 	last_mesh_upload_usec = 0
 	if not _vertices.is_empty():
 		var upload_started := Time.get_ticks_usec()
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var custom_color_format: int = Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		var mesh_format_flags: int = Mesh.ARRAY_FORMAT_CUSTOM0 | custom_color_format
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mesh_format_flags)
 		last_mesh_upload_usec = Time.get_ticks_usec() - upload_started
 	arrays.clear()
 	_vertices = PackedVector3Array()
 	_normals = PackedVector3Array()
-	_colors = PackedColorArray()
+	_color_bytes = PackedByteArray()
 	_indices = PackedInt32Array()
 	height_cache.clear()
 	last_height_sampling_usec = _height_sampling_usec
@@ -135,11 +137,11 @@ func _emit_cell(cell: Vector2i) -> void:
 	var top_vertex_base := _vertices.size()
 	_vertices.append(Vector3(center.x, top, center.y))
 	_normals.append(Vector3.UP)
-	_colors.append(top_color)
+	_append_color(top_color)
 	for corner_offset in CORNER_OFFSETS:
 		_vertices.append(Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius))
 		_normals.append(Vector3.UP)
-		_colors.append(top_color)
+		_append_color(top_color)
 	for i in range(6):
 		_indices.append(top_vertex_base)
 		_indices.append(top_vertex_base + 1 + ((i + 1) % 6))
@@ -169,10 +171,10 @@ func _emit_cell(cell: Vector2i) -> void:
 		_normals.append(normal)
 		_normals.append(normal)
 		_normals.append(normal)
-		_colors.append(side_color)
-		_colors.append(side_color)
-		_colors.append(side_color)
-		_colors.append(side_color)
+		_append_color(side_color)
+		_append_color(side_color)
+		_append_color(side_color)
+		_append_color(side_color)
 		_indices.append(side_base)
 		_indices.append(side_base + 1)
 		_indices.append(side_base + 2)
@@ -181,7 +183,14 @@ func _emit_cell(cell: Vector2i) -> void:
 		_indices.append(side_base + 3)
 
 
-func _height(cell: Vector2i, sampler: Callable) -> float:
+func _append_color(color: Color) -> void:
+	_color_bytes.append(roundi(clampf(color.r, 0.0, 1.0) * 255.0))
+	_color_bytes.append(roundi(clampf(color.g, 0.0, 1.0) * 255.0))
+	_color_bytes.append(roundi(clampf(color.b, 0.0, 1.0) * 255.0))
+	_color_bytes.append(roundi(clampf(color.a, 0.0, 1.0) * 255.0))
+
+
+func _height(cell: Vector2i, sampler: Callable):
 	if height_cache.has(cell):
 		return float(height_cache[cell])
 	var center: Vector2 = GRID.cell_center(cell)

@@ -311,11 +311,32 @@ func _force_visual_hierarchy_visible(root: Node) -> void:
 
 
 func get_model_diagnostics() -> Dictionary:
+	var mesh_bounds := AABB()
+	var has_mesh_bounds := false
+	var visible_mesh_count := 0
+	if meeple_visual != null and is_instance_valid(meeple_visual):
+		for candidate in meeple_visual.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := candidate as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null:
+				continue
+			if mesh_instance.is_visible_in_tree():
+				visible_mesh_count += 1
+			var world_bounds: AABB = mesh_instance.get_aabb().transformed(mesh_instance.global_transform)
+			if not has_mesh_bounds:
+				mesh_bounds = world_bounds
+				has_mesh_bounds = true
+			else:
+				mesh_bounds = mesh_bounds.merge(world_bounds)
 	return {
 		"source": meeple_model_source,
 		"mesh_count": meeple_model_mesh_count,
+		"visible_mesh_count": visible_mesh_count,
 		"visual_valid": meeple_visual != null and is_instance_valid(meeple_visual),
-		"visual_visible_in_tree": meeple_visual != null and is_instance_valid(meeple_visual) and meeple_visual.is_visible_in_tree()
+		"visual_visible_in_tree": meeple_visual != null and is_instance_valid(meeple_visual) and meeple_visual.is_visible_in_tree(),
+		"has_world_bounds": has_mesh_bounds,
+		"world_bounds_position": mesh_bounds.position if has_mesh_bounds else Vector3.ZERO,
+		"world_bounds_size": mesh_bounds.size if has_mesh_bounds else Vector3.ZERO,
+		"world_bounds_center": mesh_bounds.get_center() if has_mesh_bounds else Vector3.ZERO
 	}
 
 

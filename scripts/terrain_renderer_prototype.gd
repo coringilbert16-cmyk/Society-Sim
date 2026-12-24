@@ -61,11 +61,15 @@ func _build_field() -> void:
 				continue
 			var key := Vector2i(floori(float(q) / CELLS_PER_CHUNK), floori(float(r) / CELLS_PER_CHUNK))
 			if not chunks.has(key):
-				chunks[key] = []
-			chunks[key].append(cell)
+				var new_chunk_cells: Array[Vector2i] = []
+				chunks[key] = new_chunk_cells
+			var chunk_cells: Array = chunks[key]
+			chunk_cells.append(cell)
 			cell_count += 1
 	for key in chunks:
-		var cells: Array[Vector2i] = chunks[key]
+		var cells: Array[Vector2i] = []
+		for cell_variant in chunks[key]:
+			cells.append(cell_variant)
 		var mesh: ArrayMesh = builder.build_chunk(cells, Callable(generator, "sample_height"))
 		var instance := MeshInstance3D.new()
 		instance.name = "TerrainChunk_%d_%d" % [key.x, key.y]
@@ -80,7 +84,7 @@ func _build_field() -> void:
 			var arrays: Array = mesh.surface_get_arrays(0)
 			var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			vertex_count += count
-			triangle_count += count / 3
+			triangle_count += int(count / 3.0)
 	build_usec = Time.get_ticks_usec() - started
 
 

@@ -73,7 +73,7 @@ uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	terrain_color = CUSTOM0;
+	terrain_color = COLOR;
 }
 void fragment() {
 	float brightness = base_brightness;

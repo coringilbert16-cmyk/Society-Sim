@@ -10,7 +10,7 @@ const LOAD_RADIUS_METRES := 58.0
 const RETAIN_RADIUS_METRES := 76.0
 const FRUSTUM_PREFETCH_MARGIN_METRES := 18.0
 const STREAM_INTERVAL := 0.25
-const CHUNKS_PER_FRAME := 1
+const CHUNK_BUILD_BUDGET_USEC := 5000
 const CAMERA_MOVE_SPEED := 24.0
 const CAMERA_VERTICAL_SPEED := 18.0
 const BENCHMARK_REPORT_INTERVAL := 30.0
@@ -36,6 +36,8 @@ var max_mesh_creation_usec := 0
 var max_mesh_upload_usec := 0
 var total_chunks_built := 0
 var total_chunks_released := 0
+var active_chunk_key := Vector2i.ZERO
+var chunk_build_active := false
 
 var benchmark_elapsed := 0.0
 var benchmark_report_timer := 0.0
@@ -351,7 +353,7 @@ func _refresh_streaming() -> void:
 	var camera_ground_position := Vector2(camera_position.x, camera_position.z)
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
-		if not loaded_chunks.has(key):
+		if not loaded_chunks.has(key) and not (chunk_build_active and key == active_chunk_key):
 			candidates.append(key)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), a.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1)))
@@ -367,24 +369,35 @@ func _refresh_streaming() -> void:
 	pending_chunks.append_array(candidates)
 
 func _process_pending_chunks() -> void:
-	var built_this_frame := 0
-	while not pending_chunks.is_empty() and built_this_frame < CHUNKS_PER_FRAME:
-		var key: Vector2i = pending_chunks.pop_front()
-		if loaded_chunks.has(key):
-			continue
-		_build_chunk(key)
-		built_this_frame += 1
+	if not chunk_build_active:
+		while not pending_chunks.is_empty():
+			var next_key: Vector2i = pending_chunks.pop_front()
+			if loaded_chunks.has(next_key):
+				continue
+			_start_chunk_build(next_key)
+			break
+	if not chunk_build_active:
+		return
+	var finished := builder.process_chunk_step(CHUNK_BUILD_BUDGET_USEC)
+	if finished:
+		var mesh: ArrayMesh = builder.finish_chunk()
+		_complete_chunk_build(active_chunk_key, mesh)
+		chunk_build_active = false
 
 
-func _build_chunk(key: Vector2i) -> void:
-	var started := Time.get_ticks_usec()
+func _start_chunk_build(key: Vector2i) -> void:
 	var cells: Array[Vector2i] = []
 	var q_start := key.x * CELLS_PER_CHUNK
 	var r_start := key.y * CELLS_PER_CHUNK
 	for q in range(q_start, q_start + CELLS_PER_CHUNK):
 		for r in range(r_start, r_start + CELLS_PER_CHUNK):
 			cells.append(Vector2i(q, r))
-	var mesh: ArrayMesh = builder.build_chunk(cells, Callable(generator, "sample_height"))
+	active_chunk_key = key
+	chunk_build_active = true
+	builder.begin_chunk(cells, Callable(generator, "sample_height"))
+
+
+func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	height_sampling_usec += builder.last_height_sampling_usec
 	geometry_buffer_usec += builder.last_geometry_buffer_usec
 	mesh_creation_usec += builder.last_mesh_creation_usec
@@ -404,10 +417,9 @@ func _build_chunk(key: Vector2i) -> void:
 	add_child(instance)
 	loaded_chunks[key] = instance
 	total_chunks_built += 1
-	var chunk_build_usec := Time.get_ticks_usec() - started
-	build_usec += chunk_build_usec
-	max_build_usec = maxi(max_build_usec, chunk_build_usec)
-	cell_count += cells.size()
+	build_usec += builder.last_total_build_usec
+	max_build_usec = maxi(max_build_usec, builder.last_total_build_usec)
+	cell_count += CELLS_PER_CHUNK * CELLS_PER_CHUNK
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)
 		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()

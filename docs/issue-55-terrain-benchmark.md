@@ -5,19 +5,20 @@ Collect repeatable runtime measurements from the isolated camera-centred terrain
 
 ## Runtime telemetry
 The prototype now displays and logs:
-- Current FPS and average / maximum frame time since launch.
+- Current FPS and overall average / maximum frame time.
+- Separate startup, stationary, and travelling average / maximum frame times and sample counts.
 - Loaded and queued chunks; total chunks built and released.
 - Average and maximum chunk build time.
 - Cumulative generated cells, vertices, and triangles.
 - Change in Godot static-memory usage since launch.
 
-The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals.
+The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer.
 
 ## Manual test protocol
 1. Run `scenes/terrain_renderer_prototype.tscn` with F6 in the normal Godot editor/runtime configuration. Record the machine, resolution, renderer, and display mode.
 2. Capture the initial startup period. Watch the pending-chunk queue drain and note any visible gaps or stalls.
 3. Leave the camera still for at least 60 seconds after the queue reaches zero. Record the overlay and the `TERRAIN_BENCHMARK` output.
-4. Move continuously with WASD across several chunk boundaries for at least two minutes. Rotate with Q/E and use Page Up/Page Down to vary camera height. Watch for gaps, repeated rebuilding, long frame times, and queue growth.
+4. Move continuously with WASD across several chunk boundaries for at least two minutes. Rotate with Q/E and use Page Up/Page Down to vary camera height. Watch for gaps, repeated rebuilding, long frame times, and queue growth. The overlay and log now separate travelling frames from stationary frames.
 5. Stop moving for 60 seconds. Confirm the queue drains and the loaded-chunk count stabilizes.
 6. Record the final overlay and log output. Compare idle, travel, and post-travel behavior.
 

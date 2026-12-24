@@ -474,26 +474,7 @@ func _start_chunk_build(key: Vector2i) -> void:
 	active_chunk_key = key
 	active_chunk_lod_step = lod_step
 	chunk_build_active = true
-	builder.begin_chunk(
-		cells,
-		Callable(generator, "sample_height"),
-		lod_step,
-		Callable(self, "_needs_boundary_skirt").bind(key, lod_step)
-	)
-
-
-func _needs_boundary_skirt(neighbor_world_cell: Vector2i, _current_key: Vector2i, current_lod: int) -> bool:
-	var neighbor_key := Vector2i(
-		floori(float(neighbor_world_cell.x) / CELLS_PER_CHUNK),
-		floori(float(neighbor_world_cell.y) / CELLS_PER_CHUNK)
-	)
-	var neighbor_center_cell := Vector2i(
-		neighbor_key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1),
-		neighbor_key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1)
-	)
-	var neighbor_center: Vector2 = GRID.cell_center(neighbor_center_cell)
-	var camera_position := Vector2(camera_rig.global_position.x, camera_rig.global_position.z)
-	return _lod_step_for_distance(neighbor_center.distance_to(camera_position)) != current_lod
+	builder.begin_chunk(cells, Callable(generator, "sample_height"), lod_step)
 
 
 func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:

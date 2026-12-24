@@ -448,10 +448,10 @@ func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	var instance := MeshInstance3D.new()
 	instance.name = "TerrainChunk_%d_%d" % [key.x, key.y]
 	instance.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.roughness = 1.0
+	var terrain_shader := Shader.new()
+	terrain_shader.code = "shader_type spatial;\nrender_mode cull_disabled;\nvoid vertex() {\n\tCOLOR = CUSTOM0;\n}\nvoid fragment() {\n\tALBEDO = COLOR.rgb;\n\tROUGHNESS = 1.0;\n}"
+	var material := ShaderMaterial.new()
+	material.shader = terrain_shader
 	instance.material_override = material
 	add_child(instance)
 	loaded_chunks[key] = instance

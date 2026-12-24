@@ -90,11 +90,21 @@ func _rock_color(height: float) -> Color:
 
 
 func _triangle(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, normal: Vector3, color: Color) -> void:
+	# Append directly to the destination buffers. Avoid constructing four temporary
+	# PackedArrays for every triangle, which caused millions of short-lived allocations.
 	var base := v.size()
-	v.append_array(PackedVector3Array([a, b, d]))
-	n.append_array(PackedVector3Array([normal, normal, normal]))
-	c.append_array(PackedColorArray([color, color, color]))
-	ix.append_array(PackedInt32Array([base, base + 1, base + 2]))
+	v.append(a)
+	v.append(b)
+	v.append(d)
+	n.append(normal)
+	n.append(normal)
+	n.append(normal)
+	c.append(color)
+	c.append(color)
+	c.append(color)
+	ix.append(base)
+	ix.append(base + 1)
+	ix.append(base + 2)
 
 
 func _quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:

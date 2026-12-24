@@ -408,9 +408,9 @@ func _refresh_streaming() -> void:
 		var key: Vector2i = key_variant
 		var needs_build := not loaded_chunks.has(key)
 		if loaded_chunks.has(key):
-			var center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
-			var center: Vector2 = GRID.cell_center(center_cell)
-			var desired_step := _lod_step_for_distance(center.distance_to(camera_ground_position))
+			var candidate_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+			var candidate_center: Vector2 = GRID.cell_center(candidate_center_cell)
+			var desired_step := _lod_step_for_distance(candidate_center.distance_to(camera_ground_position))
 			needs_build = int(chunk_lod_steps.get(key, 1)) != desired_step
 		if needs_build and not (chunk_build_active and key == active_chunk_key):
 			candidates.append(key)
@@ -432,10 +432,10 @@ func _process_pending_chunks() -> void:
 		while not pending_chunks.is_empty():
 			var next_key: Vector2i = pending_chunks.pop_front()
 			if loaded_chunks.has(next_key):
-				var center_cell := Vector2i(next_key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), next_key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
-				var center: Vector2 = GRID.cell_center(center_cell)
+				var pending_center_cell := Vector2i(next_key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), next_key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+				var pending_center: Vector2 = GRID.cell_center(pending_center_cell)
 				var camera_position := Vector2(camera_rig.global_position.x, camera_rig.global_position.z)
-				if int(chunk_lod_steps.get(next_key, 1)) == _lod_step_for_distance(center.distance_to(camera_position)):
+				if int(chunk_lod_steps.get(next_key, 1)) == _lod_step_for_distance(pending_center.distance_to(camera_position)):
 					continue
 			_start_chunk_build(next_key)
 			break

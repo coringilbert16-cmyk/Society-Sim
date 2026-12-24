@@ -159,6 +159,12 @@ func _run() -> void:
 	if not is_equal_approx(float(material.get_shader_parameter("base_brightness")), 1.0):
 		_fail("Terrain shader must receive the 1.0 ambient brightness.")
 		return
+	if not is_equal_approx(float(diagnostics.get("vision_brightness", 0.0)), 1.35):
+		_fail("Meeple vision must be brighter than the base terrain.")
+		return
+	if not is_equal_approx(float(material.get_shader_parameter("vision_brightness")), 1.35):
+		_fail("Terrain shader must receive the brighter Meeple vision value.")
+		return
 	if renderer.get_node_or_null("MeepleLocator_Meeple_01") != null:
 		_fail("Temporary Meeple locator markers must remain disabled in the live renderer.")
 		return

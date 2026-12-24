@@ -392,20 +392,8 @@ func _refresh_streaming() -> void:
 			chunk_lod_steps.erase(key)
 			total_chunks_released += 1
 
-	# Rebuild chunks when their distance-selected detail tier changes.
-	for key_variant in loaded_chunks.keys():
-		var key: Vector2i = key_variant
-		var lod_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
-		var center: Vector2 = GRID.cell_center(lod_center_cell)
-		var distance := center.distance_to(Vector2(camera_position.x, camera_position.z))
-		var desired_step := _lod_step_for_distance(distance)
-		if int(chunk_lod_steps.get(key, 1)) != desired_step:
-			var old_node: Node3D = loaded_chunks[key]
-			loaded_mesh_payload_bytes -= int(chunk_mesh_payload_bytes.get(key, 0))
-			chunk_mesh_payload_bytes.erase(key)
-			chunk_lod_steps.erase(key)
-			old_node.queue_free()
-			loaded_chunks.erase(key)
+	# Keep the displayed mesh until its replacement LOD mesh is ready.
+	# Removing it here creates visible holes during LOD transitions.
 
 	# Prioritize chunks in front of the camera, but never exclude terrain.
 	# This avoids empty views during startup, steep camera pitches, or quick turns.
@@ -418,7 +406,13 @@ func _refresh_streaming() -> void:
 	var camera_ground_position := Vector2(camera_position.x, camera_position.z)
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
-		if not loaded_chunks.has(key) and not (chunk_build_active and key == active_chunk_key):
+		var needs_build := not loaded_chunks.has(key)
+		if loaded_chunks.has(key):
+			var center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+			var center: Vector2 = GRID.cell_center(center_cell)
+			var desired_step := _lod_step_for_distance(center.distance_to(camera_ground_position))
+			needs_build = int(chunk_lod_steps.get(key, 1)) != desired_step
+		if needs_build and not (chunk_build_active and key == active_chunk_key):
 			candidates.append(key)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), a.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1)))
@@ -438,7 +432,11 @@ func _process_pending_chunks() -> void:
 		while not pending_chunks.is_empty():
 			var next_key: Vector2i = pending_chunks.pop_front()
 			if loaded_chunks.has(next_key):
-				continue
+				var center_cell := Vector2i(next_key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), next_key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+				var center: Vector2 = GRID.cell_center(center_cell)
+				var camera_position := Vector2(camera_rig.global_position.x, camera_rig.global_position.z)
+				if int(chunk_lod_steps.get(next_key, 1)) == _lod_step_for_distance(center.distance_to(camera_position)):
+					continue
 			_start_chunk_build(next_key)
 			break
 	if not chunk_build_active:
@@ -497,6 +495,11 @@ func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	material.shader = terrain_shader
 	instance.material_override = material
 	add_child(instance)
+	# Swap atomically: keep the old mesh visible until its replacement is attached.
+	if loaded_chunks.has(key):
+		var previous_node: Node3D = loaded_chunks[key]
+		loaded_mesh_payload_bytes -= int(chunk_mesh_payload_bytes.get(key, 0))
+		previous_node.queue_free()
 	loaded_chunks[key] = instance
 	chunk_lod_steps[key] = active_chunk_lod_step
 	var mesh_payload_bytes: int = builder.last_mesh_payload_bytes

@@ -39,6 +39,7 @@ var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
 var performance_metrics: Dictionary = {}
+var diagnostic_label: Label
 
 
 func _ready() -> void:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	_create_meeples()
 	_setup_camera()
 	_create_terrain_renderer()
+	_create_runtime_diagnostic_overlay()
 
 
 func get_terrain_height(x: float, z: float) -> float:
@@ -138,6 +140,7 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	_update_runtime_diagnostic_overlay()
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
@@ -426,6 +429,44 @@ func clear_vision_references() -> void:
 		var vision: Node = meeple.get("vision")
 		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
 			vision.call("clear_visible_objects")
+
+
+func _create_runtime_diagnostic_overlay() -> void:
+	var canvas := CanvasLayer.new()
+	canvas.name = "RuntimeDiagnosticOverlay"
+	canvas.layer = 100
+	add_child(canvas)
+	diagnostic_label = Label.new()
+	diagnostic_label.name = "RuntimeDiagnosticText"
+	diagnostic_label.position = Vector2(16.0, 16.0)
+	diagnostic_label.add_theme_font_size_override("font_size", 18)
+	diagnostic_label.add_theme_color_override("font_color", Color(1.0, 0.2, 1.0))
+	diagnostic_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	diagnostic_label.add_theme_constant_override("shadow_offset_x", 2)
+	diagnostic_label.add_theme_constant_override("shadow_offset_y", 2)
+	canvas.add_child(diagnostic_label)
+
+
+func _update_runtime_diagnostic_overlay() -> void:
+	if diagnostic_label == null or not is_instance_valid(diagnostic_label):
+		return
+	var live := get_tree().get_nodes_in_group("meeple")
+	var first_position := "none"
+	if not live.is_empty() and live[0] is Node3D:
+		first_position = str((live[0] as Node3D).global_position)
+	var camera_state := "missing"
+	if world_camera != null and is_instance_valid(world_camera):
+		camera_state = "current=%s pos=%s" % [str(world_camera.current), str(world_camera.global_position)]
+	var renderer_state := "missing"
+	if terrain_renderer != null and is_instance_valid(terrain_renderer):
+		var data: Dictionary = terrain_renderer.call("get_diagnostics")
+		renderer_state = "locators=%d chunks=%d" % [
+			int(data.get("meeple_locator_count", 0)),
+			int(data.get("loaded_chunks", 0))
+		]
+	diagnostic_label.text = "RUNTIME DIAGNOSTICS\nMeeples: %d / configured: %d\nFirst Meeple: %s\nCamera: %s\nRenderer: %s" % [
+		live.size(), initial_meeple_count, first_position, camera_state, renderer_state
+	]
 
 
 func _get_indexed_perceivable_object_count() -> int:

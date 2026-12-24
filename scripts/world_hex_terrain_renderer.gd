@@ -4,10 +4,10 @@ extends Node3D
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
-const LOAD_RADIUS_METRES := 55.0
-const RETAIN_RADIUS_METRES := 68.0
+const LOAD_RADIUS_METRES := 110.0
+const RETAIN_RADIUS_METRES := 136.0
 const MID_LOD_START_METRES := 32.0
-const FAR_LOD_START_METRES := 44.0
+const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
@@ -101,6 +101,8 @@ void fragment() {
 """
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = shader
+	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
+	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)
 
 
 func _update_illumination() -> void:
@@ -132,7 +134,9 @@ func _lod_step(distance_metres: float) -> int:
 		return 1
 	if distance_metres < FAR_LOD_START_METRES:
 		return 2
-	return 4
+	if distance_metres < 90.0:
+		return 4
+	return 8
 
 
 func _chunk_center(key: Vector2i) -> Vector2:
@@ -251,6 +255,7 @@ func get_diagnostics() -> Dictionary:
 		"lod_chunks_1x": _count_lod(1),
 		"lod_chunks_2x": _count_lod(2),
 		"lod_chunks_4x": _count_lod(4),
+		"lod_chunks_8x": _count_lod(8),
 		"mesh_payload_mb": float(total_mesh_payload_bytes) / 1048576.0,
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,

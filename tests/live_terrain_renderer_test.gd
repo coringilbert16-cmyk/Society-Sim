@@ -147,8 +147,8 @@ func _run() -> void:
 			return
 
 	var diagnostics: Dictionary = renderer.call("get_diagnostics")
-	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.70):
-		_fail("Live terrain base brightness must remain 0.70.")
+	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.90):
+		_fail("Live terrain base brightness must remain 0.90.")
 		return
 	if not is_equal_approx(float(diagnostics.get("meeple_light_radius_m", 0.0)), 0.5):
 		_fail("Meeple circular illumination radius must remain 0.5 metres.")

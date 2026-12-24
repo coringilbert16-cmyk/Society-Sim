@@ -18,6 +18,10 @@ const BENCHMARK_REPORT_INTERVAL := 30.0
 var generator: RefCounted
 var builder: RefCounted
 var loaded_chunks: Dictionary = {}
+var chunk_mesh_payload_bytes: Dictionary = {}
+var loaded_mesh_payload_bytes := 0
+var peak_loaded_mesh_payload_bytes := 0
+var peak_static_memory_bytes := 0
 var pending_chunks: Array[Vector2i] = []
 var stream_timer := 0.0
 var chunk_count := 0
@@ -77,6 +81,7 @@ func _ready() -> void:
 	_setup_camera()
 	_setup_benchmark_hud()
 	benchmark_start_memory_bytes = OS.get_static_memory_usage()
+	peak_static_memory_bytes = benchmark_start_memory_bytes
 	_refresh_streaming()
 	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " frustum_prefetch_margin_m=", FRUSTUM_PREFETCH_MARGIN_METRES, " chunk_cells=", CELLS_PER_CHUNK)
 
@@ -267,7 +272,9 @@ func _phase_average(sum_ms: float, frames: int) -> float:
 func _update_benchmark_hud() -> void:
 	var average_frame_ms := benchmark_frame_time_sum_ms / maxf(1.0, float(benchmark_frame_count))
 	var average_build_ms := float(build_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0
-	var memory_delta_mb := float(OS.get_static_memory_usage() - benchmark_start_memory_bytes) / 1048576.0
+	var current_static_memory_bytes := OS.get_static_memory_usage()
+	peak_static_memory_bytes = maxi(peak_static_memory_bytes, current_static_memory_bytes)
+	var memory_delta_mb := float(current_static_memory_bytes - benchmark_start_memory_bytes) / 1048576.0
 	benchmark_label.text = (
 		"TERRAIN PERFORMANCE  |  WASD move, Q/E rotate, PgUp/PgDn height\n"
 		+ "FPS: %d  |  frame avg/max: %.2f / %.2f ms\n" % [Engine.get_frames_per_second(), average_frame_ms, benchmark_max_frame_ms]
@@ -278,14 +285,18 @@ func _update_benchmark_hud() -> void:
 		+ "Startup avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_startup_frame_sum_ms, benchmark_startup_frames), benchmark_startup_max_frame_ms, benchmark_startup_frames]
 		+ "Stationary avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_stationary_frame_sum_ms, benchmark_stationary_frames), benchmark_stationary_max_frame_ms, benchmark_stationary_frames]
 		+ "Travel avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_travel_frame_sum_ms, benchmark_travel_frames), benchmark_travel_max_frame_ms, benchmark_travel_frames]
-		+ "Static memory change: %.1f MiB  |  elapsed: %.0f s" % [memory_delta_mb, benchmark_elapsed]
+		+ "Loaded mesh payload: %.1f MiB (peak %.1f)\n" % [float(loaded_mesh_payload_bytes) / 1048576.0, float(peak_loaded_mesh_payload_bytes) / 1048576.0]
+		+ "Static memory change: %.1f MiB (peak %.1f)  |  elapsed: %.0f s" % [memory_delta_mb, float(peak_static_memory_bytes - benchmark_start_memory_bytes) / 1048576.0, benchmark_elapsed]
 	)
 
 
 func _print_benchmark_summary() -> void:
 	var average_frame_ms := benchmark_frame_time_sum_ms / maxf(1.0, float(benchmark_frame_count))
 	var average_build_ms := float(build_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0
-	var memory_delta_mb := float(OS.get_static_memory_usage() - benchmark_start_memory_bytes) / 1048576.0
+	var current_static_memory_bytes := OS.get_static_memory_usage()
+	peak_static_memory_bytes = maxi(peak_static_memory_bytes, current_static_memory_bytes)
+	peak_loaded_mesh_payload_bytes = maxi(peak_loaded_mesh_payload_bytes, loaded_mesh_payload_bytes)
+	var memory_delta_mb := float(current_static_memory_bytes - benchmark_start_memory_bytes) / 1048576.0
 	print(
 		"TERRAIN_BENCHMARK elapsed_s=", snappedf(benchmark_elapsed, 0.1),
 		" fps=", Engine.get_frames_per_second(),
@@ -322,7 +333,10 @@ func _print_benchmark_summary() -> void:
 		" cells_generated=", cell_count,
 		" vertices_generated=", vertex_count,
 		" triangles_generated=", triangle_count,
-		" static_memory_delta_mb=", snappedf(memory_delta_mb, 0.1)
+		" loaded_mesh_payload_mb=", snappedf(float(loaded_mesh_payload_bytes) / 1048576.0, 0.1),
+		" peak_loaded_mesh_payload_mb=", snappedf(float(peak_loaded_mesh_payload_bytes) / 1048576.0, 0.1),
+		" static_memory_delta_mb=", snappedf(memory_delta_mb, 0.1),
+		" peak_static_memory_delta_mb=", snappedf(float(peak_static_memory_bytes - benchmark_start_memory_bytes) / 1048576.0, 0.1)
 	)
 
 
@@ -349,6 +363,8 @@ func _refresh_streaming() -> void:
 		var chunk_center: Vector2 = GRID.cell_center(chunk_center_cell)
 		if chunk_center.distance_to(Vector2(camera_position.x, camera_position.z)) > RETAIN_RADIUS_METRES + 14.0:
 			var chunk_node: Node3D = loaded_chunks[key]
+			loaded_mesh_payload_bytes -= int(chunk_mesh_payload_bytes.get(key, 0))
+			chunk_mesh_payload_bytes.erase(key)
 			chunk_node.queue_free()
 			loaded_chunks.erase(key)
 			total_chunks_released += 1
@@ -439,6 +455,10 @@ func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	instance.material_override = material
 	add_child(instance)
 	loaded_chunks[key] = instance
+	var mesh_payload_bytes := builder.last_mesh_payload_bytes
+	chunk_mesh_payload_bytes[key] = mesh_payload_bytes
+	loaded_mesh_payload_bytes += mesh_payload_bytes
+	peak_loaded_mesh_payload_bytes = maxi(peak_loaded_mesh_payload_bytes, loaded_mesh_payload_bytes)
 	total_chunks_built += 1
 	build_usec += builder.last_total_build_usec
 	max_build_usec = maxi(max_build_usec, builder.last_total_build_usec)

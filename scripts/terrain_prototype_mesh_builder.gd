@@ -7,14 +7,21 @@ const FACE_INSET := 0.002
 const SNOW_LINE := 48.0
 const MOUNTAIN_LINE := 17.0
 var height_cache: Dictionary = {}
+var last_height_sampling_usec := 0
+var last_geometry_buffer_usec := 0
+var last_mesh_creation_usec := 0
+var last_mesh_upload_usec := 0
+var _height_sampling_usec := 0
 
 
 func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 	height_cache.clear()
+	_height_sampling_usec = 0
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var geometry_started := Time.get_ticks_usec()
 	for cell in cells:
 		var center: Vector2 = GRID.cell_center(cell)
 		var top := _height(cell, sampler)
@@ -50,15 +57,22 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			var upper_a := Vector3(a.x, top - FACE_INSET, a.z)
 			var upper_b := Vector3(b.x, top - FACE_INSET, b.z)
 			_quad(vertices, normals, colors, indices, bottom_a, upper_a, upper_b, bottom_b, normal, _side_color(top, lower))
+	last_geometry_buffer_usec = Time.get_ticks_usec() - geometry_started - _height_sampling_usec
+	last_height_sampling_usec = _height_sampling_usec
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh_creation_started := Time.get_ticks_usec()
 	var result := ArrayMesh.new()
+	last_mesh_creation_usec = Time.get_ticks_usec() - mesh_creation_started
+	last_mesh_upload_usec = 0
 	if not vertices.is_empty():
+		var upload_started := Time.get_ticks_usec()
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		last_mesh_upload_usec = Time.get_ticks_usec() - upload_started
 	return result
 
 
@@ -66,7 +80,10 @@ func _height(cell: Vector2i, sampler: Callable) -> float:
 	if height_cache.has(cell):
 		return float(height_cache[cell])
 	var center: Vector2 = GRID.cell_center(cell)
-	var value := maxf(LAYER_HEIGHT, roundf(float(sampler.call(center.x, center.y)) / LAYER_HEIGHT) * LAYER_HEIGHT)
+	var sample_started := Time.get_ticks_usec()
+	var sampled_height: float = sampler.call(center.x, center.y)
+	_height_sampling_usec += Time.get_ticks_usec() - sample_started
+	var value := maxf(LAYER_HEIGHT, roundf(sampled_height / LAYER_HEIGHT) * LAYER_HEIGHT)
 	height_cache[cell] = value
 	return value
 

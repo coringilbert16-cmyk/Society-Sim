@@ -213,9 +213,9 @@ func _update_benchmark_hud() -> void:
 		+ "Chunks loaded/pending: %d / %d  |  built/released: %d / %d\n" % [loaded_chunks.size(), pending_chunks.size(), total_chunks_built, total_chunks_released]
 		+ "Mesh build avg/max: %.2f / %.2f ms\n" % [average_build_ms, float(max_build_usec) / 1000.0]
 		+ "Generated cells/vertices/triangles: %d / %d / %d\n" % [cell_count, vertex_count, triangle_count]
-		+ "Startup avg/max: %.2f / %.2f ms  (%d frames)\\n" % [_phase_average(benchmark_startup_frame_sum_ms, benchmark_startup_frames), benchmark_startup_max_frame_ms, benchmark_startup_frames]
-		+ "Stationary avg/max: %.2f / %.2f ms  (%d frames)\\n" % [_phase_average(benchmark_stationary_frame_sum_ms, benchmark_stationary_frames), benchmark_stationary_max_frame_ms, benchmark_stationary_frames]
-		+ "Travel avg/max: %.2f / %.2f ms  (%d frames)\\n" % [_phase_average(benchmark_travel_frame_sum_ms, benchmark_travel_frames), benchmark_travel_max_frame_ms, benchmark_travel_frames]
+		+ "Startup avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_startup_frame_sum_ms, benchmark_startup_frames), benchmark_startup_max_frame_ms, benchmark_startup_frames]
+		+ "Stationary avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_stationary_frame_sum_ms, benchmark_stationary_frames), benchmark_stationary_max_frame_ms, benchmark_stationary_frames]
+		+ "Travel avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_travel_frame_sum_ms, benchmark_travel_frames), benchmark_travel_max_frame_ms, benchmark_travel_frames]
 		+ "Static memory change: %.1f MiB  |  elapsed: %.0f s" % [memory_delta_mb, benchmark_elapsed]
 	)
 

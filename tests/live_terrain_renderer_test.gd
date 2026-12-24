@@ -150,8 +150,8 @@ func _run() -> void:
 	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.90):
 		_fail("Live terrain base brightness must remain 0.90.")
 		return
-	if not is_equal_approx(float(diagnostics.get("meeple_light_radius_m", 0.0)), 0.5):
-		_fail("Meeple circular illumination radius must remain 0.5 metres.")
+	if not is_equal_approx(float(diagnostics.get("meeple_light_radius_m", 0.0)), 5.0):
+		_fail("Meeple circular illumination radius must remain 5.0 metres.")
 		return
 	if renderer.get_node_or_null("MeepleLocator_Meeple_01") != null:
 		_fail("Temporary Meeple locator markers must remain disabled in the live renderer.")

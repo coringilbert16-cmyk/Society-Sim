@@ -32,7 +32,8 @@ func _initialize() -> void:
 	var far_lod_builder = BUILDER.new()
 	var far_lod_mesh: ArrayMesh = far_lod_builder.build_chunk(far_cells, Callable(a, "sample_height"), 4)
 	_check(far_lod_builder.last_mesh_vertex_count < mid_lod_builder.last_mesh_vertex_count, "4x distance LOD further reduces generated vertices")
-	_check(mid_lod_mesh.get_surface_count() == 1 and far_lod_mesh.get_surface_count() == 1, "distance LOD meshes retain combined surfaces")\n\tvar incremental_builder = BUILDER.new()
+	_check(mid_lod_mesh.get_surface_count() == 1 and far_lod_mesh.get_surface_count() == 1, "distance LOD meshes retain combined surfaces")
+	var incremental_builder = BUILDER.new()
 	incremental_builder.begin_chunk(cells, Callable(a, "sample_height"))
 	while not incremental_builder.process_chunk_step(1):
 		pass

@@ -120,7 +120,7 @@ func _rock_color(height: float) -> Color:
 	return Color(0.43, 0.46, 0.45) * band
 
 
-func _write_vertex(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, position: Vector3, normal: Vector3, color: Color) -> int:
+func _append_vertex(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, position: Vector3, normal: Vector3, color: Color) -> int:
 	var index := v.size()
 	v.append(position)
 	n.append(normal)

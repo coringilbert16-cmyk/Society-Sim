@@ -20,8 +20,6 @@ var last_geometry_buffer_usec := 0
 var last_mesh_creation_usec := 0
 var last_mesh_upload_usec := 0
 var _height_sampling_usec := 0
-var _vertex_cursor := 0
-var _index_cursor := 0
 
 
 func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
@@ -45,7 +43,7 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 		var top_corner_indices: Array[int] = []
 		for corner_offset in CORNER_OFFSETS:
 			var corner_position := Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius)
-			top_corner_indices.append(_write_vertex(vertices, normals, colors, corner_position, Vector3.UP, top_color))
+			top_corner_indices.append(_append_vertex(vertices, normals, colors, corner_position, Vector3.UP, top_color))
 		for i in range(6):
 			indices.append(top_center_index)
 			indices.append(top_corner_indices[(i + 1) % 6])
@@ -144,11 +142,3 @@ func _quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix
 	ix.append(base + 2)
 	ix.append(base + 3)
 
-func _write_quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:
-	var base := _vertex_cursor
-	_write_vertex(v, n, c, a, normal, color)
-	_write_vertex(v, n, c, b, normal, color)
-	_write_vertex(v, n, c, d, normal, color)
-	_write_vertex(v, n, c, e, normal, color)
-	_write_triangle(ix, base, base + 1, base + 2)
-	_write_triangle(ix, base, base + 2, base + 3)

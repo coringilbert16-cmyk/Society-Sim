@@ -64,6 +64,7 @@ func _create_shared_material() -> void:
 shader_type spatial;
 render_mode cull_disabled, unshaded;
 varying vec3 world_position;
+varying vec4 vertex_tint;
 uniform int meeple_count = 0;
 uniform float base_brightness = 0.85;
 uniform float vision_brightness = 1.0;
@@ -72,6 +73,7 @@ uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vertex_tint = COLOR;
 }
 void fragment() {
 	float brightness = base_brightness;
@@ -95,7 +97,7 @@ void fragment() {
 			}
 		}
 	}
-	vec3 terrain_rgb = max(COLOR.rgb, vec3(0.0));
+	vec3 terrain_rgb = max(vertex_tint.rgb, vec3(0.0));
 	float luminance = dot(terrain_rgb, vec3(0.299, 0.587, 0.114));
 	vec3 vibrant_color = mix(vec3(luminance), terrain_rgb, 1.22);
 	vibrant_color = pow(vibrant_color, vec3(0.90));

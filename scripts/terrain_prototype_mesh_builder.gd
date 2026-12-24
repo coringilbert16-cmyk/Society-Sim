@@ -35,12 +35,14 @@ var _normals := PackedVector3Array()
 var _color_bytes := PackedByteArray()
 var _indices := PackedInt32Array()
 var _chunk_active := false
+var _lod_step := 1
 
 
-func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
+func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> void:
 	height_cache.clear()
 	_cells = cells.duplicate()
 	_sampler = sampler
+	_lod_step = maxi(1, lod_step)
 	_cell_index = 0
 	_neighbor_heights.resize(6)
 	_vertices = PackedVector3Array()
@@ -117,20 +119,21 @@ func finish_chunk() -> ArrayMesh:
 	return result
 
 
-func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
-	begin_chunk(cells, sampler)
+func build_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> ArrayMesh:
+	begin_chunk(cells, sampler, lod_step)
 	while not process_chunk_step(1000000000):
 		pass
 	return finish_chunk()
 
 
 func _emit_cell(cell: Vector2i) -> void:
-	var center: Vector2 = GRID.cell_center(cell)
-	var top: float = _height(cell, _sampler)
-	var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
+	var world_cell := cell * _lod_step
+	var center: Vector2 = GRID.cell_center(world_cell)
+	var top: float = _height(world_cell, _sampler)
+	var radius := GRID.HEX_RADIUS_METRES * float(_lod_step) - FACE_INSET
 	var max_step := 0.0
 	for edge in range(6):
-		var adjacent_height: float = _height(cell + GRID.NEIGHBOR_OFFSETS[edge], _sampler)
+		var adjacent_height: float = _height(world_cell + GRID.NEIGHBOR_OFFSETS[edge] * _lod_step, _sampler)
 		_neighbor_heights[edge] = adjacent_height
 		max_step = maxf(max_step, absf(top - adjacent_height))
 	var top_color := _top_color(top, max_step / LAYER_HEIGHT)
@@ -149,6 +152,8 @@ func _emit_cell(cell: Vector2i) -> void:
 	for edge in range(6):
 		var lower := _neighbor_heights[edge]
 		if lower >= top - 0.0001:
+			continue
+		if top <= lower + FACE_INSET * 2.0:
 			continue
 		var a_offset: Vector2 = CORNER_OFFSETS[edge]
 		var b_offset: Vector2 = CORNER_OFFSETS[(edge + 1) % 6]

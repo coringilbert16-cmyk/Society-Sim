@@ -6,8 +6,10 @@ const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const SEED := 481516
 const CELLS_PER_CHUNK := 48
-const LOAD_RADIUS_METRES := 58.0
-const RETAIN_RADIUS_METRES := 76.0
+const LOAD_RADIUS_METRES := 100.0
+const RETAIN_RADIUS_METRES := 118.0
+const MID_LOD_START_METRES := 58.0
+const FAR_LOD_START_METRES := 80.0
 const FRUSTUM_PREFETCH_MARGIN_METRES := 18.0
 const STREAM_INTERVAL := 0.25
 const CHUNK_BUILD_BUDGET_USEC := 5000
@@ -19,6 +21,8 @@ var generator: RefCounted
 var builder: RefCounted
 var loaded_chunks: Dictionary = {}
 var chunk_mesh_payload_bytes: Dictionary = {}
+var chunk_lod_steps: Dictionary = {}
+var active_chunk_lod_step := 1
 var loaded_mesh_payload_bytes := 0
 var peak_loaded_mesh_payload_bytes := 0
 var peak_static_memory_bytes := 0
@@ -83,7 +87,7 @@ func _ready() -> void:
 	benchmark_start_memory_bytes = OS.get_static_memory_usage()
 	peak_static_memory_bytes = benchmark_start_memory_bytes
 	_refresh_streaming()
-	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " frustum_prefetch_margin_m=", FRUSTUM_PREFETCH_MARGIN_METRES, " chunk_cells=", CELLS_PER_CHUNK)
+	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " lod_ranges_m=0-58:1x,58-80:2x,80-100:4x", " frustum_prefetch_margin_m=", FRUSTUM_PREFETCH_MARGIN_METRES, " chunk_cells=", CELLS_PER_CHUNK)
 
 
 func _setup_environment() -> void:
@@ -265,6 +269,22 @@ func _record_phase_sample(frame_ms: float) -> void:
 		benchmark_stationary_max_frame_ms = maxf(benchmark_stationary_max_frame_ms, frame_ms)
 
 
+func _count_lod_chunks(step: int) -> int:
+	var count := 0
+	for value in chunk_lod_steps.values():
+		if int(value) == step:
+			count += 1
+	return count
+
+
+func _lod_step_for_distance(distance: float) -> int:
+	if distance < MID_LOD_START_METRES:
+		return 1
+	if distance < FAR_LOD_START_METRES:
+		return 2
+	return 4
+
+
 func _phase_average(sum_ms: float, frames: int) -> float:
 	return sum_ms / maxf(1.0, float(frames))
 
@@ -279,6 +299,7 @@ func _update_benchmark_hud() -> void:
 		"TERRAIN PERFORMANCE  |  WASD move, Q/E rotate, PgUp/PgDn height\n"
 		+ "FPS: %d  |  frame avg/max: %.2f / %.2f ms\n" % [Engine.get_frames_per_second(), average_frame_ms, benchmark_max_frame_ms]
 		+ "Chunks loaded/pending/active: %d / %d / %d  |  built/released: %d / %d\n" % [loaded_chunks.size(), pending_chunks.size(), int(chunk_build_active), total_chunks_built, total_chunks_released]
+		+ "LOD chunks 1x/2x/4x: %d / %d / %d\n" % [_count_lod_chunks(1), _count_lod_chunks(2), _count_lod_chunks(4)]
 		+ "Chunk build avg/max: %.2f / %.2f ms\n" % [average_build_ms, float(max_build_usec) / 1000.0]
 		+ "Stage avg ms sample / geometry+buffers / mesh / upload: %.2f / %.2f / %.2f / %.2f\n" % [float(height_sampling_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, float(geometry_buffer_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, float(mesh_creation_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, float(mesh_upload_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0]
 		+ "Generated cells/vertices/triangles: %d / %d / %d\n" % [cell_count, vertex_count, triangle_count]
@@ -313,6 +334,7 @@ func _print_benchmark_summary() -> void:
 		" active_chunk=", int(chunk_build_active),
 		" chunks_built=", total_chunks_built,
 		" chunks_released=", total_chunks_released,
+		" lod_chunks_1x_2x_4x=", _count_lod_chunks(1), "/", _count_lod_chunks(2), "/", _count_lod_chunks(4),
 		" avg_build_ms=", snappedf(average_build_ms, 0.01),
 		" max_build_ms=", snappedf(float(max_build_usec) / 1000.0, 0.01),
 		" max_chunk_step_frame_ms=", snappedf(float(max_chunk_step_frame_usec) / 1000.0, 0.01),
@@ -367,7 +389,11 @@ func _refresh_streaming() -> void:
 			chunk_mesh_payload_bytes.erase(key)
 			chunk_node.queue_free()
 			loaded_chunks.erase(key)
+			chunk_lod_steps.erase(key)
 			total_chunks_released += 1
+
+	# Keep the displayed mesh until its replacement LOD mesh is ready.
+	# Removing it here creates visible holes during LOD transitions.
 
 	# Prioritize chunks in front of the camera, but never exclude terrain.
 	# This avoids empty views during startup, steep camera pitches, or quick turns.
@@ -380,7 +406,13 @@ func _refresh_streaming() -> void:
 	var camera_ground_position := Vector2(camera_position.x, camera_position.z)
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
-		if not loaded_chunks.has(key) and not (chunk_build_active and key == active_chunk_key):
+		var needs_build := not loaded_chunks.has(key)
+		if loaded_chunks.has(key):
+			var candidate_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+			var candidate_center: Vector2 = GRID.cell_center(candidate_center_cell)
+			var desired_step := _lod_step_for_distance(candidate_center.distance_to(camera_ground_position))
+			needs_build = int(chunk_lod_steps.get(key, 1)) != desired_step
+		if needs_build and not (chunk_build_active and key == active_chunk_key):
 			candidates.append(key)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), a.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1)))
@@ -400,7 +432,11 @@ func _process_pending_chunks() -> void:
 		while not pending_chunks.is_empty():
 			var next_key: Vector2i = pending_chunks.pop_front()
 			if loaded_chunks.has(next_key):
-				continue
+				var pending_center_cell := Vector2i(next_key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), next_key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+				var pending_center: Vector2 = GRID.cell_center(pending_center_cell)
+				var camera_position := Vector2(camera_rig.global_position.x, camera_rig.global_position.z)
+				if int(chunk_lod_steps.get(next_key, 1)) == _lod_step_for_distance(pending_center.distance_to(camera_position)):
+					continue
 			_start_chunk_build(next_key)
 			break
 	if not chunk_build_active:
@@ -428,12 +464,17 @@ func _start_chunk_build(key: Vector2i) -> void:
 	var cells: Array[Vector2i] = []
 	var q_start := key.x * CELLS_PER_CHUNK
 	var r_start := key.y * CELLS_PER_CHUNK
-	for q in range(q_start, q_start + CELLS_PER_CHUNK):
-		for r in range(r_start, r_start + CELLS_PER_CHUNK):
-			cells.append(Vector2i(q, r))
+	var chunk_center_cell := Vector2i(q_start + (CELLS_PER_CHUNK >> 1), r_start + (CELLS_PER_CHUNK >> 1))
+	var chunk_center: Vector2 = GRID.cell_center(chunk_center_cell)
+	var camera_position := Vector2(camera_rig.global_position.x, camera_rig.global_position.z)
+	var lod_step := _lod_step_for_distance(chunk_center.distance_to(camera_position))
+	for q in range(q_start, q_start + CELLS_PER_CHUNK, lod_step):
+		for r in range(r_start, r_start + CELLS_PER_CHUNK, lod_step):
+			cells.append(Vector2i(floori(float(q) / float(lod_step)), floori(float(r) / float(lod_step))))
 	active_chunk_key = key
+	active_chunk_lod_step = lod_step
 	chunk_build_active = true
-	builder.begin_chunk(cells, Callable(generator, "sample_height"))
+	builder.begin_chunk(cells, Callable(generator, "sample_height"), lod_step)
 
 
 func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
@@ -454,7 +495,13 @@ func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	material.shader = terrain_shader
 	instance.material_override = material
 	add_child(instance)
+	# Swap atomically: keep the old mesh visible until its replacement is attached.
+	if loaded_chunks.has(key):
+		var previous_node: Node3D = loaded_chunks[key]
+		loaded_mesh_payload_bytes -= int(chunk_mesh_payload_bytes.get(key, 0))
+		previous_node.queue_free()
 	loaded_chunks[key] = instance
+	chunk_lod_steps[key] = active_chunk_lod_step
 	var mesh_payload_bytes: int = builder.last_mesh_payload_bytes
 	chunk_mesh_payload_bytes[key] = mesh_payload_bytes
 	loaded_mesh_payload_bytes += mesh_payload_bytes

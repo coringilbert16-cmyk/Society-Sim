@@ -48,11 +48,9 @@ func setup(
 	world_camera.fov = 48.0
 	# Keep the camera at the rig's elevated world position. look_at_from_position()
 	# would move this child camera to the world origin, below the terrain surface.
+	world_camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
 	world_camera.current = true
 	camera_pivot.add_child(world_camera)
-	# Node3D.look_at() requires the camera to be inside the active scene tree.
-	# Apply the intended downward view only after adding it to the pivot.
-	world_camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
 
 
 func get_camera() -> Camera3D:

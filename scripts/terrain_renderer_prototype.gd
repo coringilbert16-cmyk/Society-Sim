@@ -121,6 +121,48 @@ func _setup_benchmark_hud() -> void:
 	benchmark_label.add_theme_constant_override("outline_size", 4)
 	benchmark_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
 	layer.add_child(benchmark_label)
+
+	# Fixed screen-space camera reference: a thin horizon line and centered aim dot.
+	var aim_overlay := Control.new()
+	aim_overlay.name = "CameraAimOverlay"
+	aim_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	aim_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(aim_overlay)
+
+	var horizon_line := ColorRect.new()
+	horizon_line.name = "HorizonLine"
+	horizon_line.color = Color(0.0, 0.0, 0.0, 0.8)
+	horizon_line.anchor_left = 0.0
+	horizon_line.anchor_right = 1.0
+	horizon_line.anchor_top = 0.5
+	horizon_line.anchor_bottom = 0.5
+	horizon_line.offset_top = -1.0
+	horizon_line.offset_bottom = 1.0
+	horizon_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim_overlay.add_child(horizon_line)
+
+	var aim_dot_outline := ColorRect.new()
+	aim_dot_outline.name = "AimDotOutline"
+	aim_dot_outline.color = Color.BLACK
+	aim_dot_outline.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	aim_dot_outline.offset_left = -4.0
+	aim_dot_outline.offset_top = -4.0
+	aim_dot_outline.offset_right = 4.0
+	aim_dot_outline.offset_bottom = 4.0
+	aim_dot_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim_overlay.add_child(aim_dot_outline)
+
+	var aim_dot := ColorRect.new()
+	aim_dot.name = "AimDot"
+	aim_dot.color = Color.WHITE
+	aim_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	aim_dot.offset_left = -2.0
+	aim_dot.offset_top = -2.0
+	aim_dot.offset_right = 2.0
+	aim_dot.offset_bottom = 2.0
+	aim_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim_overlay.add_child(aim_dot)
+
 	benchmark_label.text = "Terrain benchmark starting..."
 
 
@@ -149,7 +191,10 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D):
 		movement.x += 1.0
 	if movement.length_squared() > 0.0:
-		camera_rig.global_position += camera_rig.global_basis * movement.normalized() * CAMERA_MOVE_SPEED * delta
+		# Keep WASD movement on the ground plane; camera pitch must not add vertical drift.
+		var horizontal_direction := Vector3(movement.x, 0.0, movement.z).normalized()
+		horizontal_direction = horizontal_direction.rotated(Vector3.UP, camera_rig.global_rotation.y)
+		camera_rig.global_position += horizontal_direction * CAMERA_MOVE_SPEED * delta
 	if Input.is_key_pressed(KEY_Q):
 		camera_rig.rotate_y(1.0 * delta)
 	if Input.is_key_pressed(KEY_E):

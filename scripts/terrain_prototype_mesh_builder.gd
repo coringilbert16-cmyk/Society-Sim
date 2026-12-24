@@ -36,7 +36,7 @@ var _chunk_active := false
 
 func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
 	height_cache.clear()
-	_cells = cells
+	_cells = cells.duplicate()
 	_sampler = sampler
 	_cell_index = 0
 	_neighbor_heights.resize(6)

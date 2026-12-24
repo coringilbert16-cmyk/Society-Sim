@@ -139,10 +139,9 @@ func _process(delta: float) -> void:
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
 
+
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	return environment_factory.call("create_environment_object", parent, record) as Node3D
-
-
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
@@ -152,19 +151,24 @@ func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 	return pickup
 
 
-
 func _create_meeples() -> void:
 	for i in range(initial_meeple_count):
-		var meeple := Node3D.new()
+		# Fully initialize each Meeple before adding it to the live scene tree.
+		# This ensures its group membership, appearance, Vision, and movement
+		# components exist as soon as the world sees the node enter the tree.
+		var meeple := MeepleScript.new() as Node3D
 		meeple.name = "Meeple_%02d" % (i + 1)
-		meeple.set_script(MeepleScript)
 		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
-		add_child(meeple)
 		var initial_traits: Dictionary = {}
 		if i < meeple_trait_profiles.size():
 			initial_traits = meeple_trait_profiles[i]
 		meeple.call("setup", self, spawn, i, initial_traits)
+		add_child(meeple)
+		if not meeple.is_inside_tree() or not meeple.is_in_group("meeple"):
+			push_error("Meeple population failed to register %s in the live world." % meeple.name)
+		if meeple.get("meeple_visual") == null or meeple.get("vision") == null:
+			push_error("Meeple %s entered the world without its visual model or Vision component." % meeple.name)
 
 
 func _setup_camera() -> void:
@@ -184,8 +188,6 @@ func _setup_camera() -> void:
 	selection_controller.name = "MeepleSelectionController"
 	add_child(selection_controller)
 	selection_controller.call("setup", self, world_camera)
-
-
 
 
 func _update_hex_visibility() -> void:
@@ -210,6 +212,7 @@ func _get_current_meeple_hex_centers() -> Array[Vector2i]:
 		if meeple is Node3D and is_instance_valid(meeple):
 			centers.append(WorldHexGridScript.world_to_hex(meeple.global_position))
 	return centers
+
 
 func _process_streaming_work() -> void:
 	if streaming_scheduler == null:
@@ -263,8 +266,6 @@ func _activate_hex(cell: Vector2i) -> void:
 	_cache_cell_perceivable_objects(cell_id, live_objects)
 
 
-
-
 func get_environment_cache_diagnostics() -> Dictionary:
 	if environment_data_cache == null:
 		return {}
@@ -283,6 +284,7 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[
 			)
 			if pickup != null:
 				live_objects.append(pickup)
+
 
 func _remember_hex(cell: Vector2i) -> void:
 	var cell_id := WorldHexGridScript.cell_id(cell)
@@ -306,6 +308,7 @@ func _remember_hex(cell: Vector2i) -> void:
 	environment_data_cache.call("release_cell", cell_id)
 	_set_hex_terrain(cell, true)
 
+
 func _set_hex_terrain(_cell: Vector2i, _remembered: bool) -> void:
 	# Terrain is continuously camera-streamed. Discovery and remembered state
 	# remain world/object concerns; illumination is supplied independently.
@@ -320,6 +323,7 @@ func _flush_terrain_render_work() -> void:
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide
 ## group scan. The final distance filter keeps vision work local to its observer.
+
 
 func _unindex_cell_perceivable_objects(cell_id: String) -> void:
 	if perception_index != null:
@@ -348,14 +352,14 @@ func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
 	if perception_index != null:
 		perception_index.call("track_cell_object", cell_id, object)
 
+
 func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
 	return environment_factory.call("instantiate_resource_pickup", parent, object_id, material_id, at) as Node3D
 
 
-
-
 func persist_object_state(object: Node3D) -> void:
 	world_state_store.call("record_object_state", object)
+
 
 func remove_world_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
@@ -363,11 +367,13 @@ func remove_world_object(object: Node3D) -> void:
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("mark_object_removed", object_id)
 
+
 func remove_dynamic_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
 		return
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
+
 
 func register_dynamic_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
@@ -375,6 +381,7 @@ func register_dynamic_object(object: Node3D) -> void:
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	var material_id := str(object.get_meta("resource_material_id", ""))
 	world_state_store.call("register_dynamic_object", object_id, material_id, object.global_position)
+
 
 func clear_vision_references() -> void:
 	var scene_tree := get_tree()
@@ -386,7 +393,6 @@ func clear_vision_references() -> void:
 		var vision: Node = meeple.get("vision")
 		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
 			vision.call("clear_visible_objects")
-
 
 
 func _get_indexed_perceivable_object_count() -> int:
@@ -403,7 +409,6 @@ func _record_performance_sample(metric_name: String, elapsed_usec: int) -> void:
 	metric["last_usec"] = elapsed_usec
 	metric["max_usec"] = maxi(int(metric["max_usec"]), elapsed_usec)
 	metric["total_usec"] = int(metric["total_usec"]) + elapsed_usec
-	metric["samples"] = int(metric["samples"]) + 1
 	performance_metrics[metric_name] = metric
 
 

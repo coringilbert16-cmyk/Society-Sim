@@ -8,7 +8,7 @@ const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
-const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
+const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
@@ -39,6 +39,7 @@ var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
 var performance_metrics: Dictionary = {}
+var diagnostic_label: Label
 
 
 func _ready() -> void:
@@ -57,10 +58,10 @@ func _ready() -> void:
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
 	_setup_lighting()
-	_create_terrain()
-	_create_terrain_renderer()
 	_create_meeples()
 	_setup_camera()
+	_create_terrain_renderer()
+	_create_runtime_diagnostic_overlay()
 
 
 func get_terrain_height(x: float, z: float) -> float:
@@ -80,13 +81,13 @@ func _setup_lighting() -> void:
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_energy = 1.20
 	environment_node.environment = environment
 	add_child(environment_node)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
-	sun.light_energy = 1.2
+	sun.light_energy = 1.50
 	sun.shadow_enabled = true
 	add_child(sun)
 
@@ -100,8 +101,33 @@ func _create_terrain() -> void:
 func _create_terrain_renderer() -> void:
 	terrain_renderer = WorldTerrainRendererScript.new() as Node3D
 	terrain_renderer.name = "WorldTerrainRenderer"
+	terrain_renderer.call(
+		"configure",
+		world_camera,
+		Callable(self, "get_terrain_height"),
+		Callable(self, "get_terrain_illumination_sources")
+	)
 	add_child(terrain_renderer)
-	terrain_renderer.call("configure", voxel_terrain, Callable(self, "get_terrain_height"))
+
+
+func get_terrain_illumination_sources() -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if not meeple is Node3D or not is_instance_valid(meeple):
+			continue
+		var vision: Node3D = meeple.get("vision") as Node3D
+		if vision == null or not is_instance_valid(vision):
+			continue
+		var vision_direction := -vision.global_basis.z
+		vision_direction.y = 0.0
+		sources.append({
+			"position": meeple.global_position,
+			"node": meeple,
+			"direction": vision_direction,
+			"range": float(vision.get("vision_range")),
+			"angle_degrees": float(vision.get("vision_angle_degrees"))
+		})
+	return sources
 
 
 func _process(delta: float) -> void:
@@ -114,11 +140,11 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	_update_runtime_diagnostic_overlay()
+
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 	return environment_factory.call("create_environment_object", parent, record) as Node3D
-
-
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
@@ -128,19 +154,59 @@ func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 	return pickup
 
 
-
 func _create_meeples() -> void:
 	for i in range(initial_meeple_count):
-		var meeple := Node3D.new()
+		# Fully initialize each Meeple before adding it to the live scene tree.
+		# This ensures its group membership, appearance, Vision, and movement
+		# components exist as soon as the world sees the node enter the tree.
+		var meeple := MeepleScript.new() as Node3D
 		meeple.name = "Meeple_%02d" % (i + 1)
-		meeple.set_script(MeepleScript)
 		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
-		add_child(meeple)
 		var initial_traits: Dictionary = {}
 		if i < meeple_trait_profiles.size():
 			initial_traits = meeple_trait_profiles[i]
 		meeple.call("setup", self, spawn, i, initial_traits)
+		add_child(meeple)
+		if not meeple.is_inside_tree() or not meeple.is_in_group("meeple"):
+			push_error("Meeple population failed to register %s in the live world." % meeple.name)
+		if meeple.get("meeple_visual") == null or meeple.get("vision") == null:
+			push_error("Meeple %s entered the world without its visual model or Vision component." % meeple.name)
+		var model_diagnostics: Dictionary = meeple.call("get_model_diagnostics")
+		print("MEEPLE_SPAWN name=%s inside_tree=%s position=%s model_source=%s mesh_count=%d visual_visible=%s" % [
+			meeple.name,
+			str(meeple.is_inside_tree()),
+			str(meeple.global_position),
+			str(model_diagnostics.get("source", "unknown")),
+			int(model_diagnostics.get("mesh_count", 0)),
+			str(model_diagnostics.get("visual_visible_in_tree", false))
+		])
+
+
+func get_population_diagnostics() -> Dictionary:
+	var population: Array[Dictionary] = []
+	var live_meeples := get_tree().get_nodes_in_group("meeple") if is_inside_tree() else []
+	for candidate in live_meeples:
+		if not is_instance_valid(candidate):
+			continue
+		var meeple := candidate as Node3D
+		if meeple == null:
+			continue
+		var model: Dictionary = meeple.call("get_model_diagnostics")
+		population.append({
+			"name": meeple.name,
+			"inside_tree": meeple.is_inside_tree(),
+			"position": meeple.global_position,
+			"model_source": model.get("source", "unknown"),
+			"mesh_count": model.get("mesh_count", 0),
+			"visual_visible_in_tree": model.get("visual_visible_in_tree", false),
+			"vision_valid": meeple.get("vision") != null and is_instance_valid(meeple.get("vision"))
+		})
+	return {
+		"configured_count": initial_meeple_count,
+		"live_group_count": live_meeples.size(),
+		"population": population
+	}
 
 
 func _setup_camera() -> void:
@@ -160,8 +226,6 @@ func _setup_camera() -> void:
 	selection_controller.name = "MeepleSelectionController"
 	add_child(selection_controller)
 	selection_controller.call("setup", self, world_camera)
-
-
 
 
 func _update_hex_visibility() -> void:
@@ -186,6 +250,7 @@ func _get_current_meeple_hex_centers() -> Array[Vector2i]:
 		if meeple is Node3D and is_instance_valid(meeple):
 			centers.append(WorldHexGridScript.world_to_hex(meeple.global_position))
 	return centers
+
 
 func _process_streaming_work() -> void:
 	if streaming_scheduler == null:
@@ -239,8 +304,6 @@ func _activate_hex(cell: Vector2i) -> void:
 	_cache_cell_perceivable_objects(cell_id, live_objects)
 
 
-
-
 func get_environment_cache_diagnostics() -> Dictionary:
 	if environment_data_cache == null:
 		return {}
@@ -260,14 +323,19 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[
 			if pickup != null:
 				live_objects.append(pickup)
 
+
 func _remember_hex(cell: Vector2i) -> void:
 	var cell_id := WorldHexGridScript.cell_id(cell)
 	var live_objects: Array = cell_object_nodes.get(cell_id, [])
 	if not live_objects.is_empty():
 		clear_vision_references()
 	for object_variant in live_objects:
+		# A cell may retain references after another system queues an object for deletion.
+		# Validate the Variant before casting it to a Node3D.
+		if not is_instance_valid(object_variant):
+			continue
 		var object := object_variant as Node3D
-		if object == null or not is_instance_valid(object):
+		if object == null:
 			continue
 		if object.is_in_group("resource_pickup"):
 			register_dynamic_object(object)
@@ -282,31 +350,22 @@ func _remember_hex(cell: Vector2i) -> void:
 	environment_data_cache.call("release_cell", cell_id)
 	_set_hex_terrain(cell, true)
 
-func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
-	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
-		return
-	terrain_renderer.call("set_cell_state", cell, remembered)
+
+func _set_hex_terrain(_cell: Vector2i, _remembered: bool) -> void:
+	# Terrain is continuously camera-streamed. Discovery and remembered state
+	# remain world/object concerns; illumination is supplied independently.
+	pass
 
 
 func _flush_terrain_render_work() -> void:
-	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
-		return
-	var pending_cells: Array[Vector2i] = []
-	if streaming_scheduler != null:
-		pending_cells = streaming_scheduler.call("get_pending_cells")
-	var rebuild_started := Time.get_ticks_usec()
-	var render_result: Dictionary = terrain_renderer.call(
-		"flush_pending_geometry",
-		pending_cells,
-		terrain_render_budget_usec_per_frame,
-		terrain_render_max_updates_per_frame
-	)
-	_record_performance_sample("terrain_render_updates", Time.get_ticks_usec() - rebuild_started)
-	performance_metrics["terrain_render_updates_last"] = render_result
+	# The live chunk renderer owns its own bounded camera-centred build queue.
+	# This hook remains for the world streaming scheduler's existing call path.
+	pass
 
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide
 ## group scan. The final distance filter keeps vision work local to its observer.
+
 
 func _unindex_cell_perceivable_objects(cell_id: String) -> void:
 	if perception_index != null:
@@ -335,14 +394,14 @@ func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
 	if perception_index != null:
 		perception_index.call("track_cell_object", cell_id, object)
 
+
 func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
 	return environment_factory.call("instantiate_resource_pickup", parent, object_id, material_id, at) as Node3D
 
 
-
-
 func persist_object_state(object: Node3D) -> void:
 	world_state_store.call("record_object_state", object)
+
 
 func remove_world_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
@@ -350,11 +409,13 @@ func remove_world_object(object: Node3D) -> void:
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("mark_object_removed", object_id)
 
+
 func remove_dynamic_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
 		return
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
+
 
 func register_dynamic_object(object: Node3D) -> void:
 	if object == null or not is_instance_valid(object):
@@ -362,6 +423,7 @@ func register_dynamic_object(object: Node3D) -> void:
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	var material_id := str(object.get_meta("resource_material_id", ""))
 	world_state_store.call("register_dynamic_object", object_id, material_id, object.global_position)
+
 
 func clear_vision_references() -> void:
 	var scene_tree := get_tree()
@@ -374,6 +436,43 @@ func clear_vision_references() -> void:
 		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
 			vision.call("clear_visible_objects")
 
+
+func _create_runtime_diagnostic_overlay() -> void:
+	var canvas := CanvasLayer.new()
+	canvas.name = "RuntimeDiagnosticOverlay"
+	canvas.layer = 100
+	add_child(canvas)
+	diagnostic_label = Label.new()
+	diagnostic_label.name = "RuntimeDiagnosticText"
+	diagnostic_label.position = Vector2(16.0, 16.0)
+	diagnostic_label.add_theme_font_size_override("font_size", 18)
+	diagnostic_label.add_theme_color_override("font_color", Color(1.0, 0.2, 1.0))
+	diagnostic_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	diagnostic_label.add_theme_constant_override("shadow_offset_x", 2)
+	diagnostic_label.add_theme_constant_override("shadow_offset_y", 2)
+	canvas.add_child(diagnostic_label)
+
+
+func _update_runtime_diagnostic_overlay() -> void:
+	if diagnostic_label == null or not is_instance_valid(diagnostic_label):
+		return
+	var live := get_tree().get_nodes_in_group("meeple")
+	var first_position := "none"
+	if not live.is_empty() and is_instance_valid(live[0]) and live[0] is Node3D:
+		first_position = str((live[0] as Node3D).global_position)
+	var camera_state := "missing"
+	if world_camera != null and is_instance_valid(world_camera):
+		camera_state = "current=%s pos=%s" % [str(world_camera.current), str(world_camera.global_position)]
+	var renderer_state := "missing"
+	if terrain_renderer != null and is_instance_valid(terrain_renderer):
+		var data: Dictionary = terrain_renderer.call("get_diagnostics")
+		renderer_state = "locators=%d chunks=%d" % [
+			int(data.get("meeple_locator_count", 0)),
+			int(data.get("loaded_chunks", 0))
+		]
+	diagnostic_label.text = "RUNTIME DIAGNOSTICS\nMeeples: %d / configured: %d\nFirst Meeple: %s\nCamera: %s\nRenderer: %s" % [
+		live.size(), initial_meeple_count, first_position, camera_state, renderer_state
+	]
 
 
 func _get_indexed_perceivable_object_count() -> int:
@@ -437,8 +536,10 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 	var live_object_count := 0
 	for objects in cell_object_nodes.values():
 		for object_variant in objects:
+			if not is_instance_valid(object_variant):
+				continue
 			var object := object_variant as Node3D
-			if object != null and is_instance_valid(object):
+			if object != null:
 				live_object_count += 1
 	return {
 		"unknown": "unbounded",

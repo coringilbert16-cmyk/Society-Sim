@@ -19,6 +19,8 @@ var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var meeple_id := 0
 var current_activity: String = ""
 var meeple_visual: Node3D
+var meeple_model_source := "uninitialized"
+var meeple_model_mesh_count := 0
 var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
@@ -224,21 +226,38 @@ func _create_click_target() -> void:
 
 func _create_appearance() -> void:
 	const MEEPLE_SCENE_PATH := "res://blender/Meeple/Meeple Base.glb"
-	var meeple_scene: PackedScene = null
-	if ResourceLoader.exists(MEEPLE_SCENE_PATH):
-		meeple_scene = load(MEEPLE_SCENE_PATH) as PackedScene
-	var visual: Node3D
-	if meeple_scene != null:
-		visual = meeple_scene.instantiate() as Node3D
+	var visual: Node3D = _load_meeple_glb_directly(MEEPLE_SCENE_PATH)
+	if visual == null and ResourceLoader.exists(MEEPLE_SCENE_PATH):
+		var meeple_scene := load(MEEPLE_SCENE_PATH) as PackedScene
+		if meeple_scene != null:
+			visual = meeple_scene.instantiate() as Node3D
+	if visual != null:
+		meeple_model_mesh_count = _count_renderable_meshes(visual)
+		if meeple_model_mesh_count == 0:
+			push_error("Meeple GLB loaded but contains no MeshInstance3D geometry: %s" % MEEPLE_SCENE_PATH)
+			visual.free()
+			visual = null
 	if visual == null:
-		push_warning("Meeple model is unavailable at %s; using the built-in fallback appearance." % MEEPLE_SCENE_PATH)
+		meeple_model_source = "fallback"
 		visual = _create_fallback_appearance()
 		if visual == null:
+			push_error("Meeple fallback appearance could not be created.")
 			return
+		meeple_model_mesh_count = _count_renderable_meshes(visual)
+		push_warning("Meeple GLB was not instantiated; using fallback. path=%s exists=%s" % [
+			MEEPLE_SCENE_PATH,
+			str(ResourceLoader.exists(MEEPLE_SCENE_PATH))
+		])
 	else:
+		meeple_model_source = "blender_glb"
 		visual.name = "MeepleVisual"
 		visual.scale = Vector3.ONE * 0.7
 		visual.position = Vector3.ZERO
+
+	# Imported scenes can contain hidden nodes inherited from the source file.
+	# Explicitly enable the complete visual hierarchy before adding it to the world.
+	_force_visual_hierarchy_visible(visual)
+	meeple_model_mesh_count = _count_renderable_meshes(visual)
 	meeple_visual = visual
 	add_child(visual)
 
@@ -257,6 +276,85 @@ func _create_appearance() -> void:
 	movement_controller.name = "MeepleMovementController"
 	add_child(movement_controller)
 	movement_controller.call("setup", self, world, meeple_visual, meeple_articulation, action_animation_controller, walk_speed)
+
+
+func _load_meeple_glb_directly(path: String) -> Node3D:
+	# Load the committed GLB through Godot's runtime glTF parser. This avoids
+	# depending on an editor-generated .godot/imported cache being present.
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var parse_error: Error = gltf_document.append_from_file(path, gltf_state)
+	if parse_error != OK:
+		push_warning("Direct Meeple GLB parsing failed: %s (error %d)" % [path, parse_error])
+		return null
+	var generated_scene := gltf_document.generate_scene(gltf_state)
+	if generated_scene == null:
+		push_warning("Direct Meeple GLB parsing produced no scene: %s" % path)
+		return null
+	return generated_scene as Node3D
+
+
+func _count_renderable_meshes(root: Node) -> int:
+	var count := 0
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh != null:
+			count += 1
+	return count
+
+
+func _force_visual_hierarchy_visible(root: Node) -> void:
+	if root is VisualInstance3D:
+		(root as VisualInstance3D).visible = true
+	for child in root.get_children():
+		_force_visual_hierarchy_visible(child)
+
+
+func get_model_diagnostics() -> Dictionary:
+	var mesh_bounds := AABB()
+	var has_mesh_bounds := false
+	var visible_mesh_count := 0
+	if meeple_visual != null and is_instance_valid(meeple_visual):
+		for candidate in meeple_visual.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := candidate as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null:
+				continue
+			if mesh_instance.is_visible_in_tree():
+				visible_mesh_count += 1
+			var world_bounds := _get_mesh_world_bounds(mesh_instance)
+			if not has_mesh_bounds:
+				mesh_bounds = world_bounds
+				has_mesh_bounds = true
+			else:
+				mesh_bounds = mesh_bounds.merge(world_bounds)
+	return {
+		"source": meeple_model_source,
+		"mesh_count": meeple_model_mesh_count,
+		"visible_mesh_count": visible_mesh_count,
+		"visual_valid": meeple_visual != null and is_instance_valid(meeple_visual),
+		"visual_visible_in_tree": meeple_visual != null and is_instance_valid(meeple_visual) and meeple_visual.is_visible_in_tree(),
+		"has_world_bounds": has_mesh_bounds,
+		"world_bounds_position": mesh_bounds.position if has_mesh_bounds else Vector3.ZERO,
+		"world_bounds_size": mesh_bounds.size if has_mesh_bounds else Vector3.ZERO,
+		"world_bounds_center": mesh_bounds.get_center() if has_mesh_bounds else Vector3.ZERO
+	}
+
+
+func _get_mesh_world_bounds(mesh_instance: MeshInstance3D) -> AABB:
+	var local_bounds: AABB = mesh_instance.get_aabb()
+	var world_transform: Transform3D = mesh_instance.global_transform
+	var first_corner := world_transform * local_bounds.position
+	var world_bounds := AABB(first_corner, Vector3.ZERO)
+	for x in [0, 1]:
+		for y in [0, 1]:
+			for z in [0, 1]:
+				var corner := local_bounds.position + Vector3(
+					local_bounds.size.x * float(x),
+					local_bounds.size.y * float(y),
+					local_bounds.size.z * float(z)
+				)
+				world_bounds = world_bounds.expand(world_transform * corner)
+	return world_bounds
 
 
 func _create_fallback_appearance() -> Node3D:

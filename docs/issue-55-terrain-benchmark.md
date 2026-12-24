@@ -1,7 +1,7 @@
 # Issue #55 — Stage 2 prototype performance benchmark
 
 ## Purpose
-Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world.
+Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world. The prototype runs uncapped: VSync is disabled and the engine maximum-FPS setting is zero (unlimited). 60 FPS is a performance target, not a frame-rate ceiling. Compare actual frame times and achieved FPS; do not interpret a result above 60 FPS as a problem.
 
 ## Geometry emission optimization
 

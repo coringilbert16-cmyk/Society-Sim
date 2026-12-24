@@ -226,18 +226,17 @@ func _create_click_target() -> void:
 
 func _create_appearance() -> void:
 	const MEEPLE_SCENE_PATH := "res://blender/Meeple/Meeple Base.glb"
-	var meeple_scene: PackedScene = null
-	if ResourceLoader.exists(MEEPLE_SCENE_PATH):
-		meeple_scene = load(MEEPLE_SCENE_PATH) as PackedScene
-	var visual: Node3D
-	if meeple_scene != null:
-		visual = meeple_scene.instantiate() as Node3D
-		if visual != null:
-			meeple_model_mesh_count = _count_renderable_meshes(visual)
-			if meeple_model_mesh_count == 0:
-				push_error("Meeple GLB loaded but contains no MeshInstance3D geometry: %s" % MEEPLE_SCENE_PATH)
-				visual.free()
-				visual = null
+	var visual: Node3D = _load_meeple_glb_directly(MEEPLE_SCENE_PATH)
+	if visual == null and ResourceLoader.exists(MEEPLE_SCENE_PATH):
+		var meeple_scene := load(MEEPLE_SCENE_PATH) as PackedScene
+		if meeple_scene != null:
+			visual = meeple_scene.instantiate() as Node3D
+	if visual != null:
+		meeple_model_mesh_count = _count_renderable_meshes(visual)
+		if meeple_model_mesh_count == 0:
+			push_error("Meeple GLB loaded but contains no MeshInstance3D geometry: %s" % MEEPLE_SCENE_PATH)
+			visual.free()
+			visual = null
 	if visual == null:
 		meeple_model_source = "fallback"
 		visual = _create_fallback_appearance()
@@ -277,6 +276,22 @@ func _create_appearance() -> void:
 	movement_controller.name = "MeepleMovementController"
 	add_child(movement_controller)
 	movement_controller.call("setup", self, world, meeple_visual, meeple_articulation, action_animation_controller, walk_speed)
+
+
+func _load_meeple_glb_directly(path: String) -> Node3D:
+	# Load the committed GLB through Godot's runtime glTF parser. This avoids
+	# depending on an editor-generated .godot/imported cache being present.
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var parse_error: Error = gltf_document.append_from_file(path, gltf_state)
+	if parse_error != OK:
+		push_warning("Direct Meeple GLB parsing failed: %s (error %d)" % [path, parse_error])
+		return null
+	var generated_scene := gltf_document.generate_scene(gltf_state)
+	if generated_scene == null:
+		push_warning("Direct Meeple GLB parsing produced no scene: %s" % path)
+		return null
+	return generated_scene as Node3D
 
 
 func _count_renderable_meshes(root: Node) -> int:

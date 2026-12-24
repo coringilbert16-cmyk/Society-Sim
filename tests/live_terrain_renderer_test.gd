@@ -146,6 +146,16 @@ func _run() -> void:
 			_fail("World illumination bridge returned an incorrect position for %s." % meeple.name)
 			return
 
+	var shader_source: String = material.shader.code
+	if not shader_source.contains("render_mode cull_disabled, unshaded;"):
+		_fail("Terrain surfaces must render independently of scene lighting so horizontal faces remain visible.")
+		return
+	var terrain_builder := preload("res://scripts/terrain_prototype_mesh_builder.gd").new()
+	var grass_color: Color = terrain_builder.call("_top_color", 1.0, 0.0)
+	if grass_color.g < 0.85 or grass_color.r < 0.65 or grass_color.b > 0.35:
+		_fail("Grass terrain must use a bright yellow-green color.")
+		return
+
 	var diagnostics: Dictionary = renderer.call("get_diagnostics")
 	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.85):
 		_fail("Live terrain base brightness must remain 85%.")

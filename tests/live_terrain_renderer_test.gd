@@ -145,17 +145,6 @@ func _run() -> void:
 		if source.get("position") != meeple.global_position:
 			_fail("World illumination bridge returned an incorrect position for %s." % meeple.name)
 			return
-		var locator := renderer.get_node_or_null("MeepleLocator_%s" % meeple.name) as Node3D
-		if locator == null:
-			_fail("Renderer did not create a visible location ring for %s." % meeple.name)
-			return
-		var expected_locator_position := meeple.global_position
-		if locator.global_position.distance_to(expected_locator_position) > 0.001:
-			_fail("Location marker for %s does not follow its live Meeple position." % meeple.name)
-			return
-		if locator.get_node_or_null("GroundMarker") == null or locator.get_node_or_null("VisibilityBeacon") == null:
-			_fail("Renderer did not create the ground marker and tall visibility beacon for %s." % meeple.name)
-			return
 
 	var diagnostics: Dictionary = renderer.call("get_diagnostics")
 	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.70):
@@ -164,14 +153,13 @@ func _run() -> void:
 	if not is_equal_approx(float(diagnostics.get("meeple_light_radius_m", 0.0)), 0.5):
 		_fail("Meeple circular illumination radius must remain 0.5 metres.")
 		return
-	if int(diagnostics.get("meeple_locator_count", 0)) != meeples.size():
-		_fail("Renderer did not maintain one visible location ring per live Meeple.")
+	if renderer.get_node_or_null("MeepleLocator_Meeple_01") != null:
+		_fail("Temporary Meeple locator markers must remain disabled in the live renderer.")
 		return
 
-	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d locators=%d base_brightness=%.2f circle_radius_m=%.2f" % [
+	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d base_brightness=%.2f circle_radius_m=%.2f" % [
 		meeples.size(),
 		shader_count,
-		int(diagnostics["meeple_locator_count"]),
 		float(diagnostics["base_brightness"]),
 		float(diagnostics["meeple_light_radius_m"])
 	])

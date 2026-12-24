@@ -184,7 +184,7 @@ func _refresh_streaming() -> void:
 func _process_chunk_build() -> void:
 	if not chunk_build_active:
 		while not pending_chunks.is_empty():
-			var next_key := pending_chunks.pop_front()
+			var next_key: Vector2i = pending_chunks.pop_front()
 			if loaded_chunks.has(next_key):
 				var desired := _lod_step(_chunk_center(next_key).distance_to(Vector2(world_camera.global_position.x, world_camera.global_position.z)))
 				if int(chunk_lod_steps.get(next_key, 1)) == desired:

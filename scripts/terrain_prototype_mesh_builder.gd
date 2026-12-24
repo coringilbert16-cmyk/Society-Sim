@@ -126,11 +126,11 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 
 func _emit_cell(cell: Vector2i) -> void:
 	var center: Vector2 = GRID.cell_center(cell)
-	var top := _height(cell, _sampler)
+	var top: float = _height(cell, _sampler)
 	var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
 	var max_step := 0.0
 	for edge in range(6):
-		var adjacent_height := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], _sampler)
+		var adjacent_height: float = _height(cell + GRID.NEIGHBOR_OFFSETS[edge], _sampler)
 		_neighbor_heights[edge] = adjacent_height
 		max_step = maxf(max_step, absf(top - adjacent_height))
 	var top_color := _top_color(top, max_step / LAYER_HEIGHT)
@@ -190,7 +190,7 @@ func _append_color(color: Color) -> void:
 	_color_bytes.append(roundi(clampf(color.a, 0.0, 1.0) * 255.0))
 
 
-func _height(cell: Vector2i, sampler: Callable):
+func _height(cell: Vector2i, sampler: Callable) -> float:
 	if height_cache.has(cell):
 		return float(height_cache[cell])
 	var center: Vector2 = GRID.cell_center(cell)

@@ -236,7 +236,7 @@ func _record_phase_sample(frame_ms: float) -> void:
 		benchmark_startup_frames += 1
 		benchmark_startup_frame_sum_ms += frame_ms
 		benchmark_startup_max_frame_ms = maxf(benchmark_startup_max_frame_ms, frame_ms)
-		if pending_chunks.is_empty() and total_chunks_built > 0:
+		if pending_chunks.is_empty() and not chunk_build_active and total_chunks_built > 0:
 			benchmark_startup_complete = true
 		return
 	var travelling := (
@@ -293,7 +293,7 @@ func _print_benchmark_summary() -> void:
 		" travel_avg_max_ms=", snappedf(_phase_average(benchmark_travel_frame_sum_ms, benchmark_travel_frames), 0.01), "/", snappedf(benchmark_travel_max_frame_ms, 0.01),
 		" travel_frames=", benchmark_travel_frames,
 		" loaded_chunks=", loaded_chunks.size(),
-		" pending_chunks=", pending_chunks.size(),
+		" pending_chunks=", pending_chunks.size(),\n\t\t" active_chunk=", int(chunk_build_active),
 		" chunks_built=", total_chunks_built,
 		" chunks_released=", total_chunks_released,
 		" avg_build_ms=", snappedf(average_build_ms, 0.01),

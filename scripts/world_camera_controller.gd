@@ -48,7 +48,7 @@ func setup(
 	world_camera.fov = 48.0
 	# Keep the camera at the rig's elevated world position. look_at_from_position()
 	# would move this child camera to the world origin, below the terrain surface.
-	world_camera.look_at(Vector3(0.0, 12.0, 0.0) - INITIAL_CAMERA_POSITION, Vector3.UP)
+	world_camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
 	world_camera.current = true
 	camera_pivot.add_child(world_camera)
 

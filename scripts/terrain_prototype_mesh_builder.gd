@@ -6,6 +6,14 @@ const LAYER_HEIGHT := 1.0 / 3.0
 const FACE_INSET := 0.002
 const SNOW_LINE := 48.0
 const MOUNTAIN_LINE := 17.0
+const CORNER_OFFSETS := [
+	Vector2(1.0, 0.0),
+	Vector2(0.5, 0.8660254037844386),
+	Vector2(-0.5, 0.8660254037844386),
+	Vector2(-1.0, 0.0),
+	Vector2(-0.5, -0.8660254037844386),
+	Vector2(0.5, -0.8660254037844386),
+]
 var height_cache: Dictionary = {}
 var last_height_sampling_usec := 0
 var last_geometry_buffer_usec := 0
@@ -25,37 +33,37 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 	for cell in cells:
 		var center: Vector2 = GRID.cell_center(cell)
 		var top := _height(cell, sampler)
-		var corners := PackedVector3Array()
-		for i in range(6):
-			var angle := deg_to_rad(float(i) * 60.0)
-			corners.append(Vector3(center.x + cos(angle) * (GRID.HEX_RADIUS_METRES - FACE_INSET), top, center.y + sin(angle) * (GRID.HEX_RADIUS_METRES - FACE_INSET)))
-		var neighbor_heights := PackedFloat32Array()
+		var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
 		var max_step := 0.0
 		for offset in GRID.NEIGHBOR_OFFSETS:
 			var adjacent_height := _height(cell + offset, sampler)
-			neighbor_heights.append(adjacent_height)
 			max_step = maxf(max_step, absf(top - adjacent_height))
 		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
-		# One center and six perimeter vertices are shared by the six top triangles.
+		# Reuse constant corner directions; avoid allocating temporary per-cell arrays.
 		var top_center_index := _append_vertex(vertices, normals, colors, Vector3(center.x, top, center.y), Vector3.UP, top_color)
 		var top_corner_indices: Array[int] = []
-		for corner in corners:
-			top_corner_indices.append(_append_vertex(vertices, normals, colors, corner, Vector3.UP, top_color))
+		for corner_offset in CORNER_OFFSETS:
+			var corner_position := Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius)
+			top_corner_indices.append(_append_vertex(vertices, normals, colors, corner_position, Vector3.UP, top_color))
 		for i in range(6):
 			indices.append(top_center_index)
 			indices.append(top_corner_indices[(i + 1) % 6])
 			indices.append(top_corner_indices[i])
 		for edge in range(6):
-			var lower := neighbor_heights[edge]
+			var lower := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], sampler)
 			if lower >= top - 0.0001:
 				continue
-			var a := corners[edge]
-			var b := corners[(edge + 1) % 6]
-			var normal := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
-			var bottom_a := Vector3(a.x, lower + FACE_INSET, a.z)
-			var bottom_b := Vector3(b.x, lower + FACE_INSET, b.z)
-			var upper_a := Vector3(a.x, top - FACE_INSET, a.z)
-			var upper_b := Vector3(b.x, top - FACE_INSET, b.z)
+			var a_offset: Vector2 = CORNER_OFFSETS[edge]
+			var b_offset: Vector2 = CORNER_OFFSETS[(edge + 1) % 6]
+			var a_x := center.x + a_offset.x * radius
+			var a_z := center.y + a_offset.y * radius
+			var b_x := center.x + b_offset.x * radius
+			var b_z := center.y + b_offset.y * radius
+			var normal := Vector3(b_z - a_z, 0.0, a_x - b_x).normalized()
+			var bottom_a := Vector3(a_x, lower + FACE_INSET, a_z)
+			var bottom_b := Vector3(b_x, lower + FACE_INSET, b_z)
+			var upper_a := Vector3(a_x, top - FACE_INSET, a_z)
+			var upper_b := Vector3(b_x, top - FACE_INSET, b_z)
 			_quad(vertices, normals, colors, indices, bottom_a, upper_a, upper_b, bottom_b, normal, _side_color(top, lower))
 	last_geometry_buffer_usec = Time.get_ticks_usec() - geometry_started - _height_sampling_usec
 	last_height_sampling_usec = _height_sampling_usec

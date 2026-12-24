@@ -1,7 +1,7 @@
 # Issue #55 — Stage 2 prototype performance benchmark
 
 ## Purpose
-Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world. The prototype runs uncapped: VSync is disabled and the engine maximum-FPS setting is zero (unlimited). The optimization priority is memory reduction. Average FPS must remain at or above 60 as a hard minimum; do not spend effort chasing higher FPS once that requirement is met. Track memory use alongside average and maximum frame times.
+Collect repeatable runtime measurements from the isolated camera-centred terrain prototype while validating camera-centred streaming and distance-based LOD before live-world integration. The prototype runs uncapped: VSync is disabled and the engine maximum-FPS setting is zero (unlimited). The optimization priority is memory reduction. Average FPS must remain at or above 60 as a hard minimum; do not spend effort chasing higher FPS once that requirement is met. Track memory use alongside average and maximum frame times.
 
 ## Geometry emission optimization
 
@@ -75,7 +75,7 @@ The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Curr
 - A temporary queue during travel is expected; sustained queue growth while the camera is stopped is not.
 - The maximum frame time helps expose single-frame chunk-build hitches that average FPS can hide.
 - The current one-chunk-per-frame limit is a benchmark variable; do not tune it until measurements exist.
-- Do not add LOD or change the 48×48 axial chunk candidate solely on intuition. Use measured frame/build costs and observed terrain quality.
+- Evaluate distance LOD using measured frame/build costs, loaded mesh payload, and visible terrain quality. Keep the 48×48 axial chunk ownership grid stable while varying the sampling density within each chunk.
 
 ## Scope boundary
 This is measurement instrumentation and a repeatable manual test procedure only. It does not integrate the prototype with Meeples, discovery, mutations, or the live-world renderer. PR #57 remains draft until runtime results are reviewed.

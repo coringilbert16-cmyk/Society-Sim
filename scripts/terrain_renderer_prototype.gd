@@ -8,6 +8,7 @@ const SEED := 481516
 const CELLS_PER_CHUNK := 48
 const LOAD_RADIUS_METRES := 58.0
 const RETAIN_RADIUS_METRES := 76.0
+const FRUSTUM_PREFETCH_MARGIN_METRES := 18.0
 const STREAM_INTERVAL := 0.25
 const CHUNKS_PER_FRAME := 1
 const CAMERA_MOVE_SPEED := 24.0
@@ -70,7 +71,7 @@ func _ready() -> void:
 	_setup_benchmark_hud()
 	benchmark_start_memory_bytes = OS.get_static_memory_usage()
 	_refresh_streaming()
-	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " chunk_cells=", CELLS_PER_CHUNK)
+	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " frustum_prefetch_margin_m=", FRUSTUM_PREFETCH_MARGIN_METRES, " chunk_cells=", CELLS_PER_CHUNK)
 
 
 func _setup_environment() -> void:
@@ -339,18 +340,67 @@ func _refresh_streaming() -> void:
 			loaded_chunks.erase(key)
 			total_chunks_released += 1
 
+	# Build only chunks intersecting the camera view or its nearby turn-ahead buffer.
+	# Existing off-screen chunks remain cached; GPU frustum culling handles their drawing.
 	pending_chunks.clear()
 	var candidates: Array[Vector2i] = []
+	var directly_visible: Dictionary = {}
+	var frustum_planes: Array[Plane] = prototype_camera.get_frustum()
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
-		if not loaded_chunks.has(key):
-			candidates.append(key)
+		if loaded_chunks.has(key):
+			continue
+		if not _chunk_intersects_frustum(key, frustum_planes, FRUSTUM_PREFETCH_MARGIN_METRES):
+			continue
+		candidates.append(key)
+		if _chunk_intersects_frustum(key, frustum_planes, 0.0):
+			directly_visible[key] = true
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var a_visible: bool = directly_visible.has(a)
+		var b_visible: bool = directly_visible.has(b)
+		if a_visible != b_visible:
+			return a_visible
 		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, a.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
 		var bc: Vector2 = GRID.cell_center(Vector2i(b.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, b.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
 		return ac.distance_squared_to(Vector2(camera_position.x, camera_position.z)) < bc.distance_squared_to(Vector2(camera_position.x, camera_position.z))
 	)
 	pending_chunks.append_array(candidates)
+
+
+func _chunk_intersects_frustum(key: Vector2i, frustum_planes: Array[Plane], padding: float) -> bool:
+	var q_start := key.x * CELLS_PER_CHUNK
+	var r_start := key.y * CELLS_PER_CHUNK
+	var q_end := q_start + CELLS_PER_CHUNK - 1
+	var r_end := r_start + CELLS_PER_CHUNK - 1
+	var corners: Array[Vector2] = [
+		GRID.cell_center(Vector2i(q_start, r_start)),
+		GRID.cell_center(Vector2i(q_start, r_end)),
+		GRID.cell_center(Vector2i(q_end, r_start)),
+		GRID.cell_center(Vector2i(q_end, r_end)),
+	]
+	var min_x := INF
+	var max_x := -INF
+	var min_z := INF
+	var max_z := -INF
+	for corner in corners:
+		min_x = minf(min_x, corner.x)
+		max_x = maxf(max_x, corner.x)
+		min_z = minf(min_z, corner.y)
+		max_z = maxf(max_z, corner.y)
+	var bounds := AABB(
+		Vector3(min_x, 0.0, min_z),
+		Vector3(max_x - min_x, 80.0, max_z - min_z)
+	).grow(padding + GRID.HEX_RADIUS_METRES)
+	for plane in frustum_planes:
+		# Select the AABB vertex furthest along the plane normal.
+		var positive_vertex := Vector3(
+			bounds.position.x + (bounds.size.x if plane.normal.x >= 0.0 else 0.0),
+			bounds.position.y + (bounds.size.y if plane.normal.y >= 0.0 else 0.0),
+			bounds.position.z + (bounds.size.z if plane.normal.z >= 0.0 else 0.0)
+		)
+		if plane.distance_to(positive_vertex) < 0.0:
+			return false
+	return true
 
 
 func _process_pending_chunks() -> void:

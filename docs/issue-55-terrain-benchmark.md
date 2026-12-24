@@ -1,7 +1,7 @@
 # Issue #55 — Stage 2 prototype performance benchmark
 
 ## Purpose
-Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world. The prototype runs uncapped: VSync is disabled and the engine maximum-FPS setting is zero (unlimited). 60 FPS is a performance target, not a frame-rate ceiling. Compare actual frame times and achieved FPS; do not interpret a result above 60 FPS as a problem.
+Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world. The prototype runs uncapped: VSync is disabled and the engine maximum-FPS setting is zero (unlimited). The optimization priority is memory reduction. Average FPS must remain at or above 60 as a hard minimum; do not spend effort chasing higher FPS once that requirement is met. Track memory use alongside average and maximum frame times.
 
 ## Geometry emission optimization
 
@@ -51,21 +51,22 @@ An experiment allocated maximum-capacity vertex, normal, color, and index buffer
 
 ## Runtime telemetry
 The prototype now displays and logs:
-- Current FPS and overall average / maximum frame time.
+- Current FPS and overall average / maximum frame time; average FPS must remain at least 60.
 - Separate startup, stationary, and travelling average / maximum frame times and sample counts. Startup ends after the initial chunk queue drains; subsequent frames are classified by camera movement input.
 - Loaded and queued chunks; total chunks built and released.
 - Average and maximum chunk build time.
 - Per-chunk stage timings: terrain sampler calls, geometry plus packed-buffer construction, ArrayMesh object creation, and `add_surface_from_arrays` mesh upload. Both average and maximum stage times are reported.
 - Cumulative generated cells, vertices, and triangles.
-- Change in Godot static-memory usage since launch.
+- Current and peak change in Godot static-memory usage since launch.
+- Estimated current and peak packed mesh payload for all loaded chunks.
 
-The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer. Stage timings isolate sampler-call duration from geometry/buffer work and mesh upload; they are instrumentation timings and include small timer overhead.
+The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Current loaded mesh payload is an estimate based on packed vertex (12 bytes), normal (12 bytes), color (16 bytes), and index (4 bytes) arrays for currently loaded chunks; it excludes driver/GPU allocation overhead. Peak loaded mesh payload records the highest simultaneously loaded estimate. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer. Stage timings isolate sampler-call duration from geometry/buffer work and mesh upload; they are instrumentation timings and include small timer overhead.
 
 ## Manual test protocol
 1. Run `scenes/terrain_renderer_prototype.tscn` with F6 in the normal Godot editor/runtime configuration. Record the machine, resolution, renderer, and display mode.
 2. Capture the initial startup period. Watch the pending-chunk queue drain and note any visible gaps or stalls.
 3. Leave the camera still for at least 60 seconds after the queue reaches zero. Record the overlay and the `TERRAIN_BENCHMARK` output.
-4. Move continuously with WASD across several chunk boundaries for at least two minutes. Rotate with Q/E and use Page Up/Page Down to vary camera height. Watch for gaps, repeated rebuilding, long frame times, and queue growth. The overlay and log now separate travelling frames from stationary frames.
+4. Move continuously with WASD across several chunk boundaries for at least two minutes. Rotate with Q/E and use Page Up/Page Down to vary camera height. Watch for gaps, repeated rebuilding, memory growth, long frame times, and queue growth. The overlay and log now separate travelling frames from stationary frames.
 5. Stop moving for 60 seconds. Confirm the queue drains and the loaded-chunk count stabilizes.
 6. Record the final overlay and log output. Compare idle, travel, and post-travel behavior.
 
@@ -78,3 +79,9 @@ The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vert
 
 ## Scope boundary
 This is measurement instrumentation and a repeatable manual test procedure only. It does not integrate the prototype with Meeples, discovery, mutations, or the live-world renderer. PR #57 remains draft until runtime results are reviewed.
+
+## Memory-first optimization baseline
+
+The mesh builder now releases its temporary packed geometry arrays and per-chunk height cache immediately after the completed ArrayMesh has accepted the surface data. Previously, those arrays remained referenced by the builder until the next chunk began, retaining a full chunk's CPU-side geometry after upload and overlapping with the next chunk's allocations. The builder records the packed mesh payload size before releasing those arrays.
+
+The renderer tracks estimated packed mesh payload for currently loaded chunks and its peak, subtracting a chunk's estimate when that chunk is released. It also records current and peak Godot static-memory deltas. These are separate measurements: the packed payload is a useful estimate of retained mesh data, while static memory is process-wide and does not include a reliable GPU/VRAM total. Validate memory after startup, during sustained travel, and after stopping to allow distant chunks to be released. Average FPS must remain >=60.

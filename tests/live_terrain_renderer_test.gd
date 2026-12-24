@@ -104,9 +104,10 @@ func _run() -> void:
 		_fail("Renderer did not maintain one visible location ring per live Meeple.")
 		return
 
-	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d base_brightness=%.2f circle_radius_m=%.2f" % [
+	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d locators=%d base_brightness=%.2f circle_radius_m=%.2f" % [
 		meeples.size(),
 		shader_count,
+		int(diagnostics["meeple_locator_count"]),
 		float(diagnostics["base_brightness"]),
 		float(diagnostics["meeple_light_radius_m"])
 	])

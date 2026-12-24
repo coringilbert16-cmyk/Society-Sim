@@ -34,6 +34,16 @@ var benchmark_frame_count := 0
 var benchmark_frame_time_sum_ms := 0.0
 var benchmark_max_frame_ms := 0.0
 var benchmark_start_memory_bytes := 0
+var benchmark_startup_complete := false
+var benchmark_startup_frames := 0
+var benchmark_startup_frame_sum_ms := 0.0
+var benchmark_startup_max_frame_ms := 0.0
+var benchmark_stationary_frames := 0
+var benchmark_stationary_frame_sum_ms := 0.0
+var benchmark_stationary_max_frame_ms := 0.0
+var benchmark_travel_frames := 0
+var benchmark_travel_frame_sum_ms := 0.0
+var benchmark_travel_max_frame_ms := 0.0
 var benchmark_hud_timer := 0.0
 var benchmark_label: Label
 
@@ -155,6 +165,7 @@ func _record_frame_sample(delta: float) -> void:
 	benchmark_frame_count += 1
 	benchmark_frame_time_sum_ms += frame_ms
 	benchmark_max_frame_ms = maxf(benchmark_max_frame_ms, frame_ms)
+	_record_phase_sample(frame_ms)
 	benchmark_hud_timer += delta
 	if benchmark_hud_timer >= 0.5:
 		benchmark_hud_timer = 0.0
@@ -162,6 +173,34 @@ func _record_frame_sample(delta: float) -> void:
 	if benchmark_report_timer >= BENCHMARK_REPORT_INTERVAL:
 		benchmark_report_timer = 0.0
 		_print_benchmark_summary()
+
+
+func _record_phase_sample(frame_ms: float) -> void:
+	if not benchmark_startup_complete:
+		benchmark_startup_frames += 1
+		benchmark_startup_frame_sum_ms += frame_ms
+		benchmark_startup_max_frame_ms = maxf(benchmark_startup_max_frame_ms, frame_ms)
+		if pending_chunks.is_empty() and total_chunks_built > 0:
+			benchmark_startup_complete = true
+		return
+	var travelling := (
+		Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A)
+		or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D)
+		or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_E)
+		or Input.is_key_pressed(KEY_PAGEUP) or Input.is_key_pressed(KEY_PAGEDOWN)
+	)
+	if travelling:
+		benchmark_travel_frames += 1
+		benchmark_travel_frame_sum_ms += frame_ms
+		benchmark_travel_max_frame_ms = maxf(benchmark_travel_max_frame_ms, frame_ms)
+	else:
+		benchmark_stationary_frames += 1
+		benchmark_stationary_frame_sum_ms += frame_ms
+		benchmark_stationary_max_frame_ms = maxf(benchmark_stationary_max_frame_ms, frame_ms)
+
+
+func _phase_average(sum_ms: float, frames: int) -> float:
+	return sum_ms / maxf(1.0, float(frames))
 
 
 func _update_benchmark_hud() -> void:
@@ -174,6 +213,9 @@ func _update_benchmark_hud() -> void:
 		+ "Chunks loaded/pending: %d / %d  |  built/released: %d / %d\n" % [loaded_chunks.size(), pending_chunks.size(), total_chunks_built, total_chunks_released]
 		+ "Mesh build avg/max: %.2f / %.2f ms\n" % [average_build_ms, float(max_build_usec) / 1000.0]
 		+ "Generated cells/vertices/triangles: %d / %d / %d\n" % [cell_count, vertex_count, triangle_count]
+		+ "Startup avg/max: %.2f / %.2f ms  (%d frames)\\n" % [_phase_average(benchmark_startup_frame_sum_ms, benchmark_startup_frames), benchmark_startup_max_frame_ms, benchmark_startup_frames]
+		+ "Stationary avg/max: %.2f / %.2f ms  (%d frames)\\n" % [_phase_average(benchmark_stationary_frame_sum_ms, benchmark_stationary_frames), benchmark_stationary_max_frame_ms, benchmark_stationary_frames]
+		+ "Travel avg/max: %.2f / %.2f ms  (%d frames)\\n" % [_phase_average(benchmark_travel_frame_sum_ms, benchmark_travel_frames), benchmark_travel_max_frame_ms, benchmark_travel_frames]
 		+ "Static memory change: %.1f MiB  |  elapsed: %.0f s" % [memory_delta_mb, benchmark_elapsed]
 	)
 
@@ -278,6 +320,7 @@ func _build_chunk(key: Vector2i) -> void:
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)
 		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var index_count := (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
 		vertex_count += count
-		triangle_count += int(count / 3.0)
+		triangle_count += int(index_count / 3)
 	chunk_count = loaded_chunks.size()

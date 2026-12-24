@@ -36,6 +36,19 @@ func _run() -> void:
 		if visual == null or not is_instance_valid(visual):
 			_fail("%s has no instantiated visual model." % meeple.name)
 			return
+		var model_diagnostics: Dictionary = meeple.call("get_model_diagnostics")
+		if str(model_diagnostics.get("source", "")) != "blender_glb":
+			_fail("%s is using %s instead of the committed Blender GLB." % [
+				meeple.name,
+				str(model_diagnostics.get("source", "unknown"))
+			])
+			return
+		if int(model_diagnostics.get("mesh_count", 0)) < 1:
+			_fail("%s loaded the Blender GLB without renderable mesh geometry." % meeple.name)
+			return
+		if not visual.is_visible_in_tree():
+			_fail("%s Blender visual root is not visible in the live scene tree." % meeple.name)
+			return
 		var mesh_nodes := visual.find_children("*", "MeshInstance3D", true, false)
 		var visible_mesh_count := 0
 		for mesh_variant in mesh_nodes:

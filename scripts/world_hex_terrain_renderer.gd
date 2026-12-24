@@ -2,6 +2,10 @@ extends Node3D
 ## Live camera-centred chunk renderer. World state and Meeple perception remain external.
 
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
+const GRASS_TEXTURE = preload("res://assets/terrain/grass.png")
+const DIRT_TEXTURE = preload("res://assets/terrain/dirt.png")
+const ROCK_TEXTURE = preload("res://assets/terrain/rock.png")
+const SNOW_TEXTURE = preload("res://assets/terrain/snow.png")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
 const LOAD_RADIUS_METRES := 110.0
@@ -65,6 +69,12 @@ shader_type spatial;
 render_mode cull_disabled, unshaded;
 varying vec3 world_position;
 varying vec4 vertex_tint;
+varying vec3 world_normal;
+uniform sampler2D grass_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D dirt_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D snow_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform float texture_scale = 1.0;
 uniform int meeple_count = 0;
 uniform float base_brightness = 0.85;
 uniform float vision_brightness = 1.0;
@@ -74,6 +84,7 @@ uniform vec4 meeple_vision[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vertex_tint = COLOR;
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 void fragment() {
 	float brightness = base_brightness;
@@ -97,16 +108,41 @@ void fragment() {
 			}
 		}
 	}
+	vec3 blend_weights = pow(abs(normalize(world_normal)), vec3(4.0));
+	blend_weights /= max(dot(blend_weights, vec3(1.0)), 0.0001);
+	vec2 uv_x = world_position.zy * texture_scale;
+	vec2 uv_y = world_position.xz * texture_scale;
+	vec2 uv_z = world_position.xy * texture_scale;
 	vec3 terrain_rgb = max(vertex_tint.rgb, vec3(0.0));
-	float luminance = dot(terrain_rgb, vec3(0.299, 0.587, 0.114));
-	vec3 vibrant_color = mix(vec3(luminance), terrain_rgb, 1.22);
-	vibrant_color = pow(vibrant_color, vec3(0.90));
-	ALBEDO = vibrant_color * brightness;
+	vec3 sampled_texture;
+	if (terrain_rgb.r > 0.82 && terrain_rgb.g > 0.84 && terrain_rgb.b > 0.86) {
+		sampled_texture = texture(snow_texture, uv_x).rgb * blend_weights.x
+			+ texture(snow_texture, uv_y).rgb * blend_weights.y
+			+ texture(snow_texture, uv_z).rgb * blend_weights.z;
+	} else if (terrain_rgb.g > terrain_rgb.r * 1.15 && terrain_rgb.g > terrain_rgb.b * 1.3) {
+		sampled_texture = texture(grass_texture, uv_x).rgb * blend_weights.x
+			+ texture(grass_texture, uv_y).rgb * blend_weights.y
+			+ texture(grass_texture, uv_z).rgb * blend_weights.z;
+	} else if (terrain_rgb.r > terrain_rgb.g * 1.15 && terrain_rgb.g > terrain_rgb.b * 1.05) {
+		sampled_texture = texture(dirt_texture, uv_x).rgb * blend_weights.x
+			+ texture(dirt_texture, uv_y).rgb * blend_weights.y
+			+ texture(dirt_texture, uv_z).rgb * blend_weights.z;
+	} else {
+		sampled_texture = texture(rock_texture, uv_x).rgb * blend_weights.x
+			+ texture(rock_texture, uv_y).rgb * blend_weights.y
+			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
+	}
+	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness;
 	ROUGHNESS = 1.0;
 }
 """
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = shader
+	terrain_material.set_shader_parameter("grass_texture", GRASS_TEXTURE)
+	terrain_material.set_shader_parameter("dirt_texture", DIRT_TEXTURE)
+	terrain_material.set_shader_parameter("rock_texture", ROCK_TEXTURE)
+	terrain_material.set_shader_parameter("snow_texture", SNOW_TEXTURE)
+	terrain_material.set_shader_parameter("texture_scale", 1.0)
 	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
 	terrain_material.set_shader_parameter("vision_brightness", VISION_BRIGHTNESS)
 	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)

@@ -148,7 +148,7 @@ func _sync_meeple_locators(sources: Array) -> void:
 			ring_mesh.inner_radius = 0.62
 			ring_mesh.outer_radius = 0.72
 			ring.mesh = ring_mesh
-			ring.rotation_degrees.x = 90.0
+			# TorusMesh is horizontal (XZ plane) by default; keep it flat for the overhead camera.
 			var marker_material := StandardMaterial3D.new()
 			marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			marker_material.albedo_color = Color(1.0, 0.82, 0.05)

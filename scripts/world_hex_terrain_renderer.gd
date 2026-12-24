@@ -4,10 +4,10 @@ extends Node3D
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
-const LOAD_RADIUS_METRES := 100.0
-const RETAIN_RADIUS_METRES := 118.0
-const MID_LOD_START_METRES := 58.0
-const FAR_LOD_START_METRES := 80.0
+const LOAD_RADIUS_METRES := 55.0
+const RETAIN_RADIUS_METRES := 68.0
+const MID_LOD_START_METRES := 32.0
+const FAR_LOD_START_METRES := 44.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
@@ -32,7 +32,6 @@ var total_chunks_released := 0
 var total_mesh_payload_bytes := 0
 var peak_mesh_payload_bytes := 0
 var max_build_step_usec := 0
-var meeple_locators: Dictionary = {}
 
 
 func configure(camera: Camera3D, sampler: Callable, illumination_provider: Callable) -> void:
@@ -126,76 +125,6 @@ func _update_illumination() -> void:
 	terrain_material.set_shader_parameter("meeple_count", count)
 	terrain_material.set_shader_parameter("meeple_positions", positions)
 	terrain_material.set_shader_parameter("meeple_vision", vision)
-	_sync_meeple_locators(sources)
-
-
-func _sync_meeple_locators(sources: Array) -> void:
-	var seen: Dictionary = {}
-	for source_variant in sources:
-		var source: Dictionary = source_variant
-		var meeple := source.get("node") as Node3D
-		if meeple == null or not is_instance_valid(meeple):
-			continue
-		var instance_id := meeple.get_instance_id()
-		seen[instance_id] = true
-		var locator := meeple_locators.get(instance_id) as Node3D
-		if locator == null or not is_instance_valid(locator):
-			locator = Node3D.new()
-			locator.name = "MeepleLocator_%s" % meeple.name
-			add_child(locator)
-			var marker_material := StandardMaterial3D.new()
-			marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			marker_material.albedo_color = Color(1.0, 0.82, 0.05)
-			marker_material.emission_enabled = true
-			marker_material.emission = Color(1.0, 0.72, 0.02)
-			marker_material.emission_energy_multiplier = 2.0
-
-			# Use a solid, flat cylinder instead of a TorusMesh. This avoids
-			# primitive-orientation ambiguity and remains obvious at game-camera distance.
-			var ground_marker := MeshInstance3D.new()
-			ground_marker.name = "GroundMarker"
-			var marker_mesh := CylinderMesh.new()
-			marker_mesh.top_radius = 0.95
-			marker_mesh.bottom_radius = 0.95
-			marker_mesh.height = 0.08
-			marker_mesh.radial_segments = 24
-			ground_marker.mesh = marker_mesh
-			ground_marker.material_override = marker_material
-			ground_marker.position.y = 0.08
-			locator.add_child(ground_marker)
-
-			# A tall beacon makes the location unmistakable while the Meeple model
-			# visibility issue is being isolated.
-			var beacon := MeshInstance3D.new()
-			beacon.name = "VisibilityBeacon"
-			var beacon_mesh := CylinderMesh.new()
-			beacon_mesh.top_radius = 0.10
-			beacon_mesh.bottom_radius = 0.10
-			beacon_mesh.height = 3.0
-			beacon_mesh.radial_segments = 8
-			beacon.mesh = beacon_mesh
-			beacon.material_override = marker_material
-			beacon.position.y = 1.65
-			locator.add_child(beacon)
-
-			var beacon_top := MeshInstance3D.new()
-			beacon_top.name = "BeaconTop"
-			var beacon_top_mesh := SphereMesh.new()
-			beacon_top_mesh.radius = 0.32
-			beacon_top_mesh.height = 0.64
-			beacon_top.mesh = beacon_top_mesh
-			beacon_top.material_override = marker_material
-			beacon_top.position.y = 3.25
-			locator.add_child(beacon_top)
-			meeple_locators[instance_id] = locator
-		locator.global_position = meeple.global_position
-	for instance_id_variant in meeple_locators.keys():
-		var instance_id: int = instance_id_variant
-		if not seen.has(instance_id):
-			var old_locator := meeple_locators[instance_id] as Node3D
-			if is_instance_valid(old_locator):
-				old_locator.queue_free()
-			meeple_locators.erase(instance_id)
 
 
 func _lod_step(distance_metres: float) -> int:
@@ -327,7 +256,6 @@ func get_diagnostics() -> Dictionary:
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
 		"base_brightness": BASE_BRIGHTNESS,
 		"meeple_light_radius_m": MEEPLE_LIGHT_RADIUS,
-		"meeple_locator_count": meeple_locators.size()
 	}
 
 

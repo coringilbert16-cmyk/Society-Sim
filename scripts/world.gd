@@ -409,6 +409,7 @@ func _record_performance_sample(metric_name: String, elapsed_usec: int) -> void:
 	metric["last_usec"] = elapsed_usec
 	metric["max_usec"] = maxi(int(metric["max_usec"]), elapsed_usec)
 	metric["total_usec"] = int(metric["total_usec"]) + elapsed_usec
+	metric["samples"] = int(metric["samples"]) + 1
 	performance_metrics[metric_name] = metric
 
 

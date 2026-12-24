@@ -20,9 +20,14 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
 
+window/vsync/vsync_mode=0
 window/size/viewport_width=1440
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"
+
+[application]
+
+run/max_fps=0
 
 [rendering]
 

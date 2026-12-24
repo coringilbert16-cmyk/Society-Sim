@@ -3,6 +3,9 @@
 ## Purpose
 Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world.
 
+## Per-cell geometry allocation optimization
+The builder now uses a constant six-direction corner table instead of calculating six trigonometric corner positions and allocating a packed corner array for every cell. It also removes the per-cell packed neighbor-height array; cached neighbor heights are read directly when side faces are emitted. Terrain geometry, cell dimensions, materials, and chunk size are unchanged. Compare the same stationary/travel benchmark and inspect the stage timings to determine whether geometry/buffer construction improved.
+
 ## Mesh construction optimization
 The builder now uses indexed geometry. Each hex top has seven shared vertices (one center and six corners) for its six fan triangles; each side quad uses four vertices shared by its two triangles. Normals and colors remain separate at face boundaries so hard edges and material differences are preserved. The test checks vertex reuse, complete triangles, and index bounds.
 

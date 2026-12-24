@@ -6,8 +6,10 @@ const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const SEED := 481516
 const CELLS_PER_CHUNK := 48
-const LOAD_RADIUS_METRES := 58.0
-const RETAIN_RADIUS_METRES := 76.0
+const LOAD_RADIUS_METRES := 100.0
+const RETAIN_RADIUS_METRES := 118.0
+const MID_LOD_START_METRES := 58.0
+const FAR_LOD_START_METRES := 80.0
 const FRUSTUM_PREFETCH_MARGIN_METRES := 18.0
 const STREAM_INTERVAL := 0.25
 const CHUNK_BUILD_BUDGET_USEC := 5000
@@ -19,6 +21,8 @@ var generator: RefCounted
 var builder: RefCounted
 var loaded_chunks: Dictionary = {}
 var chunk_mesh_payload_bytes: Dictionary = {}
+var chunk_lod_steps: Dictionary = {}
+var active_chunk_lod_step := 1
 var loaded_mesh_payload_bytes := 0
 var peak_loaded_mesh_payload_bytes := 0
 var peak_static_memory_bytes := 0
@@ -83,7 +87,7 @@ func _ready() -> void:
 	benchmark_start_memory_bytes = OS.get_static_memory_usage()
 	peak_static_memory_bytes = benchmark_start_memory_bytes
 	_refresh_streaming()
-	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " frustum_prefetch_margin_m=", FRUSTUM_PREFETCH_MARGIN_METRES, " chunk_cells=", CELLS_PER_CHUNK)
+	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " lod_ranges_m=0-58:1x,58-80:2x,80-100:4x", " frustum_prefetch_margin_m=", FRUSTUM_PREFETCH_MARGIN_METRES, " chunk_cells=", CELLS_PER_CHUNK)
 
 
 func _setup_environment() -> void:
@@ -265,7 +269,7 @@ func _record_phase_sample(frame_ms: float) -> void:
 		benchmark_stationary_max_frame_ms = maxf(benchmark_stationary_max_frame_ms, frame_ms)
 
 
-func _phase_average(sum_ms: float, frames: int) -> float:
+func _count_lod_chunks(step: int) -> int:\n\tvar count := 0\n\tfor value in chunk_lod_steps.values():\n\t\tif int(value) == step:\n\t\t\tcount += 1\n\treturn count\n\n\nfunc _lod_step_for_distance(distance: float) -> int:\n\tif distance < MID_LOD_START_METRES:\n\t\treturn 1\n\tif distance < FAR_LOD_START_METRES:\n\t\treturn 2\n\treturn 4\n\n\nfunc _phase_average(sum_ms: float, frames: int) -> float:
 	return sum_ms / maxf(1.0, float(frames))
 
 

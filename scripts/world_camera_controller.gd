@@ -48,9 +48,12 @@ func setup(
 	world_camera.fov = 48.0
 	# Keep the camera at the rig's elevated world position. look_at_from_position()
 	# would move this child camera to the world origin, below the terrain surface.
+	# Attach the camera first so look_at() uses its final world position.
+	# Calling look_at() before parenting aims from the origin and can point the
+	# elevated camera away from the Meeples and terrain.
+	camera_pivot.add_child(world_camera)
 	world_camera.look_at(Vector3(0.0, 12.0, 0.0), Vector3.UP)
 	world_camera.current = true
-	camera_pivot.add_child(world_camera)
 
 
 func get_camera() -> Camera3D:

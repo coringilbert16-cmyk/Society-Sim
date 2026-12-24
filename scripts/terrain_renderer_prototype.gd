@@ -1,5 +1,5 @@
 extends Node3D
-## Isolated camera-centred terrain streaming prototype. No Meeples or live-world systems.
+## Isolated camera-centred terrain streaming prototype with runtime benchmark telemetry.
 
 const GENERATOR = preload("res://scripts/world_terrain_generator.gd")
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
@@ -12,6 +12,7 @@ const STREAM_INTERVAL := 0.25
 const CHUNKS_PER_FRAME := 1
 const CAMERA_MOVE_SPEED := 24.0
 const CAMERA_VERTICAL_SPEED := 18.0
+const BENCHMARK_REPORT_INTERVAL := 30.0
 
 var generator: RefCounted
 var builder: RefCounted
@@ -23,8 +24,18 @@ var cell_count := 0
 var vertex_count := 0
 var triangle_count := 0
 var build_usec := 0
+var max_build_usec := 0
 var total_chunks_built := 0
 var total_chunks_released := 0
+
+var benchmark_elapsed := 0.0
+var benchmark_report_timer := 0.0
+var benchmark_frame_count := 0
+var benchmark_frame_time_sum_ms := 0.0
+var benchmark_max_frame_ms := 0.0
+var benchmark_start_memory_bytes := 0
+var benchmark_hud_timer := 0.0
+var benchmark_label: Label
 
 var camera_rig: Node3D
 var prototype_camera: Camera3D
@@ -38,6 +49,8 @@ func _ready() -> void:
 	builder = BUILDER.new()
 	_setup_environment()
 	_setup_camera()
+	_setup_benchmark_hud()
+	benchmark_start_memory_bytes = OS.get_static_memory_usage()
 	_refresh_streaming()
 	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " chunk_cells=", CELLS_PER_CHUNK)
 
@@ -77,6 +90,22 @@ func _setup_camera() -> void:
 	camera_pitch = camera_rig.rotation.x
 
 
+func _setup_benchmark_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "BenchmarkOverlay"
+	add_child(layer)
+	benchmark_label = Label.new()
+	benchmark_label.position = Vector2(14.0, 14.0)
+	benchmark_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	benchmark_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 1.0))
+	benchmark_label.add_theme_constant_override("shadow_offset_x", 2)
+	benchmark_label.add_theme_constant_override("shadow_offset_y", 2)
+	benchmark_label.add_theme_constant_override("outline_size", 4)
+	benchmark_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 1.0))
+	layer.add_child(benchmark_label)
+	benchmark_label.text = "Terrain benchmark starting..."
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -91,6 +120,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_record_frame_sample(delta)
 	var movement := Vector3.ZERO
 	if Input.is_key_pressed(KEY_W):
 		movement.z -= 1.0
@@ -116,6 +146,58 @@ func _process(delta: float) -> void:
 		stream_timer = 0.0
 		_refresh_streaming()
 	_process_pending_chunks()
+
+
+func _record_frame_sample(delta: float) -> void:
+	var frame_ms := delta * 1000.0
+	benchmark_elapsed += delta
+	benchmark_report_timer += delta
+	benchmark_frame_count += 1
+	benchmark_frame_time_sum_ms += frame_ms
+	benchmark_max_frame_ms = maxf(benchmark_max_frame_ms, frame_ms)
+	benchmark_hud_timer += delta
+	if benchmark_hud_timer >= 0.5:
+		benchmark_hud_timer = 0.0
+		_update_benchmark_hud()
+	if benchmark_report_timer >= BENCHMARK_REPORT_INTERVAL:
+		benchmark_report_timer = 0.0
+		_print_benchmark_summary()
+
+
+func _update_benchmark_hud() -> void:
+	var average_frame_ms := benchmark_frame_time_sum_ms / maxf(1.0, float(benchmark_frame_count))
+	var average_build_ms := float(build_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0
+	var memory_delta_mb := float(OS.get_static_memory_usage() - benchmark_start_memory_bytes) / 1048576.0
+	benchmark_label.text = (
+		"TERRAIN PERFORMANCE  |  WASD move, Q/E rotate, PgUp/PgDn height\n"
+		+ "FPS: %d  |  frame avg/max: %.2f / %.2f ms\n" % [Engine.get_frames_per_second(), average_frame_ms, benchmark_max_frame_ms]
+		+ "Chunks loaded/pending: %d / %d  |  built/released: %d / %d\n" % [loaded_chunks.size(), pending_chunks.size(), total_chunks_built, total_chunks_released]
+		+ "Mesh build avg/max: %.2f / %.2f ms\n" % [average_build_ms, float(max_build_usec) / 1000.0]
+		+ "Generated cells/vertices/triangles: %d / %d / %d\n" % [cell_count, vertex_count, triangle_count]
+		+ "Static memory change: %.1f MiB  |  elapsed: %.0f s" % [memory_delta_mb, benchmark_elapsed]
+	)
+
+
+func _print_benchmark_summary() -> void:
+	var average_frame_ms := benchmark_frame_time_sum_ms / maxf(1.0, float(benchmark_frame_count))
+	var average_build_ms := float(build_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0
+	var memory_delta_mb := float(OS.get_static_memory_usage() - benchmark_start_memory_bytes) / 1048576.0
+	print(
+		"TERRAIN_BENCHMARK elapsed_s=", snappedf(benchmark_elapsed, 0.1),
+		" fps=", Engine.get_frames_per_second(),
+		" avg_frame_ms=", snappedf(average_frame_ms, 0.01),
+		" max_frame_ms=", snappedf(benchmark_max_frame_ms, 0.01),
+		" loaded_chunks=", loaded_chunks.size(),
+		" pending_chunks=", pending_chunks.size(),
+		" chunks_built=", total_chunks_built,
+		" chunks_released=", total_chunks_released,
+		" avg_build_ms=", snappedf(average_build_ms, 0.01),
+		" max_build_ms=", snappedf(float(max_build_usec) / 1000.0, 0.01),
+		" cells_generated=", cell_count,
+		" vertices_generated=", vertex_count,
+		" triangles_generated=", triangle_count,
+		" static_memory_delta_mb=", snappedf(memory_delta_mb, 0.1)
+	)
 
 
 func _refresh_streaming() -> void:
@@ -189,7 +271,9 @@ func _build_chunk(key: Vector2i) -> void:
 	add_child(instance)
 	loaded_chunks[key] = instance
 	total_chunks_built += 1
-	build_usec += Time.get_ticks_usec() - started
+	var chunk_build_usec := Time.get_ticks_usec() - started
+	build_usec += chunk_build_usec
+	max_build_usec = maxi(max_build_usec, chunk_build_usec)
 	cell_count += cells.size()
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)

@@ -19,7 +19,10 @@ func _initialize() -> void:
 	b.configure(481516)
 	_check(is_equal_approx(a.sample_height(center.x, center.y), b.sample_height(center.x, center.y)), "same seed yields deterministic terrain samples")
 	var cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
-	var mesh: ArrayMesh = BUILDER.new().build_chunk(cells, Callable(a, "sample_height"))
+	var builder: RefCounted = BUILDER.new()
+	var mesh: ArrayMesh = builder.build_chunk(cells, Callable(a, "sample_height"))
+	_check(builder.last_vertex_capacity == cells.size() * 31, "vertex buffers preallocate the proven per-cell maximum")
+	_check(builder.last_index_capacity == cells.size() * 54, "index buffers preallocate the proven per-cell maximum")
 	_check(mesh.get_surface_count() == 1, "cells combine into one mesh surface")
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)

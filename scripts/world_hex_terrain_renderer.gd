@@ -12,6 +12,7 @@ const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
 const BASE_BRIGHTNESS := 1.0
+const VISION_BRIGHTNESS := 1.35
 const MEEPLE_LIGHT_RADIUS := 5.0
 
 var world_camera: Camera3D
@@ -66,6 +67,7 @@ varying vec3 world_position;
 varying vec4 terrain_color;
 uniform int meeple_count = 0;
 uniform float base_brightness = 1.0;
+uniform float vision_brightness = 1.35;
 uniform float meeple_light_radius = 5.0;
 uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
@@ -90,7 +92,7 @@ void fragment() {
 			vec2 direction = normalize(meeple_vision[i].xy);
 			float facing_dot = dot(direction, normalize(offset));
 			if (facing_dot >= meeple_vision[i].w) {
-				brightness = 1.0;
+				brightness = max(brightness, vision_brightness);
 				break;
 			}
 		}
@@ -102,6 +104,7 @@ void fragment() {
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = shader
 	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
+	terrain_material.set_shader_parameter("vision_brightness", VISION_BRIGHTNESS)
 	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)
 
 
@@ -260,6 +263,7 @@ func get_diagnostics() -> Dictionary:
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
 		"base_brightness": BASE_BRIGHTNESS,
+		"vision_brightness": VISION_BRIGHTNESS,
 		"meeple_light_radius_m": MEEPLE_LIGHT_RADIUS,
 	}
 

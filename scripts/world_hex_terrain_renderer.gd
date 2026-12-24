@@ -65,6 +65,8 @@ render_mode cull_disabled;
 varying vec3 world_position;
 varying vec4 terrain_color;
 uniform int meeple_count = 0;
+uniform float base_brightness = 0.85;
+uniform float meeple_light_radius = 0.5;
 uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
 void vertex() {
@@ -72,14 +74,14 @@ void vertex() {
 	terrain_color = CUSTOM0;
 }
 void fragment() {
-	float brightness = 0.85;
+	float brightness = base_brightness;
 	for (int i = 0; i < 100; i++) {
 		if (i >= meeple_count) {
 			break;
 		}
 		vec2 offset = world_position.xz - meeple_positions[i].xy;
 		float distance_to_meeple = length(offset);
-		if (distance_to_meeple <= 0.5) {
+		if (distance_to_meeple <= meeple_light_radius) {
 			brightness = 1.0;
 			break;
 		}

@@ -14,21 +14,40 @@ const CORNER_OFFSETS := [
 	Vector2(-0.5, -0.8660254037844386),
 	Vector2(0.5, -0.8660254037844386),
 ]
+# Per cell: 7 top vertices + at most 6 * 4 side vertices; 18 top
+# indices + at most 6 * 6 side indices.
+const MAX_VERTICES_PER_CELL := 31
+const MAX_INDICES_PER_CELL := 54
 var height_cache: Dictionary = {}
 var last_height_sampling_usec := 0
 var last_geometry_buffer_usec := 0
 var last_mesh_creation_usec := 0
 var last_mesh_upload_usec := 0
+var last_vertex_capacity := 0
+var last_index_capacity := 0
 var _height_sampling_usec := 0
+var _vertex_cursor := 0
+var _index_cursor := 0
 
 
 func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 	height_cache.clear()
 	_height_sampling_usec = 0
+	_vertex_cursor = 0
+	_index_cursor = 0
+	var capacity := cells.size()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var vertex_capacity := capacity * MAX_VERTICES_PER_CELL
+	var index_capacity := capacity * MAX_INDICES_PER_CELL
+	vertices.resize(vertex_capacity)
+	normals.resize(vertex_capacity)
+	colors.resize(vertex_capacity)
+	indices.resize(index_capacity)
+	last_vertex_capacity = vertex_capacity
+	last_index_capacity = index_capacity
 	var geometry_started := Time.get_ticks_usec()
 	for cell in cells:
 		var center: Vector2 = GRID.cell_center(cell)
@@ -39,16 +58,13 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			var adjacent_height := _height(cell + offset, sampler)
 			max_step = maxf(max_step, absf(top - adjacent_height))
 		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
-		# Reuse constant corner directions; avoid allocating temporary per-cell arrays.
-		var top_center_index := _append_vertex(vertices, normals, colors, Vector3(center.x, top, center.y), Vector3.UP, top_color)
+		var top_center_index := _write_vertex(vertices, normals, colors, Vector3(center.x, top, center.y), Vector3.UP, top_color)
 		var top_corner_indices: Array[int] = []
 		for corner_offset in CORNER_OFFSETS:
 			var corner_position := Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius)
-			top_corner_indices.append(_append_vertex(vertices, normals, colors, corner_position, Vector3.UP, top_color))
+			top_corner_indices.append(_write_vertex(vertices, normals, colors, corner_position, Vector3.UP, top_color))
 		for i in range(6):
-			indices.append(top_center_index)
-			indices.append(top_corner_indices[(i + 1) % 6])
-			indices.append(top_corner_indices[i])
+			_write_triangle(indices, top_center_index, top_corner_indices[(i + 1) % 6], top_corner_indices[i])
 		for edge in range(6):
 			var lower := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], sampler)
 			if lower >= top - 0.0001:
@@ -64,7 +80,12 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			var bottom_b := Vector3(b_x, lower + FACE_INSET, b_z)
 			var upper_a := Vector3(a_x, top - FACE_INSET, a_z)
 			var upper_b := Vector3(b_x, top - FACE_INSET, b_z)
-			_quad(vertices, normals, colors, indices, bottom_a, upper_a, upper_b, bottom_b, normal, _side_color(top, lower))
+			_write_quad(vertices, normals, colors, indices, bottom_a, upper_a, upper_b, bottom_b, normal, _side_color(top, lower))
+	# Trim the preallocated buffers to the geometry actually emitted.
+	vertices.resize(_vertex_cursor)
+	normals.resize(_vertex_cursor)
+	colors.resize(_vertex_cursor)
+	indices.resize(_index_cursor)
 	last_geometry_buffer_usec = Time.get_ticks_usec() - geometry_started - _height_sampling_usec
 	last_height_sampling_usec = _height_sampling_usec
 	var arrays := []
@@ -121,24 +142,27 @@ func _rock_color(height: float) -> Color:
 	return Color(0.43, 0.46, 0.45) * band
 
 
-func _append_vertex(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, position: Vector3, normal: Vector3, color: Color) -> int:
-	var index := v.size()
-	v.append(position)
-	n.append(normal)
-	c.append(color)
+func _write_vertex(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, position: Vector3, normal: Vector3, color: Color) -> int:
+	var index := _vertex_cursor
+	v[index] = position
+	n[index] = normal
+	c[index] = color
+	_vertex_cursor += 1
 	return index
 
 
-func _quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:
-	# Four vertices are shared by both triangles of this side quad.
-	var base := v.size()
-	_append_vertex(v, n, c, a, normal, color)
-	_append_vertex(v, n, c, b, normal, color)
-	_append_vertex(v, n, c, d, normal, color)
-	_append_vertex(v, n, c, e, normal, color)
-	ix.append(base)
-	ix.append(base + 1)
-	ix.append(base + 2)
-	ix.append(base)
-	ix.append(base + 2)
-	ix.append(base + 3)
+func _write_triangle(ix: PackedInt32Array, a: int, b: int, c: int) -> void:
+	ix[_index_cursor] = a
+	ix[_index_cursor + 1] = b
+	ix[_index_cursor + 2] = c
+	_index_cursor += 3
+
+
+func _write_quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:
+	var base := _vertex_cursor
+	_write_vertex(v, n, c, a, normal, color)
+	_write_vertex(v, n, c, b, normal, color)
+	_write_vertex(v, n, c, d, normal, color)
+	_write_vertex(v, n, c, e, normal, color)
+	_write_triangle(ix, base, base + 1, base + 2)
+	_write_triangle(ix, base, base + 2, base + 3)

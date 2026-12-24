@@ -22,6 +22,9 @@ func _run() -> void:
 	if camera == null or not is_instance_valid(camera) or not camera.current:
 		_fail("The live world has no active shared camera.")
 		return
+	if camera.global_basis.z.y < 0.1:
+		_fail("The shared camera is not angled downward toward the world; its initial look_at setup may have failed.")
+		return
 	if camera.global_position.distance_to(Vector3(0.0, 78.0, 105.0)) > 0.001:
 		_fail("The shared camera is not at its elevated rig position; it may be below the terrain.")
 		return

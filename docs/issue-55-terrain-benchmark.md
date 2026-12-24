@@ -1,0 +1,32 @@
+# Issue #55 — Stage 2 prototype performance benchmark
+
+## Purpose
+Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world.
+
+## Runtime telemetry
+The prototype now displays and logs:
+- Current FPS and average / maximum frame time since launch.
+- Loaded and queued chunks; total chunks built and released.
+- Average and maximum chunk build time.
+- Cumulative generated cells, vertices, and triangles.
+- Change in Godot static-memory usage since launch.
+
+The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals.
+
+## Manual test protocol
+1. Run `scenes/terrain_renderer_prototype.tscn` with F6 in the normal Godot editor/runtime configuration. Record the machine, resolution, renderer, and display mode.
+2. Capture the initial startup period. Watch the pending-chunk queue drain and note any visible gaps or stalls.
+3. Leave the camera still for at least 60 seconds after the queue reaches zero. Record the overlay and the `TERRAIN_BENCHMARK` output.
+4. Move continuously with WASD across several chunk boundaries for at least two minutes. Rotate with Q/E and use Page Up/Page Down to vary camera height. Watch for gaps, repeated rebuilding, long frame times, and queue growth.
+5. Stop moving for 60 seconds. Confirm the queue drains and the loaded-chunk count stabilizes.
+6. Record the final overlay and log output. Compare idle, travel, and post-travel behavior.
+
+## Interpretation
+- Startup generation and steady-state rendering must be assessed separately.
+- A temporary queue during travel is expected; sustained queue growth while the camera is stopped is not.
+- The maximum frame time helps expose single-frame chunk-build hitches that average FPS can hide.
+- The current one-chunk-per-frame limit is a benchmark variable; do not tune it until measurements exist.
+- Do not add LOD or change the 48×48 axial chunk candidate solely on intuition. Use measured frame/build costs and observed terrain quality.
+
+## Scope boundary
+This is measurement instrumentation and a repeatable manual test procedure only. It does not integrate the prototype with Meeples, discovery, mutations, or the live-world renderer. PR #57 remains draft until runtime results are reviewed.

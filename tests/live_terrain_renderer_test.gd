@@ -25,6 +25,11 @@ func _run() -> void:
 	if camera.global_position.distance_to(Vector3(0.0, 78.0, 105.0)) > 0.001:
 		_fail("The shared camera is not at its elevated rig position; it may be below the terrain.")
 		return
+	var expected_view_direction := (Vector3(0.0, 12.0, 0.0) - camera.global_position).normalized()
+	var actual_view_direction := -camera.global_basis.z
+	if actual_view_direction.dot(expected_view_direction) < 0.999:
+		_fail("The shared camera is not aimed from its elevated position toward the world target.")
+		return
 	var any_meeple_in_frustum := false
 
 	for meeple_variant in meeples:

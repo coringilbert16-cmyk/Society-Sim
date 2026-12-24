@@ -149,9 +149,12 @@ func _run() -> void:
 		if locator == null:
 			_fail("Renderer did not create a visible location ring for %s." % meeple.name)
 			return
-		var expected_locator_position := meeple.global_position + Vector3(0.0, 0.06, 0.0)
+		var expected_locator_position := meeple.global_position
 		if locator.global_position.distance_to(expected_locator_position) > 0.001:
-			_fail("Location ring for %s does not follow its live Meeple position." % meeple.name)
+			_fail("Location marker for %s does not follow its live Meeple position." % meeple.name)
+			return
+		if locator.get_node_or_null("GroundMarker") == null or locator.get_node_or_null("VisibilityBeacon") == null:
+			_fail("Renderer did not create the ground marker and tall visibility beacon for %s." % meeple.name)
 			return
 
 	var diagnostics: Dictionary = renderer.call("get_diagnostics")

@@ -321,7 +321,7 @@ func get_model_diagnostics() -> Dictionary:
 				continue
 			if mesh_instance.is_visible_in_tree():
 				visible_mesh_count += 1
-			var world_bounds: AABB = mesh_instance.get_aabb().transformed(mesh_instance.global_transform)
+			var world_bounds := _get_mesh_world_bounds(mesh_instance)
 			if not has_mesh_bounds:
 				mesh_bounds = world_bounds
 				has_mesh_bounds = true
@@ -338,6 +338,23 @@ func get_model_diagnostics() -> Dictionary:
 		"world_bounds_size": mesh_bounds.size if has_mesh_bounds else Vector3.ZERO,
 		"world_bounds_center": mesh_bounds.get_center() if has_mesh_bounds else Vector3.ZERO
 	}
+
+
+func _get_mesh_world_bounds(mesh_instance: MeshInstance3D) -> AABB:
+	var local_bounds: AABB = mesh_instance.get_aabb()
+	var world_transform: Transform3D = mesh_instance.global_transform
+	var first_corner := world_transform * local_bounds.position
+	var world_bounds := AABB(first_corner, Vector3.ZERO)
+	for x in [0, 1]:
+		for y in [0, 1]:
+			for z in [0, 1]:
+				var corner := local_bounds.position + Vector3(
+					local_bounds.size.x * float(x),
+					local_bounds.size.y * float(y),
+					local_bounds.size.z * float(z)
+				)
+				world_bounds = world_bounds.expand(world_transform * corner)
+	return world_bounds
 
 
 func _create_fallback_appearance() -> Node3D:

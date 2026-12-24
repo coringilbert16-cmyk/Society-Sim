@@ -3,6 +3,10 @@
 ## Purpose
 Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world.
 
+## Geometry emission optimization
+
+The current optimization removes the temporary per-cell top-corner index Array and inlines vertex/index emission for hex tops and exposed side quads. It preserves the same indexed topology, vertex order, normals, colors, face inset, and exposed-wall rules. The goal is to reduce GDScript helper dispatch and per-cell temporary allocation in the measured geometry/buffer stage. Benchmark against the clean append-based baseline before retaining further optimization work.
+
 ## Per-cell geometry allocation optimization
 The builder now uses a constant six-direction corner table instead of calculating six trigonometric corner positions and allocating a packed corner array for every cell. It also removes the per-cell packed neighbor-height array; cached neighbor heights are read directly when side faces are emitted. Terrain geometry, cell dimensions, materials, and chunk size are unchanged. Compare the same stationary/travel benchmark and inspect the stage timings to determine whether geometry/buffer construction improved.
 

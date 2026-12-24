@@ -395,8 +395,8 @@ func _refresh_streaming() -> void:
 	# Rebuild chunks when their distance-selected detail tier changes.
 	for key_variant in loaded_chunks.keys():
 		var key: Vector2i = key_variant
-		var center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
-		var center: Vector2 = GRID.cell_center(center_cell)
+		var lod_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
+		var center: Vector2 = GRID.cell_center(lod_center_cell)
 		var distance := center.distance_to(Vector2(camera_position.x, camera_position.z))
 		var desired_step := _lod_step_for_distance(distance)
 		if int(chunk_lod_steps.get(key, 1)) != desired_step:

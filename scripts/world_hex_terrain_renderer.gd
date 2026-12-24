@@ -62,7 +62,7 @@ func _create_shared_material() -> void:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, unshaded;
 varying vec3 world_position;
 varying vec4 terrain_color;
 uniform int meeple_count = 0;

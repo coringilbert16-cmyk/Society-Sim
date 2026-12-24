@@ -158,6 +158,16 @@ func _run() -> void:
 	if grass_color.g < 0.85 or grass_color.r < 0.65 or grass_color.b > 0.35:
 		_fail("Grass terrain must use a bright yellow-green color.")
 		return
+	var test_cells: Array[Vector2i] = [Vector2i.ZERO]
+	var test_mesh: ArrayMesh = terrain_builder.call("build_chunk", test_cells, func(_x: float, _z: float) -> float: return 1.0)
+	if test_mesh == null or test_mesh.get_surface_count() != 1:
+		_fail("Terrain builder did not produce the expected test mesh surface.")
+		return
+	var test_arrays: Array = test_mesh.surface_get_arrays(0)
+	var mesh_colors: PackedColorArray = test_arrays[Mesh.ARRAY_COLOR]
+	if mesh_colors.is_empty() or mesh_colors[0].g < 0.85 or mesh_colors[0].r < 0.65 or mesh_colors[0].b > 0.35:
+		_fail("Terrain mesh must store its yellow-green tint in the standard vertex-color array.")
+		return
 
 	var diagnostics: Dictionary = renderer.call("get_diagnostics")
 	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.85):

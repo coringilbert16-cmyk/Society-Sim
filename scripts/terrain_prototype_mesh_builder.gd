@@ -213,7 +213,7 @@ func _top_color(height: float, slope: float) -> Color:
 	if height >= MOUNTAIN_LINE and slope > 0.5:
 		return Color(0.48, 0.51, 0.49)
 	var variation := 0.94 + float(posmod(int(height * 13.0), 7)) * 0.012
-	return Color(0.25, 0.59, 0.21) * variation
+	return Color(0.34, 0.76, 0.29) * variation
 
 
 func _side_color(top: float, bottom: float) -> Color:
@@ -223,10 +223,10 @@ func _side_color(top: float, bottom: float) -> Color:
 	if top >= MOUNTAIN_LINE and top - middle > 0.8:
 		return _rock_color(middle)
 	if top - middle <= 1.0:
-		return Color(0.42, 0.29, 0.19)
+		return Color(0.53, 0.38, 0.26)
 	return _rock_color(middle)
 
 
 func _rock_color(height: float) -> Color:
 	var band := 0.92 + float(posmod(int(height * 3.0), 5)) * 0.025
-	return Color(0.43, 0.46, 0.45) * band
+	return Color(0.55, 0.58, 0.56) * band

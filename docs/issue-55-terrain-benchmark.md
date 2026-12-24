@@ -25,6 +25,14 @@ The first runtime comparison after reusing the six neighbor heights per cell sho
 
 The geometry/buffer stage improved by about 23.8%, and average chunk build time improved by about 21.1%. The change is retained. The latest run still averages about 19.2 ms per frame overall (approximately 52 FPS by frame-time calculation), with stationary frames averaging 16.71 ms and travel frames averaging 19.13 ms. The remaining performance work should focus on reducing chunk-build frame spikes and distributing generation work more evenly across frames, rather than further optimizing neighbor-height lookups.
 
+## Incremental frame-budgeted chunk generation experiment
+
+Chunk construction is now resumable. The renderer starts one chunk build at a time and asks the mesh builder to process cells for a maximum target budget of 5,000 microseconds per frame. The builder retains its cell cursor, height cache, neighbor-height buffer, and packed geometry arrays between frames; the completed chunk is uploaded and made visible only after all cells are emitted. This avoids exposing partial meshes and keeps the existing deterministic cell order and geometry.
+
+The benchmark's average/max chunk-build metrics now represent accumulated CPU work across the frames used to complete a chunk, rather than wall-clock time from beginning to completion. Frame-time metrics remain the primary measure of whether the time budget is protecting responsiveness. The 5 ms target is experimental: validate actual per-frame hitches, chunk queue behavior during continuous travel, and startup completion. A budget that protects frame time but causes the pending queue to grow continuously is not acceptable.
+
+A headless regression test compares the one-shot and incremental builders' generated vertices and indices for identical input cells.
+
 ## Mesh construction optimization
 The builder now uses indexed geometry. Each hex top has seven shared vertices (one center and six corners) for its six fan triangles; each side quad uses four vertices shared by its two triangles. Normals and colors remain separate at face boundaries so hard edges and material differences are preserved. The test checks vertex reuse, complete triangles, and index bounds.
 

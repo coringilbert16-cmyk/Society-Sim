@@ -22,6 +22,8 @@ var last_mesh_creation_usec := 0
 var last_mesh_upload_usec := 0
 var last_total_build_usec := 0
 var last_mesh_payload_bytes := 0
+var last_mesh_vertex_count := 0
+var last_mesh_index_count := 0
 var _height_sampling_usec := 0
 var _geometry_buffer_usec := 0
 var _cells: Array[Vector2i] = []
@@ -53,6 +55,8 @@ func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
 	last_mesh_upload_usec = 0
 	last_total_build_usec = 0
 	last_mesh_payload_bytes = 0
+	last_mesh_vertex_count = 0
+	last_mesh_index_count = 0
 	_chunk_active = true
 
 
@@ -74,9 +78,11 @@ func process_chunk_step(budget_usec: int) -> bool:
 func finish_chunk() -> ArrayMesh:
 	if not _chunk_active or _cell_index < _cells.size():
 		return null
+	last_mesh_vertex_count = _vertices.size()
+	last_mesh_index_count = _indices.size()
 	last_mesh_payload_bytes = (
-		_vertices.size() * 12 + _normals.size() * 12
-		+ _colors.size() * 16 + _indices.size() * 4
+		last_mesh_vertex_count * 12 + last_mesh_vertex_count * 12
+		+ last_mesh_vertex_count * 16 + last_mesh_index_count * 4
 	)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

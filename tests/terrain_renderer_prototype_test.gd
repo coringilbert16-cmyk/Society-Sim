@@ -27,7 +27,7 @@ func _initialize() -> void:
 	var skirt_builder = BUILDER.new()
 	var skirt_cells: Array[Vector2i] = [Vector2i.ZERO]
 	var skirt_mesh: ArrayMesh = skirt_builder.build_chunk(skirt_cells, Callable(self, "_flat_height"))
-	_check(skirt_builder.last_mesh_vertex_count >= 31, "chunk perimeter emits boundary skirts even when adjacent terrain is level")
+	_check(skirt_builder.last_mesh_vertex_count >= 19, "chunk boundary emits uniquely owned skirts even when adjacent terrain is level")
 	var mid_cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0)]
 	var mid_lod_builder = BUILDER.new()
 	var mid_lod_mesh: ArrayMesh = mid_lod_builder.build_chunk(mid_cells, Callable(a, "sample_height"), 2)

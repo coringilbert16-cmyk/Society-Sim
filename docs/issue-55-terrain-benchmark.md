@@ -3,10 +3,13 @@
 ## Purpose
 Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world.
 
+## Mesh construction optimization
+The mesh builder now appends each triangle's vertices, normals, colors, and indices directly to the destination packed buffers. It no longer creates temporary packed arrays for each triangle. The prototype test checks that the index count forms complete triangles and matches the vertex count for this unshared-vertex layout.
+
 ## Runtime telemetry
 The prototype now displays and logs:
 - Current FPS and overall average / maximum frame time.
-- Separate startup, stationary, and travelling average / maximum frame times and sample counts.
+- Separate startup, stationary, and travelling average / maximum frame times and sample counts. Startup ends after the initial chunk queue drains; subsequent frames are classified by camera movement input.
 - Loaded and queued chunks; total chunks built and released.
 - Average and maximum chunk build time.
 - Cumulative generated cells, vertices, and triangles.

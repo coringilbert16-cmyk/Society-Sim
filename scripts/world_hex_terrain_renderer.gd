@@ -11,7 +11,7 @@ const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
-const BASE_BRIGHTNESS := 0.90
+const BASE_BRIGHTNESS := 1.0
 const MEEPLE_LIGHT_RADIUS := 5.0
 
 var world_camera: Camera3D
@@ -65,7 +65,7 @@ render_mode cull_disabled;
 varying vec3 world_position;
 varying vec4 terrain_color;
 uniform int meeple_count = 0;
-uniform float base_brightness = 0.90;
+uniform float base_brightness = 1.0;
 uniform float meeple_light_radius = 5.0;
 uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];

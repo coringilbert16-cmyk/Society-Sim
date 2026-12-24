@@ -24,7 +24,11 @@ func _initialize() -> void:
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)
 		_check(not (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty(), "combined mesh contains vertices")
-		_check(not (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty(), "combined mesh contains indexed triangles")
+		var vertices := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var indices := arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+		_check(not indices.is_empty(), "combined mesh contains indexed triangles")
+		_check(indices.size() % 3 == 0, "mesh index count is divisible into triangles")
+		_check(vertices.size() == indices.size(), "mesh vertex and index counts agree for this unshared-vertex layout")
 	quit(1 if failures > 0 else 0)
 
 

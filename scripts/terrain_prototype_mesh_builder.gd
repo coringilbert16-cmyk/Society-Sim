@@ -211,6 +211,10 @@ func _emit_cell(cell: Vector2i) -> void:
 
 
 func _is_chunk_boundary(cell: Vector2i, edge: int) -> bool:
+	# Each shared edge has one deterministic owner (positive axial directions).
+	# This avoids duplicate coplanar skirts from both neighboring chunks.
+	if edge >= 3:
+		return false
 	var neighbor := cell + GRID.NEIGHBOR_OFFSETS[edge]
 	return (
 		neighbor.x < _min_cell_q or neighbor.x > _max_cell_q

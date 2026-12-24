@@ -4,7 +4,7 @@
 Collect repeatable runtime measurements from the isolated camera-centred terrain prototype before changing chunk size, adding LOD, or integrating it into the live world.
 
 ## Mesh construction optimization
-The mesh builder now appends each triangle's vertices, normals, colors, and indices directly to the destination packed buffers. It no longer creates temporary packed arrays for each triangle. The prototype test checks that the index count forms complete triangles and matches the vertex count for this unshared-vertex layout.
+The builder now uses indexed geometry. Each hex top has seven shared vertices (one center and six corners) for its six fan triangles; each side quad uses four vertices shared by its two triangles. Normals and colors remain separate at face boundaries so hard edges and material differences are preserved. The test checks vertex reuse, complete triangles, and index bounds.
 
 ## Runtime telemetry
 The prototype now displays and logs:

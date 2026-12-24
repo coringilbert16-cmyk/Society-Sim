@@ -21,11 +21,15 @@ func _initialize() -> void:
 	var cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 	var builder = BUILDER.new()
 	var mesh: ArrayMesh = builder.build_chunk(cells, Callable(a, "sample_height"))
+	_check(builder.height_cache.is_empty(), "completed builder releases its per-chunk height cache")
+	_check(builder.last_mesh_vertex_count > 0 and builder.last_mesh_index_count > 0, "builder preserves mesh counts after releasing packed buffers")
+	_check(builder.last_mesh_payload_bytes > 0, "builder records mesh payload size before releasing packed buffers")
 	var incremental_builder = BUILDER.new()
 	incremental_builder.begin_chunk(cells, Callable(a, "sample_height"))
 	while not incremental_builder.process_chunk_step(1):
 		pass
 	var incremental_mesh: ArrayMesh = incremental_builder.finish_chunk()
+	_check(incremental_builder.height_cache.is_empty(), "incremental builder releases its per-chunk height cache after completion")
 	_check(incremental_mesh.get_surface_count() == mesh.get_surface_count(), "incremental builder produces the same surface count")
 	if mesh.get_surface_count() > 0 and incremental_mesh.get_surface_count() > 0:
 		var full_arrays: Array = mesh.surface_get_arrays(0)

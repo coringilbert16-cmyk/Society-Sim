@@ -254,6 +254,26 @@ func _create_appearance() -> void:
 		visual.scale = Vector3.ONE * 0.7
 		visual.position = Vector3.ZERO
 
+	# Add an unmistakable marker directly to the Meeple root. This bypasses
+	# the terrain renderer entirely and tests the normal world-camera render path.
+	var debug_marker := MeshInstance3D.new()
+	debug_marker.name = "MeepleVisibilityDiagnostic"
+	var marker_mesh := CylinderMesh.new()
+	marker_mesh.top_radius = 0.42
+	marker_mesh.bottom_radius = 0.42
+	marker_mesh.height = 5.0
+	marker_mesh.radial_segments = 12
+	debug_marker.mesh = marker_mesh
+	debug_marker.position = Vector3(0.0, 2.5, 0.0)
+	var marker_material := StandardMaterial3D.new()
+	marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_material.albedo_color = Color(1.0, 0.0, 1.0)
+	marker_material.emission_enabled = true
+	marker_material.emission = Color(1.0, 0.0, 1.0)
+	marker_material.emission_energy_multiplier = 4.0
+	debug_marker.material_override = marker_material
+	add_child(debug_marker)
+
 	# Imported scenes can contain hidden nodes inherited from the source file.
 	# Explicitly enable the complete visual hierarchy before adding it to the world.
 	_force_visual_hierarchy_visible(visual)

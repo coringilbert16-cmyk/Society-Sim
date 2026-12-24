@@ -187,8 +187,10 @@ func get_population_diagnostics() -> Dictionary:
 	var population: Array[Dictionary] = []
 	var live_meeples := get_tree().get_nodes_in_group("meeple") if is_inside_tree() else []
 	for candidate in live_meeples:
+		if not is_instance_valid(candidate):
+			continue
 		var meeple := candidate as Node3D
-		if meeple == null or not is_instance_valid(meeple):
+		if meeple == null:
 			continue
 		var model: Dictionary = meeple.call("get_model_diagnostics")
 		population.append({
@@ -328,8 +330,12 @@ func _remember_hex(cell: Vector2i) -> void:
 	if not live_objects.is_empty():
 		clear_vision_references()
 	for object_variant in live_objects:
+		# A cell may retain references after another system queues an object for deletion.
+		# Validate the Variant before casting it to a Node3D.
+		if not is_instance_valid(object_variant):
+			continue
 		var object := object_variant as Node3D
-		if object == null or not is_instance_valid(object):
+		if object == null:
 			continue
 		if object.is_in_group("resource_pickup"):
 			register_dynamic_object(object)
@@ -452,7 +458,7 @@ func _update_runtime_diagnostic_overlay() -> void:
 		return
 	var live := get_tree().get_nodes_in_group("meeple")
 	var first_position := "none"
-	if not live.is_empty() and live[0] is Node3D:
+	if not live.is_empty() and is_instance_valid(live[0]) and live[0] is Node3D:
 		first_position = str((live[0] as Node3D).global_position)
 	var camera_state := "missing"
 	if world_camera != null and is_instance_valid(world_camera):
@@ -530,8 +536,10 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 	var live_object_count := 0
 	for objects in cell_object_nodes.values():
 		for object_variant in objects:
+			if not is_instance_valid(object_variant):
+				continue
 			var object := object_variant as Node3D
-			if object != null and is_instance_valid(object):
+			if object != null:
 				live_object_count += 1
 	return {
 		"unknown": "unbounded",

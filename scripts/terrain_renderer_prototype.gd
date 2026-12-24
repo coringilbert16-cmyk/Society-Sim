@@ -434,7 +434,7 @@ func _start_chunk_build(key: Vector2i) -> void:
 	var r_start := key.y * CELLS_PER_CHUNK
 	for q in range(q_start, q_start + CELLS_PER_CHUNK):
 		for r in range(r_start, r_start + CELLS_PER_CHUNK):
-			cells.append(Vector2i(q, r))
+			cells.append(Vector2i(q / lod_step, r / lod_step))
 	active_chunk_key = key
 	chunk_build_active = true
 	builder.begin_chunk(cells, Callable(generator, "sample_height"))

@@ -85,3 +85,7 @@ This is measurement instrumentation and a repeatable manual test procedure only.
 The mesh builder now releases its temporary packed geometry arrays and per-chunk height cache immediately after the completed ArrayMesh has accepted the surface data. Previously, those arrays remained referenced by the builder until the next chunk began, retaining a full chunk's CPU-side geometry after upload and overlapping with the next chunk's allocations. The builder records the packed mesh payload size before releasing those arrays.
 
 The renderer tracks estimated packed mesh payload for currently loaded chunks and its peak, subtracting a chunk's estimate when that chunk is released. It also records current and peak Godot static-memory deltas. These are separate measurements: the packed payload is a useful estimate of retained mesh data, while static memory is process-wide and does not include a reliable GPU/VRAM total. Validate memory after startup, during sustained travel, and after stopping to allow distant chunks to be released. Average FPS must remain >=60.
+
+## Avoiding mesh-array readback copies
+
+The renderer now reads vertex and index counts captured by the builder before it releases the packed arrays. It no longer calls `ArrayMesh.surface_get_arrays()` after upload just to count geometry, which could create another full set of temporary packed-array copies for every completed chunk. This changes telemetry only and avoids a potentially large transient memory allocation.

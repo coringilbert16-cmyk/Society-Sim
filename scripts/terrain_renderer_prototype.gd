@@ -219,7 +219,8 @@ func _update_benchmark_hud() -> void:
 		"TERRAIN PERFORMANCE  |  WASD move, Q/E rotate, PgUp/PgDn height\n"
 		+ "FPS: %d  |  frame avg/max: %.2f / %.2f ms\n" % [Engine.get_frames_per_second(), average_frame_ms, benchmark_max_frame_ms]
 		+ "Chunks loaded/pending: %d / %d  |  built/released: %d / %d\n" % [loaded_chunks.size(), pending_chunks.size(), total_chunks_built, total_chunks_released]
-		+ "Mesh build avg/max: %.2f / %.2f ms\n" % [average_build_ms, float(max_build_usec) / 1000.0]
+		+ "Chunk build avg/max: %.2f / %.2f ms\n" % [average_build_ms, float(max_build_usec) / 1000.0]
+		+ "Stage avg ms sample / geometry+buffers / mesh / upload: %.2f / %.2f / %.2f / %.2f\n" % [float(height_sampling_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, float(geometry_buffer_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, float(mesh_creation_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, float(mesh_upload_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0]
 		+ "Generated cells/vertices/triangles: %d / %d / %d\n" % [cell_count, vertex_count, triangle_count]
 		+ "Startup avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_startup_frame_sum_ms, benchmark_startup_frames), benchmark_startup_max_frame_ms, benchmark_startup_frames]
 		+ "Stationary avg/max: %.2f / %.2f ms  (%d frames)\n" % [_phase_average(benchmark_stationary_frame_sum_ms, benchmark_stationary_frames), benchmark_stationary_max_frame_ms, benchmark_stationary_frames]

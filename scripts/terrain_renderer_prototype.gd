@@ -162,7 +162,7 @@ func _refresh_streaming() -> void:
 func _process_pending_chunks() -> void:
 	var built_this_frame := 0
 	while not pending_chunks.is_empty() and built_this_frame < CHUNKS_PER_FRAME:
-		var key := pending_chunks.pop_front()
+		var key: Vector2i = pending_chunks.pop_front()
 		if loaded_chunks.has(key):
 			continue
 		_build_chunk(key)

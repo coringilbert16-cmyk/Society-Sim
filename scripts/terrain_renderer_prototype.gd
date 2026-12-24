@@ -334,6 +334,7 @@ func _print_benchmark_summary() -> void:
 		" active_chunk=", int(chunk_build_active),
 		" chunks_built=", total_chunks_built,
 		" chunks_released=", total_chunks_released,
+		" lod_chunks_1x_2x_4x=", _count_lod_chunks(1), "/", _count_lod_chunks(2), "/", _count_lod_chunks(4),
 		" avg_build_ms=", snappedf(average_build_ms, 0.01),
 		" max_build_ms=", snappedf(float(max_build_usec) / 1000.0, 0.01),
 		" max_chunk_step_frame_ms=", snappedf(float(max_chunk_step_frame_usec) / 1000.0, 0.01),

@@ -33,6 +33,15 @@ The benchmark's average/max chunk-build metrics now represent accumulated CPU wo
 
 A headless regression test compares the one-shot and incremental builders' generated vertices and indices for identical input cells.
 
+## Chunk completion-frame profiling
+
+The renderer now records the maximum frame time spent in three distinct parts of incremental chunk completion:
+- Incremental cell-processing step (including the final step that reaches the end of the cell list).
+- Finalization via `finish_chunk()`, including ArrayMesh creation and surface upload.
+- Scene attachment and bookkeeping after the mesh is returned.
+
+The benchmark log also reports how many cell-processing frames exceeded the nominal 5 ms budget. This is expected occasionally because at least one cell is processed per call and timer checks occur between cells; the counter quantifies the overshoot. Compare these stage maxima with `max_frame_ms` to identify whether the long hitch coincides with chunk completion or occurs elsewhere (for example initial scene/render setup). This is diagnostic instrumentation only; geometry and scheduling behavior are unchanged.
+
 ## Mesh construction optimization
 The builder now uses indexed geometry. Each hex top has seven shared vertices (one center and six corners) for its six fan triangles; each side quad uses four vertices shared by its two triangles. Normals and colors remain separate at face boundaries so hard edges and material differences are preserved. The test checks vertex reuse, complete triangles, and index bounds.
 

@@ -38,6 +38,11 @@ var total_chunks_built := 0
 var total_chunks_released := 0
 var active_chunk_key := Vector2i.ZERO
 var chunk_build_active := false
+var max_chunk_step_frame_usec := 0
+var max_chunk_finish_frame_usec := 0
+var max_chunk_attach_frame_usec := 0
+var chunk_finish_frame_count := 0
+var chunk_step_over_budget_count := 0
 
 var benchmark_elapsed := 0.0
 var benchmark_report_timer := 0.0
@@ -299,6 +304,11 @@ func _print_benchmark_summary() -> void:
 		" chunks_released=", total_chunks_released,
 		" avg_build_ms=", snappedf(average_build_ms, 0.01),
 		" max_build_ms=", snappedf(float(max_build_usec) / 1000.0, 0.01),
+		" max_chunk_step_frame_ms=", snappedf(float(max_chunk_step_frame_usec) / 1000.0, 0.01),
+		" max_chunk_finish_frame_ms=", snappedf(float(max_chunk_finish_frame_usec) / 1000.0, 0.01),
+		" max_chunk_attach_frame_ms=", snappedf(float(max_chunk_attach_frame_usec) / 1000.0, 0.01),
+		" chunk_finish_frames=", chunk_finish_frame_count,
+		" chunk_step_over_budget_frames=", chunk_step_over_budget_count,
 		" stage_avg_ms_sample_geometry_mesh_upload=",
 		snappedf(float(height_sampling_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, 0.01), "/",
 		snappedf(float(geometry_buffer_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, 0.01), "/",
@@ -379,10 +389,22 @@ func _process_pending_chunks() -> void:
 			break
 	if not chunk_build_active:
 		return
+	var step_started_usec := Time.get_ticks_usec()
 	var finished: bool = builder.process_chunk_step(CHUNK_BUILD_BUDGET_USEC)
+	var step_frame_usec := Time.get_ticks_usec() - step_started_usec
+	max_chunk_step_frame_usec = maxi(max_chunk_step_frame_usec, step_frame_usec)
+	if step_frame_usec > CHUNK_BUILD_BUDGET_USEC:
+		chunk_step_over_budget_count += 1
 	if finished:
+		chunk_finish_frame_count += 1
+		var finish_frame_started_usec := Time.get_ticks_usec()
 		var mesh: ArrayMesh = builder.finish_chunk()
+		var mesh_finalize_usec := Time.get_ticks_usec() - finish_frame_started_usec
+		max_chunk_finish_frame_usec = maxi(max_chunk_finish_frame_usec, mesh_finalize_usec)
+		var attach_started_usec := Time.get_ticks_usec()
 		_complete_chunk_build(active_chunk_key, mesh)
+		var attach_usec := Time.get_ticks_usec() - attach_started_usec
+		max_chunk_attach_frame_usec = maxi(max_chunk_attach_frame_usec, attach_usec)
 		chunk_build_active = false
 
 

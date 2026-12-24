@@ -58,7 +58,19 @@ func _run() -> void:
 		if visible_mesh_count == 0:
 			_fail("%s has no visible rendered mesh; model import/fallback failed." % meeple.name)
 			return
-		if camera.is_position_in_frustum(meeple.global_position + Vector3(0.0, 1.0, 0.0)):
+		var world_bounds_center: Vector3 = model_diagnostics.get("world_bounds_center", Vector3.ZERO)
+		var world_bounds_size: Vector3 = model_diagnostics.get("world_bounds_size", Vector3.ZERO)
+		if not bool(model_diagnostics.get("has_world_bounds", false)) or world_bounds_size.length_squared() <= 0.0001:
+			_fail("%s GLB meshes have no non-zero world-space bounds." % meeple.name)
+			return
+		if world_bounds_size.y < 0.4 or world_bounds_size.y > 3.5:
+			_fail("%s GLB geometry has implausible world-space height %.3f m." % [meeple.name, world_bounds_size.y])
+			return
+		var horizontal_offset := Vector2(world_bounds_center.x - meeple.global_position.x, world_bounds_center.z - meeple.global_position.z).length()
+		if horizontal_offset > 2.5:
+			_fail("%s GLB geometry is displaced %.2f m from its Meeple root." % [meeple.name, horizontal_offset])
+			return
+		if camera.is_position_in_frustum(world_bounds_center):
 			any_meeple_in_frustum = true
 		if not any_meeple_in_frustum:
 			# Continue checking the remaining Meeples before deciding the camera sees none.

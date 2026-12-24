@@ -29,8 +29,12 @@ func _initialize() -> void:
 		_check(not indices.is_empty(), "combined mesh contains indexed triangles")
 		_check(indices.size() % 3 == 0, "mesh index count is divisible into triangles")
 		_check(vertices.size() < indices.size(), "indexed mesh reuses vertices across triangles")
-		_check(indices.max() < vertices.size(), "all mesh indices reference existing vertices")
-		_check(indices.min() >= 0, "mesh indices are non-negative")
+		var indices_valid := true
+		for index in indices:
+			if index < 0 or index >= vertices.size():
+				indices_valid = false
+				break
+		_check(indices_valid, "all mesh indices are non-negative and reference existing vertices")
 	quit(1 if failures > 0 else 0)
 
 

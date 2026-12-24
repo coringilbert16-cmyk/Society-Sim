@@ -21,6 +21,7 @@ var last_geometry_buffer_usec := 0
 var last_mesh_creation_usec := 0
 var last_mesh_upload_usec := 0
 var last_total_build_usec := 0
+var last_mesh_payload_bytes := 0
 var _height_sampling_usec := 0
 var _geometry_buffer_usec := 0
 var _cells: Array[Vector2i] = []
@@ -51,6 +52,7 @@ func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
 	last_mesh_creation_usec = 0
 	last_mesh_upload_usec = 0
 	last_total_build_usec = 0
+	last_mesh_payload_bytes = 0
 	_chunk_active = true
 
 
@@ -72,6 +74,10 @@ func process_chunk_step(budget_usec: int) -> bool:
 func finish_chunk() -> ArrayMesh:
 	if not _chunk_active or _cell_index < _cells.size():
 		return null
+	last_mesh_payload_bytes = (
+		_vertices.size() * 12 + _normals.size() * 12
+		+ _colors.size() * 16 + _indices.size() * 4
+	)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
@@ -86,6 +92,12 @@ func finish_chunk() -> ArrayMesh:
 		var upload_started := Time.get_ticks_usec()
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		last_mesh_upload_usec = Time.get_ticks_usec() - upload_started
+	arrays.clear()
+	_vertices = PackedVector3Array()
+	_normals = PackedVector3Array()
+	_colors = PackedColorArray()
+	_indices = PackedInt32Array()
+	height_cache.clear()
 	last_height_sampling_usec = _height_sampling_usec
 	last_geometry_buffer_usec = _geometry_buffer_usec
 	last_total_build_usec = (

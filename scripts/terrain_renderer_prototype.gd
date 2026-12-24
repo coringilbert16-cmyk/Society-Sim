@@ -1,20 +1,35 @@
 extends Node3D
-## Isolated 64 m x 64 m renderer benchmark. No Meeples or live-world systems.
+## Isolated camera-centred terrain streaming prototype. No Meeples or live-world systems.
 
 const GENERATOR = preload("res://scripts/world_terrain_generator.gd")
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const SEED := 481516
-const HALF_EXTENT := 32.0
 const CELLS_PER_CHUNK := 48
+const LOAD_RADIUS_METRES := 58.0
+const RETAIN_RADIUS_METRES := 76.0
+const STREAM_INTERVAL := 0.25
+const CHUNKS_PER_FRAME := 1
+const CAMERA_MOVE_SPEED := 24.0
+const CAMERA_VERTICAL_SPEED := 18.0
 
 var generator: RefCounted
 var builder: RefCounted
+var loaded_chunks: Dictionary = {}
+var pending_chunks: Array[Vector2i] = []
+var stream_timer := 0.0
 var chunk_count := 0
 var cell_count := 0
 var vertex_count := 0
 var triangle_count := 0
 var build_usec := 0
+var total_chunks_built := 0
+var total_chunks_released := 0
+
+var camera_rig: Node3D
+var prototype_camera: Camera3D
+var camera_dragging := false
+var camera_pitch := -0.55
 
 
 func _ready() -> void:
@@ -22,9 +37,9 @@ func _ready() -> void:
 	generator.configure(SEED)
 	builder = BUILDER.new()
 	_setup_environment()
-	_build_field()
 	_setup_camera()
-	print("TERRAIN_PROTOTYPE_METRICS ", {"seed": SEED, "scale_m": 1.0 / 3.0, "field_m": 64.0, "chunks": chunk_count, "hex_columns": cell_count, "vertices": vertex_count, "triangles": triangle_count, "mesh_build_usec": build_usec})
+	_refresh_streaming()
+	print("TERRAIN_PROTOTYPE_STREAMING seed=", SEED, " load_radius_m=", LOAD_RADIUS_METRES, " retention_radius_m=", RETAIN_RADIUS_METRES, " chunk_cells=", CELLS_PER_CHUNK)
 
 
 func _setup_environment() -> void:
@@ -47,53 +62,6 @@ func _setup_environment() -> void:
 	sun.light_energy = 1.4
 	sun.shadow_enabled = false
 	add_child(sun)
-
-
-func _build_field() -> void:
-	var started := Time.get_ticks_usec()
-	var chunks: Dictionary = {}
-	var q_limit := int(ceil(HALF_EXTENT / GRID.HEX_X_STEP_METRES)) + 2
-	var r_limit := int(ceil(HALF_EXTENT / GRID.HEX_Z_STEP_METRES)) + 2
-	for q in range(-q_limit, q_limit + 1):
-		for r in range(-r_limit, r_limit + 1):
-			var cell := Vector2i(q, r)
-			var center: Vector2 = GRID.cell_center(cell)
-			if center.x < -HALF_EXTENT or center.x >= HALF_EXTENT or center.y < -HALF_EXTENT or center.y >= HALF_EXTENT:
-				continue
-			var key := Vector2i(floori(float(q) / CELLS_PER_CHUNK), floori(float(r) / CELLS_PER_CHUNK))
-			if not chunks.has(key):
-				var new_chunk_cells: Array[Vector2i] = []
-				chunks[key] = new_chunk_cells
-			var chunk_cells: Array = chunks[key]
-			chunk_cells.append(cell)
-			cell_count += 1
-	for key in chunks:
-		var cells: Array[Vector2i] = []
-		for cell_variant in chunks[key]:
-			cells.append(cell_variant)
-		var mesh: ArrayMesh = builder.build_chunk(cells, Callable(generator, "sample_height"))
-		var instance := MeshInstance3D.new()
-		instance.name = "TerrainChunk_%d_%d" % [key.x, key.y]
-		instance.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		material.roughness = 1.0
-		instance.material_override = material
-		add_child(instance)
-		chunk_count += 1
-		if mesh.get_surface_count() > 0:
-			var arrays: Array = mesh.surface_get_arrays(0)
-			var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-			vertex_count += count
-			triangle_count += int(count / 3.0)
-	build_usec = Time.get_ticks_usec() - started
-
-
-var camera_rig: Node3D
-var prototype_camera: Camera3D
-var camera_dragging := false
-var camera_pitch := -0.55
 
 
 func _setup_camera() -> void:
@@ -133,8 +101,99 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D):
 		movement.x += 1.0
 	if movement.length_squared() > 0.0:
-		camera_rig.global_position += camera_rig.global_basis * movement.normalized() * 24.0 * delta
+		camera_rig.global_position += camera_rig.global_basis * movement.normalized() * CAMERA_MOVE_SPEED * delta
 	if Input.is_key_pressed(KEY_Q):
 		camera_rig.rotate_y(1.0 * delta)
 	if Input.is_key_pressed(KEY_E):
 		camera_rig.rotate_y(-1.0 * delta)
+	if Input.is_key_pressed(KEY_PAGEUP):
+		camera_rig.global_position.y += CAMERA_VERTICAL_SPEED * delta
+	if Input.is_key_pressed(KEY_PAGEDOWN):
+		camera_rig.global_position.y -= CAMERA_VERTICAL_SPEED * delta
+
+	stream_timer += delta
+	if stream_timer >= STREAM_INTERVAL:
+		stream_timer = 0.0
+		_refresh_streaming()
+	_process_pending_chunks()
+
+
+func _refresh_streaming() -> void:
+	var camera_position := camera_rig.global_position
+	var center_cell: Vector2i = GRID.world_to_hex(camera_position)
+	var chunk_radius := int(ceil(LOAD_RADIUS_METRES / (GRID.HEX_X_STEP_METRES * CELLS_PER_CHUNK))) + 2
+	var wanted: Dictionary = {}
+	for q_offset in range(-chunk_radius, chunk_radius + 1):
+		for r_offset in range(-chunk_radius, chunk_radius + 1):
+			var key := Vector2i(
+				floori(float(center_cell.x + q_offset * CELLS_PER_CHUNK) / CELLS_PER_CHUNK),
+				floori(float(center_cell.y + r_offset * CELLS_PER_CHUNK) / CELLS_PER_CHUNK)
+			)
+			var chunk_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, key.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2)
+			var chunk_center: Vector2 = GRID.cell_center(chunk_center_cell)
+			var chunk_reach := LOAD_RADIUS_METRES + 14.0
+			if chunk_center.distance_to(Vector2(camera_position.x, camera_position.z)) <= chunk_reach:
+				wanted[key] = true
+
+	for key_variant in loaded_chunks.keys():
+		var key: Vector2i = key_variant
+		var chunk_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, key.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2)
+		var chunk_center: Vector2 = GRID.cell_center(chunk_center_cell)
+		if chunk_center.distance_to(Vector2(camera_position.x, camera_position.z)) > RETAIN_RADIUS_METRES + 14.0:
+			var chunk_node: Node3D = loaded_chunks[key]
+			chunk_node.queue_free()
+			loaded_chunks.erase(key)
+			total_chunks_released += 1
+
+	pending_chunks.clear()
+	var candidates: Array[Vector2i] = []
+	for key_variant in wanted.keys():
+		var key: Vector2i = key_variant
+		if not loaded_chunks.has(key):
+			candidates.append(key)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, a.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
+		var bc: Vector2 = GRID.cell_center(Vector2i(b.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, b.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
+		return ac.distance_squared_to(Vector2(camera_position.x, camera_position.z)) < bc.distance_squared_to(Vector2(camera_position.x, camera_position.z))
+	)
+	pending_chunks.append_array(candidates)
+
+
+func _process_pending_chunks() -> void:
+	var built_this_frame := 0
+	while not pending_chunks.is_empty() and built_this_frame < CHUNKS_PER_FRAME:
+		var key := pending_chunks.pop_front()
+		if loaded_chunks.has(key):
+			continue
+		_build_chunk(key)
+		built_this_frame += 1
+
+
+func _build_chunk(key: Vector2i) -> void:
+	var started := Time.get_ticks_usec()
+	var cells: Array[Vector2i] = []
+	var q_start := key.x * CELLS_PER_CHUNK
+	var r_start := key.y * CELLS_PER_CHUNK
+	for q in range(q_start, q_start + CELLS_PER_CHUNK):
+		for r in range(r_start, r_start + CELLS_PER_CHUNK):
+			cells.append(Vector2i(q, r))
+	var mesh: ArrayMesh = builder.build_chunk(cells, Callable(generator, "sample_height"))
+	var instance := MeshInstance3D.new()
+	instance.name = "TerrainChunk_%d_%d" % [key.x, key.y]
+	instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.roughness = 1.0
+	instance.material_override = material
+	add_child(instance)
+	loaded_chunks[key] = instance
+	total_chunks_built += 1
+	build_usec += Time.get_ticks_usec() - started
+	cell_count += cells.size()
+	if mesh.get_surface_count() > 0:
+		var arrays: Array = mesh.surface_get_arrays(0)
+		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		vertex_count += count
+		triangle_count += int(count / 3.0)
+	chunk_count = loaded_chunks.size()

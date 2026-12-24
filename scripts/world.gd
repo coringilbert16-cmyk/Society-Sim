@@ -169,6 +169,39 @@ func _create_meeples() -> void:
 			push_error("Meeple population failed to register %s in the live world." % meeple.name)
 		if meeple.get("meeple_visual") == null or meeple.get("vision") == null:
 			push_error("Meeple %s entered the world without its visual model or Vision component." % meeple.name)
+		var model_diagnostics: Dictionary = meeple.call("get_model_diagnostics")
+		print("MEEPLE_SPAWN name=%s inside_tree=%s position=%s model_source=%s mesh_count=%d visual_visible=%s" % [
+			meeple.name,
+			str(meeple.is_inside_tree()),
+			str(meeple.global_position),
+			str(model_diagnostics.get("source", "unknown")),
+			int(model_diagnostics.get("mesh_count", 0)),
+			str(model_diagnostics.get("visual_visible_in_tree", false))
+		])
+
+
+func get_population_diagnostics() -> Dictionary:
+	var population: Array[Dictionary] = []
+	var live_meeples := get_tree().get_nodes_in_group("meeple") if is_inside_tree() else []
+	for candidate in live_meeples:
+		var meeple := candidate as Node3D
+		if meeple == null or not is_instance_valid(meeple):
+			continue
+		var model: Dictionary = meeple.call("get_model_diagnostics")
+		population.append({
+			"name": meeple.name,
+			"inside_tree": meeple.is_inside_tree(),
+			"position": meeple.global_position,
+			"model_source": model.get("source", "unknown"),
+			"mesh_count": model.get("mesh_count", 0),
+			"visual_visible_in_tree": model.get("visual_visible_in_tree", false),
+			"vision_valid": meeple.get("vision") != null and is_instance_valid(meeple.get("vision"))
+		})
+	return {
+		"configured_count": initial_meeple_count,
+		"live_group_count": live_meeples.size(),
+		"population": population
+	}
 
 
 func _setup_camera() -> void:

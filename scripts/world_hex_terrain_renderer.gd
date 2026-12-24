@@ -95,9 +95,9 @@ void fragment() {
 			}
 		}
 	}
-	vec3 source_color = max(COLOR.rgb, vec3(0.0));
-	float luminance = dot(source_color, vec3(0.299, 0.587, 0.114));
-	vec3 vibrant_color = mix(vec3(luminance), source_color, 1.22);
+	vec3 terrain_rgb = max(COLOR.rgb, vec3(0.0));
+	float luminance = dot(terrain_rgb, vec3(0.299, 0.587, 0.114));
+	vec3 vibrant_color = mix(vec3(luminance), terrain_rgb, 1.22);
 	vibrant_color = pow(vibrant_color, vec3(0.90));
 	ALBEDO = vibrant_color * brightness;
 	ROUGHNESS = 1.0;

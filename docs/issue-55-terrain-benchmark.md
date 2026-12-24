@@ -9,11 +9,9 @@ The builder now uses a constant six-direction corner table instead of calculatin
 ## Mesh construction optimization
 The builder now uses indexed geometry. Each hex top has seven shared vertices (one center and six corners) for its six fan triangles; each side quad uses four vertices shared by its two triangles. Normals and colors remain separate at face boundaries so hard edges and material differences are preserved. The test checks vertex reuse, complete triangles, and index bounds.
 
-## Preallocated mesh buffers
+## Preallocated mesh buffer experiment — rejected
 
-The chunk builder now allocates vertex, normal, color, and index buffers once at their proven per-cell upper bounds before geometry emission. Each cell can emit at most 31 vertices (7 top vertices plus 6 side quads × 4 vertices) and 54 indices (6 top triangles plus 6 side quads × 6 indices). Geometry is written directly by cursor into those buffers, then unused capacity is trimmed before mesh creation. The test asserts the allocation bounds. Terrain geometry, indexed topology, colors, normals, and chunk dimensions are unchanged.
-
-Compare the same startup, stationary, and travel protocol against the preceding benchmark. The primary success measure is a reduction in geometry/buffer construction time and worst-case frame hitches without increasing visual defects or memory materially. The previous baseline was approximately 38.7 ms average geometry/buffer construction and 42.8 ms average total chunk build time. A single run is directional; repeat if results are close.
+An experiment allocated maximum-capacity vertex, normal, color, and index buffers per chunk, wrote directly by cursor, then trimmed unused capacity. The 30/60-second runtime benchmark showed a regression: average geometry/buffer construction increased from approximately 38.68 ms to 43.24 ms, average chunk build increased from 42.79 ms to 47.80 ms, and average frame time increased from approximately 26–27 ms to 31.14 ms. The experiment was reverted. The append-based indexed mesh builder remains the baseline.
 
 ## Runtime telemetry
 The prototype now displays and logs:

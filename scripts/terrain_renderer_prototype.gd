@@ -349,7 +349,6 @@ func _refresh_streaming() -> void:
 	if camera_ground_forward.length_squared() > 0.0001:
 		camera_ground_forward = camera_ground_forward.normalized()
 	var camera_ground_position := Vector2(camera_position.x, camera_position.z)
-	candidates.assign([])
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
 		if not loaded_chunks.has(key):
@@ -359,15 +358,11 @@ func _refresh_streaming() -> void:
 		var bc: Vector2 = GRID.cell_center(Vector2i(b.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, b.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
 		var a_offset := ac - camera_ground_position
 		var b_offset := bc - camera_ground_position
-		var a_front := a_offset.dot(camera_ground_forward)
-		var b_front := b_offset.dot(camera_ground_forward)
-		var a_visible_priority := a_front >= -FRUSTUM_PREFETCH_MARGIN_METRES
-		var b_visible_priority := b_front >= -FRUSTUM_PREFETCH_MARGIN_METRES
-		if a_visible_priority != b_visible_priority:
-			return a_visible_priority
-		if is_equal_approx(a_front, b_front):
-			return a_offset.length_squared() < b_offset.length_squared()
-		return a_front > b_front
+		var a_alignment := a_offset.normalized().dot(camera_ground_forward) if a_offset.length_squared() > 0.0001 else 1.0
+		var b_alignment := b_offset.normalized().dot(camera_ground_forward) if b_offset.length_squared() > 0.0001 else 1.0
+		if not is_equal_approx(a_alignment, b_alignment):
+			return a_alignment > b_alignment
+		return a_offset.length_squared() < b_offset.length_squared()
 	)
 	pending_chunks.append_array(candidates)
 

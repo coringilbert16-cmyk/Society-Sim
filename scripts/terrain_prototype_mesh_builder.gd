@@ -213,7 +213,7 @@ func _top_color(height: float, slope: float) -> Color:
 	if height >= MOUNTAIN_LINE and slope > 0.5:
 		return Color(0.48, 0.51, 0.49)
 	var variation := 0.94 + float(posmod(int(height * 13.0), 7)) * 0.012
-	return Color(0.34, 0.76, 0.29) * variation
+	return Color(0.70, 0.90, 0.24) * variation
 
 
 func _side_color(top: float, bottom: float) -> Color:

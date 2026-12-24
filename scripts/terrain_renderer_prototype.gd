@@ -324,7 +324,7 @@ func _refresh_streaming() -> void:
 				floori(float(center_cell.x + q_offset * CELLS_PER_CHUNK) / CELLS_PER_CHUNK),
 				floori(float(center_cell.y + r_offset * CELLS_PER_CHUNK) / CELLS_PER_CHUNK)
 			)
-			var chunk_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, key.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2)
+			var chunk_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
 			var chunk_center: Vector2 = GRID.cell_center(chunk_center_cell)
 			var chunk_reach := LOAD_RADIUS_METRES + 14.0
 			if chunk_center.distance_to(Vector2(camera_position.x, camera_position.z)) <= chunk_reach:
@@ -332,7 +332,7 @@ func _refresh_streaming() -> void:
 
 	for key_variant in loaded_chunks.keys():
 		var key: Vector2i = key_variant
-		var chunk_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, key.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2)
+		var chunk_center_cell := Vector2i(key.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), key.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1))
 		var chunk_center: Vector2 = GRID.cell_center(chunk_center_cell)
 		if chunk_center.distance_to(Vector2(camera_position.x, camera_position.z)) > RETAIN_RADIUS_METRES + 14.0:
 			var chunk_node: Node3D = loaded_chunks[key]
@@ -354,8 +354,8 @@ func _refresh_streaming() -> void:
 		if not loaded_chunks.has(key):
 			candidates.append(key)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, a.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
-		var bc: Vector2 = GRID.cell_center(Vector2i(b.x * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2, b.y * CELLS_PER_CHUNK + CELLS_PER_CHUNK / 2))
+		var ac: Vector2 = GRID.cell_center(Vector2i(a.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), a.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1)))
+		var bc: Vector2 = GRID.cell_center(Vector2i(b.x * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1), b.y * CELLS_PER_CHUNK + (CELLS_PER_CHUNK >> 1)))
 		var a_offset := ac - camera_ground_position
 		var b_offset := bc - camera_ground_position
 		var a_alignment := a_offset.normalized().dot(camera_ground_forward) if a_offset.length_squared() > 0.0001 else 1.0
@@ -413,5 +413,5 @@ func _build_chunk(key: Vector2i) -> void:
 		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var index_count := (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
 		vertex_count += count
-		triangle_count += int(index_count / 3)
+		triangle_count += int(index_count / 3.0)
 	chunk_count = loaded_chunks.size()

@@ -30,13 +30,18 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var geometry_started := Time.get_ticks_usec()
+	# Reuse one six-value buffer for every cell in this chunk. Each neighbor height
+	# is fetched from the cache once, then reused for slope and wall decisions.
+	var neighbor_heights := PackedFloat32Array()
+	neighbor_heights.resize(6)
 	for cell in cells:
 		var center: Vector2 = GRID.cell_center(cell)
 		var top := _height(cell, sampler)
 		var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
 		var max_step := 0.0
-		for offset in GRID.NEIGHBOR_OFFSETS:
-			var adjacent_height := _height(cell + offset, sampler)
+		for edge in range(6):
+			var adjacent_height := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], sampler)
+			neighbor_heights[edge] = adjacent_height
 			max_step = maxf(max_step, absf(top - adjacent_height))
 		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
 		# Emit the top's seven shared vertices directly; avoid a temporary per-cell index Array.
@@ -53,7 +58,7 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			indices.append(top_vertex_base + 1 + ((i + 1) % 6))
 			indices.append(top_vertex_base + 1 + i)
 		for edge in range(6):
-			var lower := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], sampler)
+			var lower := neighbor_heights[edge]
 			if lower >= top - 0.0001:
 				continue
 			var a_offset: Vector2 = CORNER_OFFSETS[edge]

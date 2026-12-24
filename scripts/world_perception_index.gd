@@ -13,8 +13,12 @@ func cache_cell_objects(cell_id: String, objects: Array) -> void:
 	unindex_cell(cell_id)
 	var perceivable: Array[Node3D] = []
 	for object_variant in objects:
+		# Scene objects may be freed before their owning cell is unindexed.
+		# Check the Variant before casting so stale Object references are safe.
+		if not is_instance_valid(object_variant):
+			continue
 		var object := object_variant as Node3D
-		if object == null or not is_instance_valid(object):
+		if object == null:
 			continue
 		if object.is_in_group("perceivable"):
 			perceivable.append(object)
@@ -41,8 +45,11 @@ func track_cell_object(cell_id: String, object: Node3D) -> void:
 func unindex_cell(cell_id: String) -> void:
 	var objects: Array = cell_objects.get(cell_id, [])
 	for object_variant in objects:
+		# Validate before casting: a freed Node reference cannot be cast safely.
+		if not is_instance_valid(object_variant):
+			continue
 		var object := object_variant as Node3D
-		if object == null or not is_instance_valid(object):
+		if object == null:
 			continue
 		var object_id := object.get_instance_id()
 		var bucket_key := str(object_bucket_keys.get(object_id, _bucket_key(_object_position(object))))

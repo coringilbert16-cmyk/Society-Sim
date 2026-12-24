@@ -37,14 +37,15 @@ func _setup_environment() -> void:
 	sky_material.sky_horizon_color = Color(0.72, 0.79, 0.79)
 	sky.sky_material = sky_material
 	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.82, 0.86, 0.82)
+	environment.ambient_light_energy = 1.0
 	environment_node.environment = environment
 	add_child(environment_node)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
-	sun.light_energy = 1.2
-	sun.shadow_enabled = true
+	sun.light_energy = 1.4
+	sun.shadow_enabled = false
 	add_child(sun)
 
 
@@ -76,6 +77,7 @@ func _build_field() -> void:
 		instance.mesh = mesh
 		var material := StandardMaterial3D.new()
 		material.vertex_color_use_as_albedo = true
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		material.roughness = 1.0
 		instance.material_override = material
 		add_child(instance)

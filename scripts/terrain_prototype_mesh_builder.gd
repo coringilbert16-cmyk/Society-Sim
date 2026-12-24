@@ -34,10 +34,10 @@ var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _color_bytes := PackedByteArray()
 var _indices := PackedInt32Array()
-var _chunk_active := false
+var _chunk_active := false\nvar _lod_step := 1
 
 
-func begin_chunk(cells: Array[Vector2i], sampler: Callable) -> void:
+func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> void:
 	height_cache.clear()
 	_cells = cells.duplicate()
 	_sampler = sampler
@@ -130,7 +130,7 @@ func _emit_cell(cell: Vector2i) -> void:
 	var radius := GRID.HEX_RADIUS_METRES - FACE_INSET
 	var max_step := 0.0
 	for edge in range(6):
-		var adjacent_height: float = _height(cell + GRID.NEIGHBOR_OFFSETS[edge], _sampler)
+		var adjacent_height: float = _height(world_cell + GRID.NEIGHBOR_OFFSETS[edge] * _lod_step, _sampler)
 		_neighbor_heights[edge] = adjacent_height
 		max_step = maxf(max_step, absf(top - adjacent_height))
 	var top_color := _top_color(top, max_step / LAYER_HEIGHT)

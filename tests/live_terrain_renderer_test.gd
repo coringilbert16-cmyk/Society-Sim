@@ -1,7 +1,6 @@
 extends SceneTree
 
-const RendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
-const GeneratorScript = preload("res://scripts/world_terrain_generator.gd")
+const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 
 
 func _initialize() -> void:
@@ -9,47 +8,100 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var generator: RefCounted = GeneratorScript.new()
-	generator.call("configure", 481516)
-	var camera_rig := Node3D.new()
-	root.add_child(camera_rig)
-	var camera := Camera3D.new()
-	camera_rig.add_child(camera)
-	var renderer: Node3D = RendererScript.new()
-	renderer.call(
-		"configure",
-		camera,
-		Callable(generator, "sample_height"),
-		Callable(self, "_test_illumination_sources")
-	)
-	root.add_child(renderer)
-	renderer.call("_update_illumination")
-	var diagnostics: Dictionary = renderer.call("get_diagnostics")
-	var material: ShaderMaterial = renderer.get("terrain_material") as ShaderMaterial
+	var world := MAIN_SCENE.instantiate()
+	root.add_child(world)
+	await process_frame
+	await process_frame
+
+	var meeples := get_nodes_in_group("meeple")
+	if meeples.size() != 5:
+		_fail("Expected 5 Meeples in the live main scene; found %d." % meeples.size())
+		return
+
+	for meeple_variant in meeples:
+		var meeple := meeple_variant as Node3D
+		if meeple == null or not is_instance_valid(meeple):
+			_fail("The live Meeple group contains an invalid or non-3D node.")
+			return
+		var vision := meeple.get("vision") as Node3D
+		if vision == null or not is_instance_valid(vision):
+			_fail("%s has no valid Vision component." % meeple.name)
+			return
+		if not vision.is_inside_tree():
+			_fail("%s Vision component is not inside the live scene tree." % meeple.name)
+			return
+
+	if world.get("terrain_renderer") == null:
+		_fail("The live world did not create its terrain renderer.")
+		return
+	var renderer := world.get("terrain_renderer") as Node3D
+	var material := renderer.get("terrain_material") as ShaderMaterial
 	if material == null:
-		push_error("Live terrain renderer did not create its shared shader material.")
-		quit(1)
+		_fail("The live terrain renderer did not create its shared shader material.")
 		return
-	if int(material.get_shader_parameter("meeple_count")) != 1:
-		push_error("Live terrain renderer did not receive the Meeple illumination source.")
-		quit(1)
+
+	var sources: Array[Dictionary] = world.call("get_terrain_illumination_sources")
+	if sources.size() != meeples.size():
+		_fail("World bridge returned %d illumination sources for %d live Meeples." % [sources.size(), meeples.size()])
 		return
+
+	renderer.call("_update_illumination")
+	var shader_count := int(material.get_shader_parameter("meeple_count"))
+	if shader_count != meeples.size():
+		_fail("Terrain shader received %d Meeple sources; expected %d." % [shader_count, meeples.size()])
+		return
+
+	var shader_positions: PackedVector4Array = material.get_shader_parameter("meeple_positions")
+	var shader_vision: PackedVector4Array = material.get_shader_parameter("meeple_vision")
+	if shader_positions.size() < meeples.size() or shader_vision.size() < meeples.size():
+		_fail("Terrain shader illumination arrays are smaller than the live Meeple count.")
+		return
+
+	for i in range(meeples.size()):
+		var meeple := meeples[i] as Node3D
+		var vision := meeple.get("vision") as Node3D
+		var source: Dictionary = sources[i]
+		var expected_position: Vector3 = meeple.global_position
+		var actual_position: Vector4 = shader_positions[i]
+		if not is_equal_approx(actual_position.x, expected_position.x) or not is_equal_approx(actual_position.y, expected_position.z):
+			_fail("Shader position %d does not match %s world position." % [i, meeple.name])
+			return
+
+		var expected_direction := -vision.global_basis.z
+		expected_direction.y = 0.0
+		expected_direction = expected_direction.normalized()
+		var actual_vision: Vector4 = shader_vision[i]
+		if not is_equal_approx(actual_vision.x, expected_direction.x) or not is_equal_approx(actual_vision.y, expected_direction.z):
+			_fail("Shader vision direction %d does not match %s Vision component." % [i, meeple.name])
+			return
+		if not is_equal_approx(actual_vision.z, float(vision.get("vision_range"))):
+			_fail("Shader vision range %d does not match %s Vision component." % [i, meeple.name])
+			return
+		var expected_cos := cos(deg_to_rad(float(vision.get("vision_angle_degrees")) * 0.5))
+		if not is_equal_approx(actual_vision.w, expected_cos):
+			_fail("Shader field-of-view %d does not match %s Vision component." % [i, meeple.name])
+			return
+		if source.get("position") != meeple.global_position:
+			_fail("World illumination bridge returned an incorrect position for %s." % meeple.name)
+			return
+
+	var diagnostics: Dictionary = renderer.call("get_diagnostics")
 	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.85):
-		push_error("Live terrain base brightness must be 0.85.")
-		quit(1)
+		_fail("Live terrain base brightness must remain 0.85.")
 		return
 	if not is_equal_approx(float(diagnostics.get("meeple_light_radius_m", 0.0)), 0.5):
-		push_error("Meeple circular illumination radius must be 0.5 metres.")
-		quit(1)
+		_fail("Meeple circular illumination radius must remain 0.5 metres.")
 		return
-	print("LIVE_TERRAIN_RENDERER_TEST_OK ", diagnostics)
+
+	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d base_brightness=%.2f circle_radius_m=%.2f" % [
+		meeples.size(),
+		shader_count,
+		float(diagnostics["base_brightness"]),
+		float(diagnostics["meeple_light_radius_m"])
+	])
 	quit(0)
 
 
-func _test_illumination_sources() -> Array[Dictionary]:
-	return [{
-		"position": Vector3(1.0, 0.0, 2.0),
-		"direction": Vector3(0.0, 0.0, -1.0),
-		"range": 18.0,
-		"angle_degrees": 110.0
-	}]
+func _fail(message: String) -> void:
+	push_error("LIVE_TERRAIN_INTEGRATION_TEST_FAILED: " + message)
+	quit(1)

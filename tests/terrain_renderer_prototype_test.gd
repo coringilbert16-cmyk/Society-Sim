@@ -24,7 +24,15 @@ func _initialize() -> void:
 	_check(builder.height_cache.is_empty(), "completed builder releases its per-chunk height cache")
 	_check(builder.last_mesh_vertex_count > 0 and builder.last_mesh_index_count > 0, "builder preserves mesh counts after releasing packed buffers")
 	_check(builder.last_mesh_payload_bytes > 0, "builder records mesh payload size before releasing packed buffers")
-	var mid_lod_builder = BUILDER.new()\n\tvar mid_lod_mesh: ArrayMesh = mid_lod_builder.build_chunk(cells, Callable(a, "sample_height"), 2)\n\t_check(mid_lod_builder.last_mesh_vertex_count < builder.last_mesh_vertex_count, "2x distance LOD reduces generated vertices")\n\tvar far_lod_builder = BUILDER.new()\n\tvar far_lod_mesh: ArrayMesh = far_lod_builder.build_chunk(cells, Callable(a, "sample_height"), 4)\n\t_check(far_lod_builder.last_mesh_vertex_count < mid_lod_builder.last_mesh_vertex_count, "4x distance LOD further reduces generated vertices")\n\t_check(mid_lod_mesh.get_surface_count() == 1 and far_lod_mesh.get_surface_count() == 1, "distance LOD meshes retain combined surfaces")\n\tvar incremental_builder = BUILDER.new()
+	var mid_cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0)]
+	var mid_lod_builder = BUILDER.new()
+	var mid_lod_mesh: ArrayMesh = mid_lod_builder.build_chunk(mid_cells, Callable(a, "sample_height"), 2)
+	_check(mid_lod_builder.last_mesh_vertex_count < builder.last_mesh_vertex_count, "2x distance LOD reduces generated vertices")
+	var far_cells: Array[Vector2i] = [Vector2i.ZERO]
+	var far_lod_builder = BUILDER.new()
+	var far_lod_mesh: ArrayMesh = far_lod_builder.build_chunk(far_cells, Callable(a, "sample_height"), 4)
+	_check(far_lod_builder.last_mesh_vertex_count < mid_lod_builder.last_mesh_vertex_count, "4x distance LOD further reduces generated vertices")
+	_check(mid_lod_mesh.get_surface_count() == 1 and far_lod_mesh.get_surface_count() == 1, "distance LOD meshes retain combined surfaces")\n\tvar incremental_builder = BUILDER.new()
 	incremental_builder.begin_chunk(cells, Callable(a, "sample_height"))
 	while not incremental_builder.process_chunk_step(1):
 		pass

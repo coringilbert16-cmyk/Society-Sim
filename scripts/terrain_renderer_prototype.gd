@@ -25,6 +25,14 @@ var vertex_count := 0
 var triangle_count := 0
 var build_usec := 0
 var max_build_usec := 0
+var height_sampling_usec := 0
+var geometry_buffer_usec := 0
+var mesh_creation_usec := 0
+var mesh_upload_usec := 0
+var max_height_sampling_usec := 0
+var max_geometry_buffer_usec := 0
+var max_mesh_creation_usec := 0
+var max_mesh_upload_usec := 0
 var total_chunks_built := 0
 var total_chunks_released := 0
 
@@ -241,6 +249,16 @@ func _print_benchmark_summary() -> void:
 		" chunks_released=", total_chunks_released,
 		" avg_build_ms=", snappedf(average_build_ms, 0.01),
 		" max_build_ms=", snappedf(float(max_build_usec) / 1000.0, 0.01),
+		" stage_avg_ms_sample_geometry_mesh_upload=",
+		snappedf(float(height_sampling_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, 0.01), "/",
+		snappedf(float(geometry_buffer_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, 0.01), "/",
+		snappedf(float(mesh_creation_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, 0.01), "/",
+		snappedf(float(mesh_upload_usec) / maxf(1.0, float(total_chunks_built)) / 1000.0, 0.01),
+		" stage_max_ms_sample_geometry_mesh_upload=",
+		snappedf(float(max_height_sampling_usec) / 1000.0, 0.01), "/",
+		snappedf(float(max_geometry_buffer_usec) / 1000.0, 0.01), "/",
+		snappedf(float(max_mesh_creation_usec) / 1000.0, 0.01), "/",
+		snappedf(float(max_mesh_upload_usec) / 1000.0, 0.01),
 		" cells_generated=", cell_count,
 		" vertices_generated=", vertex_count,
 		" triangles_generated=", triangle_count,
@@ -308,6 +326,14 @@ func _build_chunk(key: Vector2i) -> void:
 		for r in range(r_start, r_start + CELLS_PER_CHUNK):
 			cells.append(Vector2i(q, r))
 	var mesh: ArrayMesh = builder.build_chunk(cells, Callable(generator, "sample_height"))
+	height_sampling_usec += builder.last_height_sampling_usec
+	geometry_buffer_usec += builder.last_geometry_buffer_usec
+	mesh_creation_usec += builder.last_mesh_creation_usec
+	mesh_upload_usec += builder.last_mesh_upload_usec
+	max_height_sampling_usec = maxi(max_height_sampling_usec, builder.last_height_sampling_usec)
+	max_geometry_buffer_usec = maxi(max_geometry_buffer_usec, builder.last_geometry_buffer_usec)
+	max_mesh_creation_usec = maxi(max_mesh_creation_usec, builder.last_mesh_creation_usec)
+	max_mesh_upload_usec = maxi(max_mesh_upload_usec, builder.last_mesh_upload_usec)
 	var instance := MeshInstance3D.new()
 	instance.name = "TerrainChunk_%d_%d" % [key.x, key.y]
 	instance.mesh = mesh

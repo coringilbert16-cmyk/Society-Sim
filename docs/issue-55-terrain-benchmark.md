@@ -12,10 +12,11 @@ The prototype now displays and logs:
 - Separate startup, stationary, and travelling average / maximum frame times and sample counts. Startup ends after the initial chunk queue drains; subsequent frames are classified by camera movement input.
 - Loaded and queued chunks; total chunks built and released.
 - Average and maximum chunk build time.
+- Per-chunk stage timings: terrain sampler calls, geometry plus packed-buffer construction, ArrayMesh object creation, and `add_surface_from_arrays` mesh upload. Both average and maximum stage times are reported.
 - Cumulative generated cells, vertices, and triangles.
 - Change in Godot static-memory usage since launch.
 
-The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer.
+The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer. Stage timings isolate sampler-call duration from geometry/buffer work and mesh upload; they are instrumentation timings and include small timer overhead.
 
 ## Manual test protocol
 1. Run `scenes/terrain_renderer_prototype.tscn` with F6 in the normal Godot editor/runtime configuration. Record the machine, resolution, renderer, and display mode.

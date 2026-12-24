@@ -8,7 +8,7 @@ const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
-const WorldTerrainRendererScript = preload("res://scripts/world_terrain_renderer.gd")
+const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
@@ -57,10 +57,9 @@ func _ready() -> void:
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
 	_setup_lighting()
-	_create_terrain()
-	_create_terrain_renderer()
 	_create_meeples()
 	_setup_camera()
+	_create_terrain_renderer()
 
 
 func get_terrain_height(x: float, z: float) -> float:
@@ -100,8 +99,32 @@ func _create_terrain() -> void:
 func _create_terrain_renderer() -> void:
 	terrain_renderer = WorldTerrainRendererScript.new() as Node3D
 	terrain_renderer.name = "WorldTerrainRenderer"
+	terrain_renderer.call(
+		"configure",
+		world_camera,
+		Callable(self, "get_terrain_height"),
+		Callable(self, "get_terrain_illumination_sources")
+	)
 	add_child(terrain_renderer)
-	terrain_renderer.call("configure", voxel_terrain, Callable(self, "get_terrain_height"))
+
+
+func get_terrain_illumination_sources() -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if not meeple is Node3D or not is_instance_valid(meeple):
+			continue
+		var vision: Node3D = meeple.get("vision") as Node3D
+		if vision == null or not is_instance_valid(vision):
+			continue
+		var vision_direction := -vision.global_basis.z
+		vision_direction.y = 0.0
+		sources.append({
+			"position": meeple.global_position,
+			"direction": vision_direction,
+			"range": float(vision.get("vision_range")),
+			"angle_degrees": float(vision.get("vision_angle_degrees"))
+		})
+	return sources
 
 
 func _process(delta: float) -> void:
@@ -282,27 +305,16 @@ func _remember_hex(cell: Vector2i) -> void:
 	environment_data_cache.call("release_cell", cell_id)
 	_set_hex_terrain(cell, true)
 
-func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
-	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
-		return
-	terrain_renderer.call("set_cell_state", cell, remembered)
+func _set_hex_terrain(_cell: Vector2i, _remembered: bool) -> void:
+	# Terrain is continuously camera-streamed. Discovery and remembered state
+	# remain world/object concerns; illumination is supplied independently.
+	pass
 
 
 func _flush_terrain_render_work() -> void:
-	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
-		return
-	var pending_cells: Array[Vector2i] = []
-	if streaming_scheduler != null:
-		pending_cells = streaming_scheduler.call("get_pending_cells")
-	var rebuild_started := Time.get_ticks_usec()
-	var render_result: Dictionary = terrain_renderer.call(
-		"flush_pending_geometry",
-		pending_cells,
-		terrain_render_budget_usec_per_frame,
-		terrain_render_max_updates_per_frame
-	)
-	_record_performance_sample("terrain_render_updates", Time.get_ticks_usec() - rebuild_started)
-	performance_metrics["terrain_render_updates_last"] = render_result
+	# The live chunk renderer owns its own bounded camera-centred build queue.
+	# This hook remains for the world streaming scheduler's existing call path.
+	pass
 
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide

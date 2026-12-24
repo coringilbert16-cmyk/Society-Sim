@@ -23,7 +23,6 @@ func _run() -> void:
 		Callable(self, "_test_illumination_sources")
 	)
 	root.add_child(renderer)
-	await process_frame
 	renderer.call("_update_illumination")
 	var diagnostics: Dictionary = renderer.call("get_diagnostics")
 	var material: ShaderMaterial = renderer.get("terrain_material") as ShaderMaterial

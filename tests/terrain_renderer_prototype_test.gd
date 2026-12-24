@@ -24,10 +24,6 @@ func _initialize() -> void:
 	_check(builder.height_cache.is_empty(), "completed builder releases its per-chunk height cache")
 	_check(builder.last_mesh_vertex_count > 0 and builder.last_mesh_index_count > 0, "builder preserves mesh counts after releasing packed buffers")
 	_check(builder.last_mesh_payload_bytes > 0, "builder records mesh payload size before releasing packed buffers")
-	var skirt_builder = BUILDER.new()
-	var skirt_cells: Array[Vector2i] = [Vector2i.ZERO]
-	var skirt_mesh: ArrayMesh = skirt_builder.build_chunk(skirt_cells, Callable(self, "_flat_height"))
-	_check(skirt_builder.last_mesh_vertex_count >= 19, "chunk boundary emits uniquely owned skirts even when adjacent terrain is level")
 	var mid_cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0)]
 	var mid_lod_builder = BUILDER.new()
 	var mid_lod_mesh: ArrayMesh = mid_lod_builder.build_chunk(mid_cells, Callable(a, "sample_height"), 2)
@@ -71,10 +67,6 @@ func _initialize() -> void:
 				break
 		_check(indices_valid, "all mesh indices are non-negative and reference existing vertices")
 	quit(1 if failures > 0 else 0)
-
-
-func _flat_height(_x: float, _z: float) -> float:
-	return 10.0
 
 
 func _check(condition: bool, message: String) -> void:

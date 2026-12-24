@@ -36,11 +36,29 @@ var _color_bytes := PackedByteArray()
 var _indices := PackedInt32Array()
 var _chunk_active := false
 var _lod_step := 1
+var _min_cell_q := 0
+var _max_cell_q := 0
+var _min_cell_r := 0
+var _max_cell_r := 0
 
 
 func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> void:
 	height_cache.clear()
 	_cells = cells.duplicate()
+	_min_cell_q = 0
+	_max_cell_q = 0
+	_min_cell_r = 0
+	_max_cell_r = 0
+	if not _cells.is_empty():
+		_min_cell_q = _cells[0].x
+		_max_cell_q = _cells[0].x
+		_min_cell_r = _cells[0].y
+		_max_cell_r = _cells[0].y
+		for cell in _cells:
+			_min_cell_q = mini(_min_cell_q, cell.x)
+			_max_cell_q = maxi(_max_cell_q, cell.x)
+			_min_cell_r = mini(_min_cell_r, cell.y)
+			_max_cell_r = maxi(_max_cell_r, cell.y)
 	_sampler = sampler
 	_lod_step = maxi(1, lod_step)
 	_cell_index = 0
@@ -151,7 +169,13 @@ func _emit_cell(cell: Vector2i) -> void:
 		_indices.append(top_vertex_base + 1 + i)
 	for edge in range(6):
 		var lower := _neighbor_heights[edge]
-		if lower >= top - 0.0001:
+		var chunk_boundary := _is_chunk_boundary(cell, edge)
+		if lower >= top - 0.0001 and not chunk_boundary:
+			continue
+		# Boundary skirts extend to the shared terrain floor. This masks T-junctions
+		# where adjacent chunks use different LOD cell sizes without overlapping tops.
+		var wall_bottom := LAYER_HEIGHT if chunk_boundary else lower + FACE_INSET
+		if top <= wall_bottom + FACE_INSET * 2.0:
 			continue
 		var a_offset: Vector2 = CORNER_OFFSETS[edge]
 		var b_offset: Vector2 = CORNER_OFFSETS[(edge + 1) % 6]
@@ -160,12 +184,12 @@ func _emit_cell(cell: Vector2i) -> void:
 		var b_x := center.x + b_offset.x * radius
 		var b_z := center.y + b_offset.y * radius
 		var normal := Vector3(b_z - a_z, 0.0, a_x - b_x).normalized()
-		var bottom_a := Vector3(a_x, lower + FACE_INSET, a_z)
-		var bottom_b := Vector3(b_x, lower + FACE_INSET, b_z)
+		var bottom_a := Vector3(a_x, wall_bottom + FACE_INSET, a_z)
+		var bottom_b := Vector3(b_x, wall_bottom + FACE_INSET, b_z)
 		var upper_a := Vector3(a_x, top - FACE_INSET, a_z)
 		var upper_b := Vector3(b_x, top - FACE_INSET, b_z)
 		var side_base := _vertices.size()
-		var side_color := _side_color(top, lower)
+		var side_color := _side_color(top, minf(lower, top))
 		_vertices.append(bottom_a)
 		_vertices.append(upper_a)
 		_vertices.append(upper_b)
@@ -184,6 +208,14 @@ func _emit_cell(cell: Vector2i) -> void:
 		_indices.append(side_base)
 		_indices.append(side_base + 2)
 		_indices.append(side_base + 3)
+
+
+func _is_chunk_boundary(cell: Vector2i, edge: int) -> bool:
+	var neighbor := cell + GRID.NEIGHBOR_OFFSETS[edge]
+	return (
+		neighbor.x < _min_cell_q or neighbor.x > _max_cell_q
+		or neighbor.y < _min_cell_r or neighbor.y > _max_cell_r
+	)
 
 
 func _append_color(color: Color) -> void:

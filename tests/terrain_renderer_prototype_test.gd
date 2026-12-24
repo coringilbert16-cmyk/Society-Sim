@@ -21,6 +21,17 @@ func _initialize() -> void:
 	var cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 	var builder = BUILDER.new()
 	var mesh: ArrayMesh = builder.build_chunk(cells, Callable(a, "sample_height"))
+	var incremental_builder = BUILDER.new()
+	incremental_builder.begin_chunk(cells, Callable(a, "sample_height"))
+	while not incremental_builder.process_chunk_step(1):
+		pass
+	var incremental_mesh: ArrayMesh = incremental_builder.finish_chunk()
+	_check(incremental_mesh.get_surface_count() == mesh.get_surface_count(), "incremental builder produces the same surface count")
+	if mesh.get_surface_count() > 0 and incremental_mesh.get_surface_count() > 0:
+		var full_arrays: Array = mesh.surface_get_arrays(0)
+		var incremental_arrays: Array = incremental_mesh.surface_get_arrays(0)
+		_check((full_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array) == (incremental_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array), "incremental building preserves vertex geometry")
+		_check((full_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array) == (incremental_arrays[Mesh.ARRAY_INDEX] as PackedInt32Array), "incremental building preserves mesh topology")
 	_check(mesh.get_surface_count() == 1, "cells combine into one mesh surface")
 	if mesh.get_surface_count() > 0:
 		var arrays: Array = mesh.surface_get_arrays(0)

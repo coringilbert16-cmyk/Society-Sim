@@ -39,15 +39,19 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			var adjacent_height := _height(cell + offset, sampler)
 			max_step = maxf(max_step, absf(top - adjacent_height))
 		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
-		var top_center_index := _append_vertex(vertices, normals, colors, Vector3(center.x, top, center.y), Vector3.UP, top_color)
-		var top_corner_indices: Array[int] = []
+		# Emit the top's seven shared vertices directly; avoid a temporary per-cell index Array.
+		var top_vertex_base := vertices.size()
+		vertices.append(Vector3(center.x, top, center.y))
+		normals.append(Vector3.UP)
+		colors.append(top_color)
 		for corner_offset in CORNER_OFFSETS:
-			var corner_position := Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius)
-			top_corner_indices.append(_append_vertex(vertices, normals, colors, corner_position, Vector3.UP, top_color))
+			vertices.append(Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius))
+			normals.append(Vector3.UP)
+			colors.append(top_color)
 		for i in range(6):
-			indices.append(top_center_index)
-			indices.append(top_corner_indices[(i + 1) % 6])
-			indices.append(top_corner_indices[i])
+			indices.append(top_vertex_base)
+			indices.append(top_vertex_base + 1 + ((i + 1) % 6))
+			indices.append(top_vertex_base + 1 + i)
 		for edge in range(6):
 			var lower := _height(cell + GRID.NEIGHBOR_OFFSETS[edge], sampler)
 			if lower >= top - 0.0001:
@@ -63,7 +67,22 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			var bottom_b := Vector3(b_x, lower + FACE_INSET, b_z)
 			var upper_a := Vector3(a_x, top - FACE_INSET, a_z)
 			var upper_b := Vector3(b_x, top - FACE_INSET, b_z)
-			_quad(vertices, normals, colors, indices, bottom_a, upper_a, upper_b, bottom_b, normal, _side_color(top, lower))
+			# Emit each side quad directly to avoid repeated helper dispatch.
+			var side_base := vertices.size()
+			var side_color := _side_color(top, lower)
+			vertices.append(bottom_a)
+			vertices.append(upper_a)
+			vertices.append(upper_b)
+			vertices.append(bottom_b)
+			for side_vertex in range(4):
+				normals.append(normal)
+				colors.append(side_color)
+			indices.append(side_base)
+			indices.append(side_base + 1)
+			indices.append(side_base + 2)
+			indices.append(side_base)
+			indices.append(side_base + 2)
+			indices.append(side_base + 3)
 	last_geometry_buffer_usec = Time.get_ticks_usec() - geometry_started - _height_sampling_usec
 	last_height_sampling_usec = _height_sampling_usec
 	var arrays := []
@@ -118,27 +137,4 @@ func _side_color(top: float, bottom: float) -> Color:
 func _rock_color(height: float) -> Color:
 	var band := 0.92 + float(posmod(int(height * 3.0), 5)) * 0.025
 	return Color(0.43, 0.46, 0.45) * band
-
-
-func _append_vertex(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, position: Vector3, normal: Vector3, color: Color) -> int:
-	var index := v.size()
-	v.append(position)
-	n.append(normal)
-	c.append(color)
-	return index
-
-
-func _quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:
-	# Four vertices are shared by both triangles of this side quad.
-	var base := v.size()
-	_append_vertex(v, n, c, a, normal, color)
-	_append_vertex(v, n, c, b, normal, color)
-	_append_vertex(v, n, c, d, normal, color)
-	_append_vertex(v, n, c, e, normal, color)
-	ix.append(base)
-	ix.append(base + 1)
-	ix.append(base + 2)
-	ix.append(base)
-	ix.append(base + 2)
-	ix.append(base + 3)
 

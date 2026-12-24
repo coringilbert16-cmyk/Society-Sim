@@ -120,6 +120,7 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 		vision_direction.y = 0.0
 		sources.append({
 			"position": meeple.global_position,
+			"node": meeple,
 			"direction": vision_direction,
 			"range": float(vision.get("vision_range")),
 			"angle_degrees": float(vision.get("vision_angle_degrees"))

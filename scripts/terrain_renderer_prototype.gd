@@ -379,7 +379,7 @@ func _process_pending_chunks() -> void:
 			break
 	if not chunk_build_active:
 		return
-	var finished := builder.process_chunk_step(CHUNK_BUILD_BUDGET_USEC)
+	var finished: bool = builder.process_chunk_step(CHUNK_BUILD_BUDGET_USEC)
 	if finished:
 		var mesh: ArrayMesh = builder.finish_chunk()
 		_complete_chunk_build(active_chunk_key, mesh)

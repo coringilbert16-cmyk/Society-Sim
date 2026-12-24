@@ -463,10 +463,6 @@ func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	build_usec += builder.last_total_build_usec
 	max_build_usec = maxi(max_build_usec, builder.last_total_build_usec)
 	cell_count += CELLS_PER_CHUNK * CELLS_PER_CHUNK
-	if mesh.get_surface_count() > 0:
-		var arrays: Array = mesh.surface_get_arrays(0)
-		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		var index_count := (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
-		vertex_count += count
-		triangle_count += int(index_count / 3.0)
+	vertex_count += builder.last_mesh_vertex_count
+	triangle_count += int(builder.last_mesh_index_count / 3.0)
 	chunk_count = loaded_chunks.size()

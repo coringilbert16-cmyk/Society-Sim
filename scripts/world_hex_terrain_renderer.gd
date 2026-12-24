@@ -2,10 +2,10 @@ extends Node3D
 ## Live camera-centred chunk renderer. World state and Meeple perception remain external.
 
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
-const GRASS_TEXTURE = preload("res://assets/terrain/grass.png")
-const DIRT_TEXTURE = preload("res://assets/terrain/dirt.png")
-const ROCK_TEXTURE = preload("res://assets/terrain/rock.png")
-const SNOW_TEXTURE = preload("res://assets/terrain/snow.png")
+const GRASS_TEXTURE = preload("res://assets/terrain/grass.svg")
+const DIRT_TEXTURE = preload("res://assets/terrain/dirt.svg")
+const ROCK_TEXTURE = preload("res://assets/terrain/rock.svg")
+const SNOW_TEXTURE = preload("res://assets/terrain/snow.svg")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
 const LOAD_RADIUS_METRES := 110.0

@@ -36,13 +36,14 @@ var _color_bytes := PackedByteArray()
 var _indices := PackedInt32Array()
 var _chunk_active := false
 var _lod_step := 1
+var _boundary_skirt_sampler: Callable
 var _min_cell_q := 0
 var _max_cell_q := 0
 var _min_cell_r := 0
 var _max_cell_r := 0
 
 
-func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> void:
+func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1, boundary_skirt_sampler: Callable = Callable()) -> void:
 	height_cache.clear()
 	_cells = cells.duplicate()
 	_min_cell_q = 0
@@ -60,6 +61,7 @@ func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -
 			_min_cell_r = mini(_min_cell_r, cell.y)
 			_max_cell_r = maxi(_max_cell_r, cell.y)
 	_sampler = sampler
+	_boundary_skirt_sampler = boundary_skirt_sampler
 	_lod_step = maxi(1, lod_step)
 	_cell_index = 0
 	_neighbor_heights.resize(6)
@@ -170,11 +172,15 @@ func _emit_cell(cell: Vector2i) -> void:
 	for edge in range(6):
 		var lower := _neighbor_heights[edge]
 		var chunk_boundary := _is_chunk_boundary(cell, edge)
-		if lower >= top - 0.0001 and not chunk_boundary:
+		var needs_skirt := chunk_boundary
+		if needs_skirt and _boundary_skirt_sampler.is_valid():
+			var neighbor_world_cell := world_cell + GRID.NEIGHBOR_OFFSETS[edge] * _lod_step
+			needs_skirt = bool(_boundary_skirt_sampler.call(neighbor_world_cell))
+		if lower >= top - 0.0001 and not needs_skirt:
 			continue
 		# Boundary skirts extend to the shared terrain floor. This masks T-junctions
 		# where adjacent chunks use different LOD cell sizes without overlapping tops.
-		var wall_bottom := LAYER_HEIGHT if chunk_boundary else lower + FACE_INSET
+		var wall_bottom := LAYER_HEIGHT if needs_skirt else lower + FACE_INSET
 		if top <= wall_bottom + FACE_INSET * 2.0:
 			continue
 		var a_offset: Vector2 = CORNER_OFFSETS[edge]

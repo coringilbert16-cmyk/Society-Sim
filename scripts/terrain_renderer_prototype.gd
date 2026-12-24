@@ -455,7 +455,7 @@ func _complete_chunk_build(key: Vector2i, mesh: ArrayMesh) -> void:
 	instance.material_override = material
 	add_child(instance)
 	loaded_chunks[key] = instance
-	var mesh_payload_bytes := builder.last_mesh_payload_bytes
+	var mesh_payload_bytes: int = builder.last_mesh_payload_bytes
 	chunk_mesh_payload_bytes[key] = mesh_payload_bytes
 	loaded_mesh_payload_bytes += mesh_payload_bytes
 	peak_loaded_mesh_payload_bytes = maxi(peak_loaded_mesh_payload_bytes, loaded_mesh_payload_bytes)

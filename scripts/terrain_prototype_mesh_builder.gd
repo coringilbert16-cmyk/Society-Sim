@@ -29,8 +29,15 @@ func build_chunk(cells: Array[Vector2i], sampler: Callable) -> ArrayMesh:
 			neighbor_heights.append(adjacent_height)
 			max_step = maxf(max_step, absf(top - adjacent_height))
 		var top_color := _top_color(top, max_step / LAYER_HEIGHT)
+		# One center and six perimeter vertices are shared by the six top triangles.
+		var top_center_index := _append_vertex(vertices, normals, colors, Vector3(center.x, top, center.y), Vector3.UP, top_color)
+		var top_corner_indices: Array[int] = []
+		for corner in corners:
+			top_corner_indices.append(_append_vertex(vertices, normals, colors, corner, Vector3.UP, top_color))
 		for i in range(6):
-			_triangle(vertices, normals, colors, indices, Vector3(center.x, top, center.y), corners[(i + 1) % 6], corners[i], Vector3.UP, top_color)
+			indices.append(top_center_index)
+			indices.append(top_corner_indices[(i + 1) % 6])
+			indices.append(top_corner_indices[i])
 		for edge in range(6):
 			var lower := neighbor_heights[edge]
 			if lower >= top - 0.0001:
@@ -89,24 +96,24 @@ func _rock_color(height: float) -> Color:
 	return Color(0.43, 0.46, 0.45) * band
 
 
-func _triangle(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, normal: Vector3, color: Color) -> void:
-	# Append directly to the destination buffers. Avoid constructing four temporary
-	# PackedArrays for every triangle, which caused millions of short-lived allocations.
-	var base := v.size()
-	v.append(a)
-	v.append(b)
-	v.append(d)
-	n.append(normal)
-	n.append(normal)
+func _append_vertex(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, position: Vector3, normal: Vector3, color: Color) -> int:
+	var index := v.size()
+	v.append(position)
 	n.append(normal)
 	c.append(color)
-	c.append(color)
-	c.append(color)
-	ix.append(base)
-	ix.append(base + 1)
-	ix.append(base + 2)
+	return index
 
 
 func _quad(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, a: Vector3, b: Vector3, d: Vector3, e: Vector3, normal: Vector3, color: Color) -> void:
-	_triangle(v, n, c, ix, a, b, d, normal, color)
-	_triangle(v, n, c, ix, a, d, e, normal, color)
+	# Four vertices are shared by both triangles of this side quad.
+	var base := v.size()
+	_append_vertex(v, n, c, a, normal, color)
+	_append_vertex(v, n, c, b, normal, color)
+	_append_vertex(v, n, c, d, normal, color)
+	_append_vertex(v, n, c, e, normal, color)
+	ix.append(base)
+	ix.append(base + 1)
+	ix.append(base + 2)
+	ix.append(base)
+	ix.append(base + 2)
+	ix.append(base + 3)

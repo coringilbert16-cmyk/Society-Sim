@@ -60,7 +60,7 @@ The prototype now displays and logs:
 - Current and peak change in Godot static-memory usage since launch.
 - Estimated current and peak packed mesh payload for all loaded chunks.
 
-The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Current loaded mesh payload is an estimate based on packed vertex (12 bytes), normal (12 bytes), color (16 bytes), and index (4 bytes) arrays for currently loaded chunks; it excludes driver/GPU allocation overhead. Peak loaded mesh payload records the highest simultaneously loaded estimate. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer. Stage timings isolate sampler-call duration from geometry/buffer work and mesh upload; they are instrumentation timings and include small timer overhead.
+The static-memory figure is an engine-process estimate, not GPU/VRAM usage. Current loaded mesh payload is an estimate based on packed vertex (12 bytes), normal (12 bytes), compact RGBA8 custom color (4 bytes), and index (4 bytes) data for currently loaded chunks; it excludes driver/GPU allocation overhead. Peak loaded mesh payload records the highest simultaneously loaded estimate. Vertex and triangle totals are cumulative generation totals, not the current visible mesh totals. Triangle totals are calculated from the mesh index buffer. Stage timings isolate sampler-call duration from geometry/buffer work and mesh upload; they are instrumentation timings and include small timer overhead.
 
 ## Manual test protocol
 1. Run `scenes/terrain_renderer_prototype.tscn` with F6 in the normal Godot editor/runtime configuration. Record the machine, resolution, renderer, and display mode.
@@ -85,6 +85,14 @@ This is measurement instrumentation and a repeatable manual test procedure only.
 The mesh builder now releases its temporary packed geometry arrays and per-chunk height cache immediately after the completed ArrayMesh has accepted the surface data. Previously, those arrays remained referenced by the builder until the next chunk began, retaining a full chunk's CPU-side geometry after upload and overlapping with the next chunk's allocations. The builder records the packed mesh payload size before releasing those arrays.
 
 The renderer tracks estimated packed mesh payload for currently loaded chunks and its peak, subtracting a chunk's estimate when that chunk is released. It also records current and peak Godot static-memory deltas. These are separate measurements: the packed payload is a useful estimate of retained mesh data, while static memory is process-wide and does not include a reliable GPU/VRAM total. Validate memory after startup, during sustained travel, and after stopping to allow distant chunks to be released. Average FPS must remain >=60.
+
+## Compact RGBA8 terrain color experiment
+
+Terrain vertex colors are now stored in custom vertex channel 0 as four normalized 8-bit channels (RGBA8), rather than Godot's full-width PackedColorArray representation. A small spatial shader forwards CUSTOM0 into COLOR so the existing terrain colors continue through the normal lighting pipeline. Vertex positions, normals, indices, face boundaries, and terrain color calculations are unchanged; color precision is quantized to 256 levels per channel.
+
+The builder's retained mesh-payload estimate now uses 12 bytes per position, 12 bytes per normal, 4 bytes per RGBA8 color, and 4 bytes per index. This reduces the estimated per-vertex attribute payload from 44 bytes to 32 bytes (before indices), a 27.3% reduction in the vertex attributes and approximately 22.2% in the combined vertex-plus-index payload at four-byte indices. The temporary color buffer is also four bytes per vertex rather than sixteen.
+
+Treat this as an experiment until a Godot 4.8 runtime check confirms the terrain renders with correct colors and lighting. Compare loaded and peak mesh payload against the previous 76.9–79.8 MiB range, check static-memory deltas, and confirm average FPS remains at least 60. The benchmark estimate now describes the compact mesh data format, not the former PackedColorArray format. Do not merge this experiment solely on the theoretical byte reduction.
 
 ## Avoiding mesh-array readback copies
 

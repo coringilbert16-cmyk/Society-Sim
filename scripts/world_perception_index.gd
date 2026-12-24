@@ -68,9 +68,16 @@ func get_objects_near(observer_position: Vector3, max_distance: float) -> Array[
 		for bucket_z in range(minimum_z, maximum_z + 1):
 			var bucket_key := "%d,%d" % [bucket_x, bucket_z]
 			var bucket: Dictionary = objects_by_bucket.get(bucket_key, {})
-			for object_variant in bucket.values():
+			for object_id_variant in bucket.keys():
+				var object_variant: Variant = bucket[object_id_variant]
+				if not is_instance_valid(object_variant):
+					bucket.erase(object_id_variant)
+					object_bucket_keys.erase(object_id_variant)
+					continue
 				var object := object_variant as Node3D
-				if object == null or not is_instance_valid(object):
+				if object == null:
+					bucket.erase(object_id_variant)
+					object_bucket_keys.erase(object_id_variant)
 					continue
 				var offset := _object_position(object) - observer_position
 				offset.y = 0.0

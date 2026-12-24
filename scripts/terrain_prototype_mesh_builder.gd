@@ -32,7 +32,7 @@ var _cell_index := 0
 var _neighbor_heights := PackedFloat32Array()
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
-var _color_bytes := PackedByteArray()
+var _colors := PackedColorArray()
 var _indices := PackedInt32Array()
 var _chunk_active := false
 var _lod_step := 1
@@ -47,7 +47,7 @@ func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -
 	_neighbor_heights.resize(6)
 	_vertices = PackedVector3Array()
 	_normals = PackedVector3Array()
-	_color_bytes = PackedByteArray()
+	_colors = PackedColorArray()
 	_indices = PackedInt32Array()
 	_height_sampling_usec = 0
 	_geometry_buffer_usec = 0
@@ -84,13 +84,13 @@ func finish_chunk() -> ArrayMesh:
 	last_mesh_index_count = _indices.size()
 	last_mesh_payload_bytes = (
 		last_mesh_vertex_count * 12 + last_mesh_vertex_count * 12
-		+ _color_bytes.size() + last_mesh_index_count * 4
+		+ _colors.size() * 4 + last_mesh_index_count * 4
 	)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
 	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_CUSTOM0] = _color_bytes
+	arrays[Mesh.ARRAY_COLOR] = _colors
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh_creation_started := Time.get_ticks_usec()
 	var result := ArrayMesh.new()
@@ -98,14 +98,12 @@ func finish_chunk() -> ArrayMesh:
 	last_mesh_upload_usec = 0
 	if not _vertices.is_empty():
 		var upload_started := Time.get_ticks_usec()
-		var custom_color_format: int = Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-		var mesh_format_flags: int = Mesh.ARRAY_FORMAT_CUSTOM0 | custom_color_format
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, mesh_format_flags)
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		last_mesh_upload_usec = Time.get_ticks_usec() - upload_started
 	arrays.clear()
 	_vertices = PackedVector3Array()
 	_normals = PackedVector3Array()
-	_color_bytes = PackedByteArray()
+	_colors = PackedColorArray()
 	_indices = PackedInt32Array()
 	height_cache.clear()
 	last_height_sampling_usec = _height_sampling_usec
@@ -189,10 +187,7 @@ func _emit_cell(cell: Vector2i) -> void:
 
 
 func _append_color(color: Color) -> void:
-	_color_bytes.append(roundi(clampf(color.r, 0.0, 1.0) * 255.0))
-	_color_bytes.append(roundi(clampf(color.g, 0.0, 1.0) * 255.0))
-	_color_bytes.append(roundi(clampf(color.b, 0.0, 1.0) * 255.0))
-	_color_bytes.append(roundi(clampf(color.a, 0.0, 1.0) * 255.0))
+	_colors.append(color)
 
 
 func _height(cell: Vector2i, sampler: Callable) -> float:

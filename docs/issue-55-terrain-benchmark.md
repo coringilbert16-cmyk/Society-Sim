@@ -10,6 +10,21 @@ The current optimization removes the temporary per-cell top-corner index Array a
 ## Neighbor-height reuse optimization
 The builder now uses one reusable six-value packed buffer for the entire chunk build. Each cell's six neighbor heights are fetched once from the height cache, stored in that buffer, and reused for both slope classification and exposed-wall decisions. This removes the second set of six dictionary lookups per cell without allocating a new buffer for each cell. Terrain geometry, cell dimensions, materials, and chunk size are unchanged. Compare the same stationary/travel benchmark and inspect the geometry/buffer stage timings; reject the change if it regresses performance.
 
+## Neighbor-height reuse benchmark result
+
+The first runtime comparison after reusing the six neighbor heights per cell showed a clear improvement over the previous append-based geometry-emission build:
+
+| Metric | Previous benchmark | Neighbor reuse |
+|---|---:|---:|
+| 60-second average frame time | 22.04 ms | 19.20 ms |
+| Average chunk build | 31.96 ms | 25.23 ms |
+| Geometry/buffer stage | 27.78 ms | 21.18 ms |
+| Startup average frame time | 35.44 ms | 28.59 ms |
+| Maximum frame time | 136.85 ms | 68.83 ms |
+| Static memory delta | 6.2 MiB | 6.1 MiB |
+
+The geometry/buffer stage improved by about 23.8%, and average chunk build time improved by about 21.1%. The change is retained. The latest run still averages about 19.2 ms per frame overall (approximately 52 FPS by frame-time calculation), with stationary frames averaging 16.71 ms and travel frames averaging 19.13 ms. The remaining performance work should focus on reducing chunk-build frame spikes and distributing generation work more evenly across frames, rather than further optimizing neighbor-height lookups.
+
 ## Mesh construction optimization
 The builder now uses indexed geometry. Each hex top has seven shared vertices (one center and six corners) for its six fan triangles; each side quad uses four vertices shared by its two triangles. Normals and colors remain separate at face boundaries so hard edges and material differences are preserved. The test checks vertex reuse, complete triangles, and index bounds.
 

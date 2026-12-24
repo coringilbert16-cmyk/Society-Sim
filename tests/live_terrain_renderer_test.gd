@@ -150,6 +150,9 @@ func _run() -> void:
 	if not shader_source.contains("render_mode cull_disabled, unshaded;"):
 		_fail("Terrain surfaces must render independently of scene lighting so horizontal faces remain visible.")
 		return
+	if not shader_source.contains("varying vec4 vertex_tint;") or not shader_source.contains("vertex_tint = COLOR;") or not shader_source.contains("vertex_tint.rgb"):
+		_fail("Terrain shader must pass mesh vertex colors into the fragment stage.")
+		return
 	var terrain_builder := preload("res://scripts/terrain_prototype_mesh_builder.gd").new()
 	var grass_color: Color = terrain_builder.call("_top_color", 1.0, 0.0)
 	if grass_color.g < 0.85 or grass_color.r < 0.65 or grass_color.b > 0.35:

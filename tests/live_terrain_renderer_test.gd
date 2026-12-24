@@ -18,11 +18,38 @@ func _run() -> void:
 		_fail("Expected 5 Meeples in the live main scene; found %d." % meeples.size())
 		return
 
+	var camera := world.get("world_camera") as Camera3D
+	if camera == null or not is_instance_valid(camera) or not camera.current:
+		_fail("The live world has no active shared camera.")
+		return
+	if camera.global_position.distance_to(Vector3(0.0, 78.0, 105.0)) > 0.001:
+		_fail("The shared camera is not at its elevated rig position; it may be below the terrain.")
+		return
+	var any_meeple_in_frustum := false
+
 	for meeple_variant in meeples:
 		var meeple := meeple_variant as Node3D
 		if meeple == null or not is_instance_valid(meeple):
 			_fail("The live Meeple group contains an invalid or non-3D node.")
 			return
+		var visual := meeple.get("meeple_visual") as Node3D
+		if visual == null or not is_instance_valid(visual):
+			_fail("%s has no instantiated visual model." % meeple.name)
+			return
+		var mesh_nodes := visual.find_children("*", "MeshInstance3D", true, false)
+		var visible_mesh_count := 0
+		for mesh_variant in mesh_nodes:
+			var mesh_node := mesh_variant as MeshInstance3D
+			if mesh_node != null and mesh_node.mesh != null and mesh_node.is_visible_in_tree():
+				visible_mesh_count += 1
+		if visible_mesh_count == 0:
+			_fail("%s has no visible rendered mesh; model import/fallback failed." % meeple.name)
+			return
+		if camera.is_position_in_frustum(meeple.global_position + Vector3(0.0, 1.0, 0.0)):
+			any_meeple_in_frustum = true
+		if not any_meeple_in_frustum:
+			# Continue checking the remaining Meeples before deciding the camera sees none.
+			pass
 		var vision := meeple.get("vision") as Node3D
 		if vision == null or not is_instance_valid(vision):
 			_fail("%s has no valid Vision component." % meeple.name)
@@ -30,6 +57,10 @@ func _run() -> void:
 		if not vision.is_inside_tree():
 			_fail("%s Vision component is not inside the live scene tree." % meeple.name)
 			return
+
+	if not any_meeple_in_frustum:
+		_fail("The active shared camera's frustum does not contain any live Meeple.")
+		return
 
 	if world.get("terrain_renderer") == null:
 		_fail("The live world did not create its terrain renderer.")

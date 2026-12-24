@@ -143,22 +143,52 @@ func _sync_meeple_locators(sources: Array) -> void:
 			locator = Node3D.new()
 			locator.name = "MeepleLocator_%s" % meeple.name
 			add_child(locator)
-			var ring := MeshInstance3D.new()
-			var ring_mesh := TorusMesh.new()
-			ring_mesh.inner_radius = 0.62
-			ring_mesh.outer_radius = 0.72
-			ring.mesh = ring_mesh
-			# TorusMesh is horizontal (XZ plane) by default; keep it flat for the overhead camera.
 			var marker_material := StandardMaterial3D.new()
 			marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			marker_material.albedo_color = Color(1.0, 0.82, 0.05)
 			marker_material.emission_enabled = true
 			marker_material.emission = Color(1.0, 0.72, 0.02)
 			marker_material.emission_energy_multiplier = 2.0
-			ring.material_override = marker_material
-			locator.add_child(ring)
+
+			# Use a solid, flat cylinder instead of a TorusMesh. This avoids
+			# primitive-orientation ambiguity and remains obvious at game-camera distance.
+			var ground_marker := MeshInstance3D.new()
+			ground_marker.name = "GroundMarker"
+			var marker_mesh := CylinderMesh.new()
+			marker_mesh.top_radius = 0.95
+			marker_mesh.bottom_radius = 0.95
+			marker_mesh.height = 0.08
+			marker_mesh.radial_segments = 24
+			ground_marker.mesh = marker_mesh
+			ground_marker.material_override = marker_material
+			ground_marker.position.y = 0.08
+			locator.add_child(ground_marker)
+
+			# A tall beacon makes the location unmistakable while the Meeple model
+			# visibility issue is being isolated.
+			var beacon := MeshInstance3D.new()
+			beacon.name = "VisibilityBeacon"
+			var beacon_mesh := CylinderMesh.new()
+			beacon_mesh.top_radius = 0.10
+			beacon_mesh.bottom_radius = 0.10
+			beacon_mesh.height = 3.0
+			beacon_mesh.radial_segments = 8
+			beacon.mesh = beacon_mesh
+			beacon.material_override = marker_material
+			beacon.position.y = 1.65
+			locator.add_child(beacon)
+
+			var beacon_top := MeshInstance3D.new()
+			beacon_top.name = "BeaconTop"
+			var beacon_top_mesh := SphereMesh.new()
+			beacon_top_mesh.radius = 0.32
+			beacon_top_mesh.height = 0.64
+			beacon_top.mesh = beacon_top_mesh
+			beacon_top.material_override = marker_material
+			beacon_top.position.y = 3.25
+			locator.add_child(beacon_top)
 			meeple_locators[instance_id] = locator
-		locator.global_position = meeple.global_position + Vector3(0.0, 0.06, 0.0)
+		locator.global_position = meeple.global_position
 	for instance_id_variant in meeple_locators.keys():
 		var instance_id: int = instance_id_variant
 		if not seen.has(instance_id):

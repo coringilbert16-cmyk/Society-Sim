@@ -12,6 +12,12 @@ const TREE_MODEL_PATHS := {
 	"poplar": "res://blender/Trees/poplar.glb",
 	"birch": "res://blender/Trees/birch.glb"
 }
+const ROCK_CLASS_MODEL_PATHS := {
+	"small": "res://blender/rocks/small/%s.glb",
+	"medium": "res://blender/rocks/medium/%s.glb",
+	"large": "res://blender/rocks/large/%s.glb",
+	"huge": "res://blender/rocks/huge/%s.glb"
+}
 
 var world_state_store: Node
 var environment_library: RefCounted
@@ -20,6 +26,9 @@ var berry_bush_scene_load_count := 0
 var tree_scenes: Dictionary = {}
 var tree_scene_load_counts: Dictionary = {}
 var tree_scene_load_count := 0
+var rock_scenes: Dictionary = {}
+var rock_scene_load_counts: Dictionary = {}
+var rock_scene_load_count := 0
 
 
 func configure(state_store: Node) -> void:
@@ -73,6 +82,34 @@ func _load_tree_scene(model_id: String) -> PackedScene:
 	tree_scenes[model_id] = packed
 	tree_scene_load_counts[model_id] = int(tree_scene_load_counts.get(model_id, 0)) + 1
 	tree_scene_load_count += 1
+	return packed
+
+
+
+func _load_rock_scene(rock_class: String, model_id: String) -> PackedScene:
+	var cache_key := rock_class + "/" + model_id
+	if rock_scenes.has(cache_key):
+		return rock_scenes[cache_key] as PackedScene
+	if not ROCK_CLASS_MODEL_PATHS.has(rock_class):
+		push_error("Unknown rock class: %s" % rock_class)
+		return null
+	var path := str(ROCK_CLASS_MODEL_PATHS[rock_class]) % model_id
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var parse_error: Error = gltf_document.append_from_file(path, gltf_state)
+	if parse_error != OK:
+		push_error("Could not load rock model %s (GLTF error %d)." % [path, parse_error])
+		return null
+	var source_scene := gltf_document.generate_scene(gltf_state) as Node3D
+	if source_scene == null:
+		push_error("Rock GLB %s did not generate a Node3D scene." % path)
+		return null
+	var packed := _pack_scene(source_scene, "rock model " + cache_key)
+	if packed == null:
+		return null
+	rock_scenes[cache_key] = packed
+	rock_scene_load_counts[cache_key] = int(rock_scene_load_counts.get(cache_key, 0)) + 1
+	rock_scene_load_count += 1
 	return packed
 
 
@@ -157,23 +194,75 @@ func _create_tree(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 
 
 func _create_rock(parent: Node3D, object_id: String, at: Vector3, record: Dictionary) -> Node3D:
-	var rock := MeshInstance3D.new()
+	var rock_class := str(record.get("rock_class", "small"))
+	var model_id := str(record.get("rock_model", "rock_01_" + rock_class))
+	var packed_scene := _load_rock_scene(rock_class, model_id)
+	if packed_scene == null:
+		return null
+	var rock := packed_scene.instantiate() as Node3D
+	if rock == null:
+		push_error("Rock PackedScene %s did not instantiate a Node3D root." % model_id)
+		return null
+	var mass_kg := float(record.get("mass_kg", 1.0))
 	rock.name = object_id
-	rock.mesh = environment_library.call("get_rock_mesh")
-	rock.scale = record.get("size", Vector3.ONE)
+	rock.scale = Vector3.ONE * float(record.get("scale", 1.0))
 	rock.set_meta("object_type_id", "rock")
 	rock.set_meta("discovery_instance_id", object_id)
-	rock.set_meta("observation_data", {"visible_form": "A hard, irregular solid", "visual_hints": ["hard", "irregular"]})
+	rock.set_meta("rock_class", rock_class)
+	rock.set_meta("rock_model", model_id)
+	rock.set_meta("mass_kg", mass_kg)
+	rock.set_meta("required_combined_force", float(record.get("required_combined_force", mass_kg / 15.0)))
+	rock.set_meta("inventory_eligible", bool(record.get("inventory_eligible", rock_class == "small")))
+	rock.set_meta("handling_class", rock_class)
+	rock.set_meta("observation_data", {
+		"visible_form": "A %s rock, heavy and irregular" % rock_class,
+		"visual_hints": ["hard", "irregular", "stone", rock_class]
+	})
 	rock.set_meta("break_yields", {"stone": 2})
-	rock.material_override = environment_library.call("get_rock_material")
-	rock.position = at + Vector3(0.0, 0.35, 0.0)
+	rock.position = at
 	rock.rotation.y = float(record.get("rotation", 0.0))
 	if not _restore_object_state(rock, object_id):
 		rock.free()
 		return null
 	rock.add_to_group("perceivable")
 	parent.add_child(rock)
+	_add_rock_collision(rock)
 	return rock
+
+
+func _add_rock_collision(rock: Node3D) -> void:
+	var combined_bounds := AABB()
+	var has_bounds := false
+	for candidate in rock.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var relative_transform := rock.global_transform.affine_inverse() * mesh_instance.global_transform
+		var mesh_bounds: AABB = mesh_instance.get_aabb() * relative_transform
+		if not has_bounds:
+			combined_bounds = mesh_bounds
+			has_bounds = true
+		else:
+			combined_bounds = combined_bounds.merge(mesh_bounds)
+	if not has_bounds:
+		push_warning("Rock %s has no mesh bounds; no collision shape was generated." % rock.name)
+		return
+	var collision_size := combined_bounds.size * 0.9
+	collision_size.x = maxf(collision_size.x, 0.05)
+	collision_size.y = maxf(collision_size.y, 0.05)
+	collision_size.z = maxf(collision_size.z, 0.05)
+	var body := StaticBody3D.new()
+	body.name = "RockCollisionBody"
+	var collision := CollisionShape3D.new()
+	collision.name = "RockCollisionShape"
+	var box := BoxShape3D.new()
+	box.size = collision_size
+	collision.shape = box
+	collision.position = combined_bounds.get_center()
+	body.add_child(collision)
+	rock.add_child(body)
+	rock.set_meta("collision_size", collision_size)
+	rock.set_meta("collision_approximation", "authored_model_aabb")
 
 
 func instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
@@ -204,7 +293,10 @@ func get_diagnostics() -> Dictionary:
 		"berry_bush_scene_load_count": berry_bush_scene_load_count,
 		"tree_model_scenes_loaded": tree_scenes.size(),
 		"tree_scene_load_count": tree_scene_load_count,
-		"tree_scene_load_counts": tree_scene_load_counts.duplicate(true)
+		"tree_scene_load_counts": tree_scene_load_counts.duplicate(true),
+		"rock_model_scenes_loaded": rock_scenes.size(),
+		"rock_scene_load_count": rock_scene_load_count,
+		"rock_scene_load_counts": rock_scene_load_counts.duplicate(true)
 	}
 
 

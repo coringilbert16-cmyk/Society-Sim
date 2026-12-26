@@ -28,6 +28,9 @@ func process_budget(
 	var started_usec := Time.get_ticks_usec()
 	var processed := 0
 	var deferred_by_budget := false
+	var queue_pop_usec := 0
+	var handler_usec := 0
+	var maximum_handler_usec := 0
 	var safe_budget := maxi(1, budget_usec)
 	var safe_maximum := maxi(1, maximum_requests)
 	while processed < safe_maximum:
@@ -36,15 +39,25 @@ func process_budget(
 		if processed > 0 and Time.get_ticks_usec() - started_usec >= safe_budget:
 			deferred_by_budget = true
 			break
+		var pop_started := Time.get_ticks_usec()
 		var request_data: Dictionary = hex_queue.call("pop_nearest", meeple_centers)
+		queue_pop_usec += Time.get_ticks_usec() - pop_started
 		if request_data.is_empty():
 			break
+		var handler_started := Time.get_ticks_usec()
 		request_handler.call(request_data)
+		var one_handler_usec := Time.get_ticks_usec() - handler_started
+		handler_usec += one_handler_usec
+		maximum_handler_usec = maxi(maximum_handler_usec, one_handler_usec)
 		processed += 1
 	var elapsed_usec := Time.get_ticks_usec() - started_usec
 	return {
 		"processed": processed,
 		"remaining": get_pending_count(),
 		"elapsed_usec": elapsed_usec,
-		"deferred_by_budget": deferred_by_budget
+		"deferred_by_budget": deferred_by_budget,
+		"queue_pop_usec": queue_pop_usec,
+		"handler_usec": handler_usec,
+		"maximum_handler_usec": maximum_handler_usec,
+		"queue_diagnostics": hex_queue.call("get_diagnostics")
 	}

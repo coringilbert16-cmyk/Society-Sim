@@ -338,8 +338,8 @@ func _run_tests() -> void:
 	# The streaming scheduler applies both a time budget and a hard request cap.
 	var streaming_scheduler = load("res://scripts/world_streaming_scheduler.gd").new()
 	var scheduler_centers: Array[Vector2i] = [origin_cell]
-	streaming_scheduler.request(origin_cell, true)
-	streaming_scheduler.request(distant_center, true)
+	streaming_scheduler.request(origin_cell, true, scheduler_centers)
+	streaming_scheduler.request(distant_center, true, scheduler_centers)
 	scheduled_requests.clear()
 	var scheduler_result: Dictionary = streaming_scheduler.process_budget(
 		scheduler_centers, 1, 8, Callable(self, "_capture_scheduled_request")

@@ -38,17 +38,36 @@ func _load_bush() -> Node3D:
 
 func _run_tests() -> void:
 	var generation = load("res://scripts/world_generation.gd")
-	var ring: Array[Dictionary] = generation.generate_starting_berry_bush_records(
-		Vector3(12.0, 0.0, -7.0), Callable(self, "_flat_height")
+	var generated_bush_records: Array[Dictionary] = []
+	var generated_bush_count := 0
+	var bushes_inside_clearing := 0
+	var first_bush_cell := Vector2i.ZERO
+	for q in range(-100, 101):
+		for r in range(-100, 101):
+			var cell := Vector2i(q, r)
+			var center: Vector2 = load("res://scripts/world_hex_grid.gd").cell_center(cell)
+			var records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+				481516, cell, Callable(self, "_flat_height")
+			)
+			if center.length() <= generation.STARTING_CLEARING_RADIUS_METRES and not records.is_empty():
+				bushes_inside_clearing += records.size()
+			if not records.is_empty():
+				generated_bush_count += records.size()
+				if generated_bush_records.is_empty():
+					first_bush_cell = cell
+					generated_bush_records = records
+	_check(generated_bush_count > 10, "procedural berry placement grows beyond the former ten-bush starting population")
+	_check(generated_bush_count < 1000, "berry bushes remain sparse across the sampled world")
+	_check(bushes_inside_clearing == 0, "the starting clearing contains no berry bushes")
+	var repeated_bush_records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+		481516, first_bush_cell, Callable(self, "_flat_height")
 	)
-	_check(ring.size() == 10, "starting berry placement creates exactly ten bushes")
-	var ring_is_even := true
-	for index in range(ring.size()):
-		var position: Vector3 = ring[index]["position"]
-		var distance := Vector2(position.x - 12.0, position.z + 7.0).length()
-		if absf(distance - 1.8) > 0.0001:
-			ring_is_even = false
-	_check(ring_is_even, "starting berry bushes form a fixed-radius ring around the Meeple population center")
+	_check(
+		generated_bush_records.size() == repeated_bush_records.size()
+		and generated_bush_records[0]["id"] == repeated_bush_records[0]["id"]
+		and generated_bush_records[0]["position"] == repeated_bush_records[0]["position"],
+		"berry bush placement is deterministic for a given world seed and hex"
+	)
 
 	var generated_any_bush := false
 	for chunk in [Vector2i.ZERO, Vector2i(1, -1), Vector2i(-4, 3)]:
@@ -58,9 +77,9 @@ func _run_tests() -> void:
 		for record in records:
 			if str(record.get("type", "")) == "berry_bush":
 				generated_any_bush = true
-	_check(not generated_any_bush, "procedural chunk generation does not add extra berry bushes")
+	_check(not generated_any_bush, "berry bushes are generated on visual hex discovery, not chunk activation")
 
-	# The world factory must reuse one imported PackedScene for all ten bushes.
+	# The world factory reuses one imported PackedScene for all discovered bushes.
 	var cache_state_store: Node = load("res://scripts/world_state_store.gd").new()
 	root.add_child(cache_state_store)
 	var factory = load("res://scripts/world_environment_factory.gd").new()
@@ -68,14 +87,21 @@ func _run_tests() -> void:
 	var factory_parent := Node3D.new()
 	root.add_child(factory_parent)
 	var factory_bushes: Array[Node3D] = []
-	for record in ring:
+	for index in range(12):
+		var record: Dictionary = {
+			"id": "factory_bush_%d" % index,
+			"type": "berry_bush",
+			"position": Vector3(float(index), 0.0, 0.0),
+			"scale": 1.0,
+			"rotation": 0.0
+		}
 		var created := factory.call("create_environment_object", factory_parent, record) as Node3D
 		if created != null:
 			factory_bushes.append(created)
-	_check(factory_bushes.size() == 10, "the factory instantiates all ten starting bushes")
+	_check(factory_bushes.size() == 12, "the factory instantiates multiple procedurally discovered bushes")
 	var factory_diagnostics: Dictionary = factory.call("get_diagnostics")
 	_check(bool(factory_diagnostics.get("berry_bush_scene_loaded", false)), "the factory loads the berry bush scene")
-	_check(int(factory_diagnostics.get("berry_bush_scene_load_count", 0)) == 1, "the factory loads the GLB exactly once for all ten bushes")
+	_check(int(factory_diagnostics.get("berry_bush_scene_load_count", 0)) == 1, "the factory loads the GLB exactly once for all discovered bushes")
 	var factory_clusters_valid := true
 	for created_bush in factory_bushes:
 		if int(created_bush.call("available_count")) != 12:

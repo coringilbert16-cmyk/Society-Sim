@@ -19,6 +19,7 @@ const ALLOWED_TRANSITIONS := {
 @export var recipe_id: String = ""
 @export var profile_id: String = ""
 @export var method_id: String = ""
+@export var participation_mode: String = "either"
 @export var state: String = "proposed"
 @export var progress_seconds: float = 0.0
 @export var required_duration_seconds: float = 0.0

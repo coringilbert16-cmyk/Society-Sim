@@ -80,7 +80,7 @@ func _setup_crafting() -> void:
 	crafting_recipe_registry = CraftingRecipeRegistryScript.new()
 	crafting_knowledge = CraftingKnowledgeScript.new()
 	var recipe_paths: Array[String] = ["res://data/recipes/primitive_campfire.tres"]
-	var result: Dictionary = crafting_recipe_registry.register_recipe_resources(recipe_paths)
+	var result: Dictionary = crafting_recipe_registry.call("register_recipe_resources", recipe_paths)
 	if not bool(result.get("success", false)):
 		push_error("Crafting recipe registration failed: %s" % str(result.get("errors", [])))
 
@@ -89,10 +89,11 @@ func _setup_crafting() -> void:
 func initialize_meeple_crafting_knowledge(profile: CharacterProfile) -> void:
 	if profile == null or crafting_recipe_registry == null or crafting_knowledge == null:
 		return
-	for recipe_id in crafting_recipe_registry.get_recipe_ids():
-		var recipe: CraftingRecipe = crafting_recipe_registry.get_recipe(recipe_id)
+	var recipe_ids: PackedStringArray = crafting_recipe_registry.call("get_recipe_ids")
+	for recipe_id in recipe_ids:
+		var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", recipe_id) as CraftingRecipe
 		if recipe != null and recipe.initially_known_by_all:
-			crafting_knowledge.grant_recipe(profile, recipe.recipe_id, recipe.initial_knowledge_source)
+			crafting_knowledge.call("grant_recipe", profile, recipe.recipe_id, recipe.initial_knowledge_source)
 
 
 func get_terrain_height(x: float, z: float) -> float:

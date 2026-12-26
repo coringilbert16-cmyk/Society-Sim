@@ -42,6 +42,7 @@ var cell_object_nodes: Dictionary = {}
 var starting_berry_bush_nodes: Array[Node3D] = []
 var starting_tree_nodes: Array[Node3D] = []
 var persistent_tree_nodes_by_id: Dictionary = {}
+var persistent_berry_bush_nodes_by_id: Dictionary = {}
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
 var runtime_diagnostic_clock := 0.0
@@ -65,7 +66,6 @@ func _ready() -> void:
 	add_child(world_knowledge)
 	_setup_lighting()
 	_create_meeples()
-	_create_initial_berry_bush_records()
 	_setup_camera()
 	_create_terrain_renderer()
 	_create_runtime_diagnostic_overlay()
@@ -255,6 +255,7 @@ func _update_hex_visibility() -> void:
 		var cell_state := str(interest_controller.call("get_cell_state", cell))
 		_set_hex_terrain(cell, cell_state != "active")
 		_discover_trees_in_hex(cell)
+		_discover_berry_bushes_in_hex(cell)
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
@@ -336,32 +337,42 @@ func _activate_hex(cell: Vector2i) -> void:
 	performance_metrics["stream_last_dynamic_restored"] = restored_dynamic_count
 
 
-func _create_initial_berry_bush_records() -> void:
-	var center := Vector3.ZERO
-	var meeple_count := 0
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if candidate is Node3D and is_instance_valid(candidate):
-			center += (candidate as Node3D).global_position
-			meeple_count += 1
-	if meeple_count > 0:
-		center /= float(meeple_count)
+func _get_or_create_persistent_berry_bush(record: Dictionary) -> Node3D:
+	var object_id := str(record.get("id", ""))
+	if object_id.is_empty():
+		return null
+	var existing: Variant = persistent_berry_bush_nodes_by_id.get(object_id)
+	if is_instance_valid(existing):
+		return existing as Node3D
+	var bush := create_environment_object(self, record)
+	if bush == null:
+		return null
+	starting_berry_bush_nodes.append(bush)
+	persistent_berry_bush_nodes_by_id[object_id] = bush
+	if perception_index != null:
+		perception_index.call("track_cell_object", "__persistent_berry_bushes__", bush)
+	return bush
 
-	var records: Array[Dictionary] = WorldGenerationScript.generate_starting_berry_bush_records(
-		center,
+
+## Berry bushes are created only when their hex is first visually discovered.
+## Their nodes remain persistent after the Meeples move away.
+func _discover_berry_bushes_in_hex(cell: Vector2i) -> int:
+	if environment_data_cache == null:
+		return 0
+	var records: Array = environment_data_cache.call(
+		"get_or_generate_berry_bush_records_for_cell",
+		cell,
+		WORLD_SEED,
 		Callable(self, "get_terrain_height")
 	)
-	# Starting bushes are world-resident objects, not disposable projections of
-	# an active hex. Their nodes remain alive as Meeples move between cells.
-	for record in records:
-		var bush := create_environment_object(self, record)
-		if bush != null:
-			starting_berry_bush_nodes.append(bush)
-	# A dedicated index owner keeps bushes discoverable without allowing ordinary
-	# hex deactivation to unindex or free them.
-	_cache_cell_perceivable_objects("__persistent_starting_berry_bushes__", starting_berry_bush_nodes)
-	print("STARTING_BERRY_BUSHES count=%d live=%d ring_center=%s radius_m=%.2f" % [
-		records.size(), starting_berry_bush_nodes.size(), str(center), WorldGenerationScript.STARTING_BERRY_BUSH_RING_RADIUS_METRES
-	])
+	var created_or_reused := 0
+	for record_variant in records:
+		var record: Dictionary = record_variant
+		if str(record.get("type", "")) != "berry_bush":
+			continue
+		if _get_or_create_persistent_berry_bush(record) != null:
+			created_or_reused += 1
+	return created_or_reused
 
 
 func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:

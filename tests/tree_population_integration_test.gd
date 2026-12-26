@@ -28,12 +28,57 @@ func _run_tests() -> void:
 		"oak, pine, poplar, and birch are the only available species"
 	)
 
+	var bush_total := 0
+	var bush_cells: Array[Vector2i] = []
+	var tree_cells_inside_clearing := 0
+	var bush_cells_inside_clearing := 0
+	for q in range(-140, 141):
+		for r in range(-30, 31):
+			var cell := Vector2i(q, r)
+			var center: Vector2 = load("res://scripts/world_hex_grid.gd").cell_center(cell)
+			var bushes: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+				481516, cell, Callable(self, "_flat_height")
+			)
+			if center.length() <= generation.STARTING_CLEARING_RADIUS_METRES:
+				if not generation.generate_tree_records_for_hex(
+					481516, cell, Callable(self, "_flat_height")
+				).is_empty():
+					tree_cells_inside_clearing += 1
+				if not bushes.is_empty():
+					bush_cells_inside_clearing += 1
+			if not bushes.is_empty():
+				bush_total += bushes.size()
+				bush_cells.append(cell)
+	_check(bush_total > 10, "procedural bush generation has no fixed ten-bush population cap")
+	_check(bush_total < 1000, "berry bushes remain much sparser than the surrounding forest")
+	_check(bush_cells_inside_clearing == 0, "the Meeple starting clearing contains no berry bushes")
+	_check(tree_cells_inside_clearing == 0, "the Meeple starting clearing contains no trees")
+	_check(
+		generation._starting_area_density_multiplier(Vector2(24.0, 0.0)) == 0.0
+		and generation._starting_area_density_multiplier(Vector2(33.0, 0.0)) > 0.0
+		and is_equal_approx(generation._starting_area_density_multiplier(Vector2(50.0, 0.0)), 1.0),
+		"the open starting area transitions gradually into normal woodland density"
+	)
+	var first_bush_cell := bush_cells[0]
+	var first_bush_records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+		481516, first_bush_cell, Callable(self, "_flat_height")
+	)
+	var repeated_bush_records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+		481516, first_bush_cell, Callable(self, "_flat_height")
+	)
+	_check(
+		first_bush_records.size() == repeated_bush_records.size()
+		and first_bush_records[0]["id"] == repeated_bush_records[0]["id"]
+		and first_bush_records[0]["position"] == repeated_bush_records[0]["position"],
+		"berry bush identities and positions are deterministic for a world seed and hex"
+	)
+
 	var generated_total := 0
 	var model_counts: Dictionary = {}
 	var empty_cells := 0
 	var sample_cells: Array[Vector2i] = []
-	for q in range(-90, 91):
-		for r in range(-12, 13):
+	for q in range(-140, 141):
+		for r in range(-30, 31):
 			var cell := Vector2i(q, r)
 			var records: Array[Dictionary] = generation.generate_tree_records_for_hex(
 				481516, cell, Callable(self, "_flat_height")
@@ -96,6 +141,24 @@ func _run_tests() -> void:
 		"revisiting a discovered hex reuses its persistent tree records"
 	)
 
+	var cached_bush_records: Array = cache.call(
+		"get_or_generate_berry_bush_records_for_cell",
+		first_bush_cell,
+		481516,
+		Callable(self, "_flat_height")
+	)
+	var cached_bush_records_again: Array = cache.call(
+		"get_or_generate_berry_bush_records_for_cell",
+		first_bush_cell,
+		481516,
+		Callable(self, "_flat_height")
+	)
+	_check(
+		cached_bush_records.size() == first_bush_records.size()
+		and cached_bush_records_again.size() == cached_bush_records.size(),
+		"discovered berry bush records are cached persistently without duplicates"
+	)
+
 	var state_store: Node = load("res://scripts/world_state_store.gd").new()
 	root.add_child(state_store)
 	var factory = load("res://scripts/world_environment_factory.gd").new()
@@ -155,6 +218,27 @@ func _run_tests() -> void:
 	_check(
 		persistent_tree_remains_indexed.has(persistent_tree),
 		"deactivating an ordinary hex does not remove world-resident trees from perception"
+	)
+
+	var first_bush_count: int = int(world.call("_discover_berry_bushes_in_hex", first_bush_cell))
+	var first_bush_count_again: int = int(world.call("_discover_berry_bushes_in_hex", first_bush_cell))
+	var persistent_bush_id := str(cached_bush_records[0]["id"])
+	var persistent_bush: Node3D = world.persistent_berry_bush_nodes_by_id.get(persistent_bush_id) as Node3D
+	_check(
+		first_bush_count > 0 and persistent_bush != null,
+		"first visual discovery creates berry bushes without requiring hex activation or investigation"
+	)
+	_check(
+		first_bush_count_again == first_bush_count
+		and world.starting_berry_bush_nodes.size() == first_bush_count,
+		"repeated visual discovery reuses existing berry bush nodes without duplicates"
+	)
+	var persistent_bush_nearby: Array[Node3D] = perception_index.get_objects_near(
+		persistent_bush.position, 0.5
+	)
+	_check(
+		persistent_bush_nearby.has(persistent_bush),
+		"discovered berry bushes remain indexed for perception as Meeples move away"
 	)
 	world.free()
 	parent.free()

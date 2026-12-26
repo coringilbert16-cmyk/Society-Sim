@@ -1,6 +1,6 @@
 extends RefCounted
 ## Owns deterministic environment records and their active-cell reference counts.
-## Tree records are retained permanently once generated for visual discovery.
+## Discovered trees and berry bushes are retained permanently.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -34,16 +34,54 @@ func get_or_generate_tree_records_for_cell(
 	world_seed: int,
 	height_function: Callable
 ) -> Array[Dictionary]:
+	return _get_or_generate_records_for_cell(
+		cell,
+		world_seed,
+		height_function,
+		"tree"
+	)
+
+
+func get_or_generate_berry_bush_records_for_cell(
+	cell: Vector2i,
+	world_seed: int,
+	height_function: Callable
+) -> Array[Dictionary]:
+	return _get_or_generate_records_for_cell(
+		cell,
+		world_seed,
+		height_function,
+		"berry_bush"
+	)
+
+
+func _get_or_generate_records_for_cell(
+	cell: Vector2i,
+	world_seed: int,
+	height_function: Callable,
+	object_type: String
+) -> Array[Dictionary]:
 	var cell_id := WorldHexGridScript.cell_id(cell)
-	if not persistent_records_by_cell.has(cell_id):
-		var generated := WorldGenerationScript.generate_tree_records_for_hex(
-			world_seed, cell, height_function
-		)
+	var already_generated := false
+	for record in persistent_records_by_cell.get(cell_id, []):
+		if str(record.get("type", "")) == object_type:
+			already_generated = true
+			break
+	if not already_generated:
+		var generated: Array[Dictionary] = []
+		if object_type == "tree":
+			generated = WorldGenerationScript.generate_tree_records_for_hex(
+				world_seed, cell, height_function
+			)
+		elif object_type == "berry_bush":
+			generated = WorldGenerationScript.generate_berry_bush_records_for_hex(
+				world_seed, cell, height_function
+			)
 		for record in generated:
 			_store_persistent_record(record)
 	var result: Array[Dictionary] = []
 	for record in persistent_records_by_cell.get(cell_id, []):
-		if str(record.get("type", "")) == "tree":
+		if str(record.get("type", "")) == object_type:
 			result.append(record)
 	return result
 
@@ -144,11 +182,21 @@ func _get_cell_chunk_coordinates(cell: Vector2i) -> Array[Vector2i]:
 
 
 func get_diagnostics() -> Dictionary:
+	var persistent_tree_cells := 0
+	var persistent_bush_cells := 0
+	for records in persistent_records_by_cell.values():
+		for record in records:
+			match str(record.get("type", "")):
+				"tree":
+					persistent_tree_cells += 1
+				"berry_bush":
+					persistent_bush_cells += 1
 	return {
 		"cached_environment_chunks": records_by_chunk.size(),
 		"indexed_environment_cells": records_by_cell.size(),
 		"active_environment_chunk_references": active_chunk_refcounts.size(),
 		"active_chunk_refcounts": active_chunk_refcounts.duplicate(true),
 		"active_cells": cell_chunk_keys.size(),
-		"persistent_tree_cells": persistent_records_by_cell.size()
+		"persistent_tree_records": persistent_tree_cells,
+		"persistent_berry_bush_records": persistent_bush_cells
 	}

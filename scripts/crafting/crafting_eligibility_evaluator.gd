@@ -94,7 +94,9 @@ func evaluate(
 				{"required": requirement.required_value, "available": actual_value}
 			)
 
-	if context.has("supported_output_types"):
+	if recipe.output == null:
+		_add_issue(failures, "output_definition_missing", "output", recipe_id, "Recipe has no output definition.", true)
+	elif context.has("supported_output_types"):
 		var supported_outputs: Variant = context.get("supported_output_types")
 		if not supported_outputs is Array and not supported_outputs is PackedStringArray:
 			_add_issue(failures, "invalid_output_catalogue", "output", recipe.output.output_type, "Supported output types must be an array.", true)

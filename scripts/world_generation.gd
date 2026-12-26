@@ -13,6 +13,7 @@ const STARTING_CLEARING_TRANSITION_METRES := 18.0
 const BERRY_BUSH_BLOCK_SIZE_HEXES := 10
 const ROCK_CLASS_IDS: Array[String] = ["small", "medium", "large", "huge"]
 const ROCK_CLASS_WEIGHTS := {"small": 100.0, "medium": 25.0, "large": 5.0, "huge": 0.5}
+const ROCK_POPULATION_MULTIPLIER := 0.25
 const ROCK_MASS_RANGES := {
 	"small": Vector2(0.5, 3.0),
 	"medium": Vector2(10.0, 20.0),
@@ -138,8 +139,8 @@ static func generate_berry_bush_records_for_hex(
 
 
 ## Rocks are discovered per hex like berry bushes, but are not excluded from
-## the starting clearing. The smallest class has the same expected frequency
-## as berry bushes; larger classes are additional, progressively rarer finds.
+## the starting clearing. Total rock population is 25% of the previous
+## frequency; size-class proportions remain unchanged, with small rocks commonest.
 static func generate_rock_records_for_hex(
 	world_seed: int,
 	cell: Vector2i,
@@ -169,7 +170,7 @@ static func generate_rock_records_for_hex(
 	var total_weight := 0.0
 	for class_id in ROCK_CLASS_IDS:
 		total_weight += float(ROCK_CLASS_WEIGHTS[class_id])
-	var total_rock_chance := small_rock_equivalent_chance * total_weight / float(ROCK_CLASS_WEIGHTS["small"])
+	var total_rock_chance := small_rock_equivalent_chance * total_weight / float(ROCK_CLASS_WEIGHTS["small"]) * ROCK_POPULATION_MULTIPLIER
 	if rng.randf() >= total_rock_chance:
 		return records
 	var class_roll := rng.randf() * total_weight

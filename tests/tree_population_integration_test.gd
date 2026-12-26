@@ -119,6 +119,7 @@ func _run_tests() -> void:
 		}
 		var tree := factory.create_environment_object(parent, sample) as Node3D
 		if tree != null and tree.is_in_group("perceivable") and str(tree.get_meta("tree_model", "")) == model_id:
+			_check(is_equal_approx(float(tree.get_meta("break_resistance", 0.0)), 20.0), "tree knockdown resistance is ten times the previous threshold")
 			instances += 1
 	_check(instances == 12, "the factory instantiates every committed tree GLB as a perceivable world object")
 	var diagnostics: Dictionary = factory.get_diagnostics()

@@ -29,7 +29,7 @@ func _run_test() -> void:
 	world.call("initialize_meeple_crafting_knowledge", second_profile)
 
 	var first := _create_test_meeple(world, first_profile, Vector3.ZERO)
-	var second := _create_test_meeple(world, second_profile, Vector3(18.0, 0.0, 0.0))
+	var second := _create_test_meeple(world, second_profile, Vector3(2.0, 0.0, 0.0))
 	first.call("_consider_fire_crafting", 2.1)
 
 	var manager: RefCounted = world.get("crafting_job_manager")

@@ -61,6 +61,13 @@ var persistent_tree_nodes_by_id: Dictionary = {}
 var persistent_berry_bush_nodes_by_id: Dictionary = {}
 var persistent_rock_nodes_by_id: Dictionary = {}
 var performance_metrics: Dictionary = {}
+## Visual discovery can reveal many cells at once. Defer object creation so
+## discovery bursts do not monopolize a single frame.
+var discovery_pending_cells: Array[Vector2i] = []
+var discovery_pending_ids: Dictionary = {}
+var discovery_pending_cursor := 0
+@export_range(1, 16, 1) var discovery_max_cells_per_frame: int = 2
+@export_range(100, 10000, 100) var discovery_budget_usec_per_frame: int = 1500
 var diagnostic_label: Label
 var runtime_diagnostic_clock := 0.0
 const RUNTIME_DIAGNOSTIC_INTERVAL := 2.0
@@ -312,6 +319,9 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	var discovery_started := Time.get_ticks_usec()
+	_process_discovery_work()
+	_record_performance_sample("discovery_work", Time.get_ticks_usec() - discovery_started)
 	if crafting_job_manager != null:
 		crafting_job_manager.call("advance_all", delta)
 	_update_runtime_diagnostic_overlay()
@@ -419,13 +429,44 @@ func _update_hex_visibility() -> void:
 	for cell in transitions.get("vision_discovered", []):
 		var cell_state := str(interest_controller.call("get_cell_state", cell))
 		_set_hex_terrain(cell, cell_state != "active")
-		_discover_trees_in_hex(cell)
-		_discover_berry_bushes_in_hex(cell)
-		_discover_rocks_in_hex(cell)
+		_queue_discovery_work(cell)
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
 		streaming_scheduler.call("request", cell, false)
+
+
+func _queue_discovery_work(cell: Vector2i) -> void:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if discovery_pending_ids.has(cell_id):
+		return
+	discovery_pending_ids[cell_id] = true
+	discovery_pending_cells.append(cell)
+
+
+func _process_discovery_work() -> void:
+	var started_usec := Time.get_ticks_usec()
+	var processed := 0
+	var safe_budget := maxi(1, discovery_budget_usec_per_frame)
+	var safe_maximum := maxi(1, discovery_max_cells_per_frame)
+	while discovery_pending_cursor < discovery_pending_cells.size() and processed < safe_maximum:
+		# A single cell is indivisible, but never start another after the budget.
+		if processed > 0 and Time.get_ticks_usec() - started_usec >= safe_budget:
+			break
+		var cell: Vector2i = discovery_pending_cells[discovery_pending_cursor]
+		discovery_pending_cursor += 1
+		discovery_pending_ids.erase(WorldHexGridScript.cell_id(cell))
+		_discover_trees_in_hex(cell)
+		_discover_berry_bushes_in_hex(cell)
+		_discover_rocks_in_hex(cell)
+		processed += 1
+	if discovery_pending_cursor >= discovery_pending_cells.size():
+		discovery_pending_cells.clear()
+		discovery_pending_cursor = 0
+	elif discovery_pending_cursor >= 256:
+		discovery_pending_cells = discovery_pending_cells.slice(discovery_pending_cursor)
+		discovery_pending_cursor = 0
+	performance_metrics["discovery_last_processed_cells"] = processed
 
 
 func _get_current_meeple_hex_centers() -> Array[Vector2i]:

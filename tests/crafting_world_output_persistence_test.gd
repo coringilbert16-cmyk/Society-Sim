@@ -41,7 +41,8 @@ func _initialize() -> void:
 		created_object.free()
 
 	var restored_objects: Array[Node3D] = []
-	var restored_count: int = world.call("_restore_dynamic_objects_for_cell", Vector2i.ZERO, [Vector2i.ZERO], restored_objects)
+	var chunk_coordinates: Array[Vector2i] = [Vector2i.ZERO]
+	var restored_count: int = world.call("_restore_dynamic_objects_for_cell", Vector2i.ZERO, chunk_coordinates, restored_objects)
 	_check(restored_count == 1 and restored_objects.size() == 1, "crafted world object is recreated when its streamed hex is restored", failures)
 	if not restored_objects.is_empty():
 		_check(str(restored_objects[0].get_meta("discovery_instance_id", "")) == object_id, "stream restoration preserves the same object identity", failures)

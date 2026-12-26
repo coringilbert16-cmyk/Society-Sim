@@ -5,11 +5,11 @@ extends Resource
 
 const ALLOWED_TRANSITIONS := {
 	"proposed": ["waiting_for_resources", "waiting_for_participants", "ready", "cancelled", "failed"],
-	"waiting_for_resources": ["ready", "cancelled", "failed"],
+	"waiting_for_resources": ["waiting_for_participants", "ready", "cancelled", "failed"],
 	"waiting_for_participants": ["ready", "cancelled", "failed"],
 	"ready": ["in_progress", "cancelled", "failed"],
-	"in_progress": ["interrupted", "completed", "cancelled", "failed"],
-	"interrupted": ["in_progress", "cancelled", "failed"],
+	"in_progress": ["interrupted", "waiting_for_participants", "completed", "cancelled", "failed"],
+	"interrupted": ["ready", "waiting_for_participants", "cancelled", "failed"],
 	"completed": [],
 	"cancelled": [],
 	"failed": []
@@ -23,9 +23,12 @@ const ALLOWED_TRANSITIONS := {
 @export var progress_seconds: float = 0.0
 @export var required_duration_seconds: float = 0.0
 @export var reserved_materials: Dictionary = {}
+@export var reserved_materials_by_participant: Dictionary = {}
+@export var consumed_materials_by_participant: Dictionary = {}
 @export var resources_reserved: bool = false
 @export var consumed_materials: Dictionary = {}
 @export var participant_ids: Array[String] = []
+@export var participant_states: Dictionary = {}
 @export var contributions: Dictionary = {}
 @export var output_definition: CraftingOutputDefinition
 @export var failure_reason: String = ""

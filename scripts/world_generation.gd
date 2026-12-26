@@ -1,22 +1,15 @@
 extends RefCounted
-## Deterministic chunk-local placement records across the signed world.
-## Starting tree models are seeded into distinct clusters around the population;
-## visual discovery decides when their persistent scene nodes are instantiated.
+## Deterministic procedural environment placement across the unbounded world.
+## Tree records are generated per visually discovered hex, not as a finite starting population.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
+const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const CHUNK_SIZE := WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const SEED_MODULUS := 2147483647
 const STARTING_BERRY_BUSH_COUNT := 10
 const STARTING_BERRY_BUSH_RING_RADIUS_METRES := 1.8
-const TREE_MODEL_IDS: Array[String] = [
-	"ancient", "autumn", "birch", "cherry", "flowering", "fruit_tree",
-	"oak", "pine", "poplar", "small_oak", "spruce", "willow"
-]
-const TREES_PER_MODEL := 20
-const STARTING_TREE_INNER_RADIUS_METRES := 33.0
-const STARTING_TREE_POPULATION_RADIUS_METRES := 53.0
-const STARTING_TREE_CLUSTER_RADIUS_METRES := 5.5
-const STARTING_TREE_CLUSTER_RING_RADIUS_METRES := 42.0
+const TREE_MODEL_IDS: Array[String] = ["oak", "pine", "poplar", "birch"]
+const FOREST_REGION_SIZE_HEXES := 18
 const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 
 
@@ -35,46 +28,56 @@ static func generate_environment_records(
 	return records
 
 
-static func generate_starting_tree_records(
+## Generate only the trees in this hex. The region seed creates broad woodland
+## patches; cell-local seeds add natural variation without a world-wide tree cap.
+static func generate_tree_records_for_hex(
 	world_seed: int,
-	center: Vector3,
+	cell: Vector2i,
 	height_function: Callable
 ) -> Array[Dictionary]:
+	# A 4x4-hex woodland block is the smallest placement unit. This gives
+	# neighboring trees natural room instead of allowing one tree per tiny hex.
+	var block := Vector2i(floori(float(cell.x) / 4.0), floori(float(cell.y) / 4.0))
+	var block_rng := RandomNumberGenerator.new()
+	block_rng.seed = _chunk_seed(world_seed, block, 809)
+	var target_cell := block * 4 + Vector2i(
+		block_rng.randi_range(0, 3),
+		block_rng.randi_range(0, 3)
+	)
 	var records: Array[Dictionary] = []
-	for model_index in range(TREE_MODEL_IDS.size()):
-		var model_id := TREE_MODEL_IDS[model_index]
-		var rng := RandomNumberGenerator.new()
-		rng.seed = _chunk_seed(world_seed, Vector2i(0, 0), model_index + 101)
-		# Each model owns a separate, evenly spaced cluster around the starting area.
-		# Small deterministic offsets keep the layout organic without blending groups.
-		var cluster_angle := TAU * float(model_index) / float(TREE_MODEL_IDS.size())
-		cluster_angle += rng.randf_range(-0.10, 0.10)
-		var cluster_distance := STARTING_TREE_CLUSTER_RING_RADIUS_METRES + rng.randf_range(-2.0, 2.0)
-		var cluster_center := Vector2(center.x, center.z) + Vector2(cos(cluster_angle), sin(cluster_angle)) * cluster_distance
-		var accepted_positions: Array[Vector2] = []
-		for local_index in range(TREES_PER_MODEL):
-			var position := cluster_center
-			var accepted := false
-			for attempt in range(64):
-				var angle := rng.randf_range(0.0, TAU)
-				var radius := STARTING_TREE_CLUSTER_RADIUS_METRES * sqrt(rng.randf())
-				position = cluster_center + Vector2(cos(angle), sin(angle)) * radius
-				accepted = true
-				for other_position in accepted_positions:
-					if position.distance_squared_to(other_position) < 1.35 * 1.35:
-						accepted = false
-						break
-				if accepted:
-					break
-			accepted_positions.append(position)
-			records.append({
-				"id": "tree_%s_%02d" % [model_id, local_index],
-				"type": "tree",
-				"tree_model": model_id,
-				"position": Vector3(position.x, float(height_function.call(position.x, position.y)), position.y),
-				"scale": rng.randf_range(0.85, 1.2),
-				"rotation": rng.randf_range(0.0, TAU)
-			})
+	if cell != target_cell:
+		return records
+	var region := Vector2i(
+		floori(float(block.x) / 5.0),
+		floori(float(block.y) / 5.0)
+	)
+	var region_rng := RandomNumberGenerator.new()
+	region_rng.seed = _chunk_seed(world_seed, region, 701)
+	var dominant_model := TREE_MODEL_IDS[region_rng.randi_range(0, TREE_MODEL_IDS.size() - 1)]
+	var density_roll := region_rng.randf()
+	var tree_chance := 0.10
+	if density_roll < 0.24:
+		tree_chance = 0.34
+	elif density_roll < 0.68:
+		tree_chance = 0.16
+	if block_rng.randf() >= tree_chance:
+		return records
+	var model_id := dominant_model
+	if block_rng.randf() >= 0.78:
+		model_id = TREE_MODEL_IDS[block_rng.randi_range(0, TREE_MODEL_IDS.size() - 1)]
+	var center := WorldHexGridScript.cell_center(cell)
+	var angle := block_rng.randf_range(0.0, TAU)
+	var radius := block_rng.randf_range(0.0, 0.06)
+	var x := center.x + cos(angle) * radius
+	var z := center.y + sin(angle) * radius
+	records.append({
+		"id": "tree_%d_%d" % [cell.x, cell.y],
+		"type": "tree",
+		"tree_model": model_id,
+		"position": Vector3(x, float(height_function.call(x, z)), z),
+		"scale": block_rng.randf_range(0.85, 1.2),
+		"rotation": block_rng.randf_range(0.0, TAU)
+	})
 	return records
 
 static func generate_starting_berry_bush_records(
@@ -115,11 +118,10 @@ static func _append_records(
 	var count := floori(expected_count)
 	if rng.randf() < expected_count - float(count):
 		count += 1
-
 	for local_index in range(count):
 		var x := rng.randf_range(min_x, max_x)
 		var z := rng.randf_range(min_z, max_z)
-		var record := {
+		records.append({
 			"id": "%s_%d_%d_%02d" % [type_id, chunk_coord.x, chunk_coord.y, local_index],
 			"type": type_id,
 			"position": Vector3(x, float(height_function.call(x, z)), z),
@@ -130,8 +132,7 @@ static func _append_records(
 				rng.randf_range(0.6, 1.2),
 				rng.randf_range(0.8, 1.8)
 			)
-		}
-		records.append(record)
+		})
 
 
 static func _chunk_seed(world_seed: int, chunk_coord: Vector2i, type_index: int) -> int:

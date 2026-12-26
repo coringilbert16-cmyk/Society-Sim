@@ -42,7 +42,6 @@ var cell_object_nodes: Dictionary = {}
 var starting_berry_bush_nodes: Array[Node3D] = []
 var starting_tree_nodes: Array[Node3D] = []
 var persistent_tree_nodes_by_id: Dictionary = {}
-var starting_tree_record_count := 0
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
 var runtime_diagnostic_clock := 0.0
@@ -67,7 +66,6 @@ func _ready() -> void:
 	_setup_lighting()
 	_create_meeples()
 	_create_initial_berry_bush_records()
-	_create_initial_tree_records()
 	_setup_camera()
 	_create_terrain_renderer()
 	_create_runtime_diagnostic_overlay()
@@ -319,11 +317,9 @@ func _activate_hex(cell: Vector2i) -> void:
 	var creation_started := Time.get_ticks_usec()
 	for record_variant in activation_records:
 		var record: Dictionary = record_variant
-		# Starting trees are instantiated once as world-resident nodes. Their
-		# persistent placement records remain in the cache but must not create
-		# duplicate instances when a hex becomes active.
+		# Trees are instantiated only by first visual discovery, never merely
+		# because a hex entered the active simulation footprint.
 		if str(record.get("type", "")) == "tree":
-			_get_or_create_persistent_tree(record)
 			continue
 		var object := create_environment_object(self, record)
 		if object != null:
@@ -368,30 +364,6 @@ func _create_initial_berry_bush_records() -> void:
 	])
 
 
-func _create_initial_tree_records() -> void:
-	var center := Vector3.ZERO
-	var meeple_count := 0
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if candidate is Node3D and is_instance_valid(candidate):
-			center += (candidate as Node3D).global_position
-			meeple_count += 1
-	if meeple_count > 0:
-		center /= float(meeple_count)
-	var records: Array[Dictionary] = WorldGenerationScript.generate_starting_tree_records(
-		WORLD_SEED,
-		center,
-		Callable(self, "get_terrain_height")
-	)
-	environment_data_cache.call("register_persistent_records", records)
-	starting_tree_record_count = records.size()
-	print("STARTING_TREES registered=%d models=%d per_model=%d radius_m=%.1f center=%s" % [
-		starting_tree_record_count,
-		WorldGenerationScript.TREE_MODEL_IDS.size(),
-		WorldGenerationScript.TREES_PER_MODEL,
-		WorldGenerationScript.STARTING_TREE_POPULATION_RADIUS_METRES,
-		str(center)
-	])
-
 func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
 	var object_id := str(record.get("id", ""))
 	if object_id.is_empty():
@@ -415,7 +387,12 @@ func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
 func _discover_trees_in_hex(cell: Vector2i) -> int:
 	if environment_data_cache == null:
 		return 0
-	var records: Array = environment_data_cache.call("get_persistent_records_for_cell", cell)
+	var records: Array = environment_data_cache.call(
+		"get_or_generate_tree_records_for_cell",
+		cell,
+		WORLD_SEED,
+		Callable(self, "get_terrain_height")
+	)
 	var created_or_reused := 0
 	for record_variant in records:
 		var record: Dictionary = record_variant

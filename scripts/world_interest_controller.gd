@@ -7,6 +7,7 @@ const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
 
 var registry: RefCounted = WorldHexRegistryScript.new()
 var last_meeple_signatures: Dictionary = {}
+var last_meeple_vision_footprints: Dictionary = {}
 
 
 func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
@@ -45,20 +46,27 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		return {}
 
 	var footprints: Dictionary = {}
+	var next_vision_footprints: Dictionary = {}
 	var newly_discovered_by_vision: Array[Vector2i] = []
 	for owner_id in current_signatures:
 		var data: Dictionary = meeple_data[owner_id]
 		var center: Vector2i = data["center"]
 		footprints[owner_id] = WorldHexGridScript.hex_footprint(center, reveal_radius)
-		var cone_cells: Array[Vector2i] = _get_vision_footprint(
-			data["position"], data["facing"],
-			float(data["vision_range"]), float(data["vision_angle"])
-		)
+		var cone_cells: Array[Vector2i]
+		if last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id] and last_meeple_vision_footprints.has(owner_id):
+			cone_cells = last_meeple_vision_footprints[owner_id]
+		else:
+			cone_cells = _get_vision_footprint(
+				data["position"], data["facing"],
+				float(data["vision_range"]), float(data["vision_angle"])
+			)
+		next_vision_footprints[owner_id] = cone_cells
 		for cell in cone_cells:
 			if registry.call("mark_discovered", cell):
 				newly_discovered_by_vision.append(cell)
 
 	last_meeple_signatures = current_signatures.duplicate()
+	last_meeple_vision_footprints = next_vision_footprints
 	var transitions: Dictionary = registry.call("reconcile_active_footprints", footprints)
 	transitions["vision_discovered"] = newly_discovered_by_vision
 	return transitions

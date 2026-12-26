@@ -147,7 +147,7 @@ void fragment() {
 			+ texture(rock_texture, uv_y).rgb * blend_weights.y
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
-	float discovery_visibility = 1.0 if inside_vision else vertex_tint.a;
+	float discovery_visibility = inside_vision ? 1.0 : vertex_tint.a;
 	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * discovery_visibility;
 	ROUGHNESS = 1.0;
 }

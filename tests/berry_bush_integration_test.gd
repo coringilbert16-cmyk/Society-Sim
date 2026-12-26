@@ -67,9 +67,9 @@ func _run_tests() -> void:
 		return
 	root.add_child(bush)
 	await process_frame
-	_check(bush.available_count() == 12, "the imported bush exposes all twelve named berry clusters")
-	_check(bush.harvest(3) == 3, "harvesting removes the requested number of berry clusters")
-	_check(bush.available_count() == 9, "harvested clusters become unavailable without deleting their mesh nodes")
+	_check(int(bush.call("available_count")) == 12, "the imported bush exposes all twelve named berry clusters")
+	_check(int(bush.call("harvest", 3)) == 3, "harvesting removes the requested number of berry clusters")
+	_check(int(bush.call("available_count")) == 9, "harvested clusters become unavailable without deleting their mesh nodes")
 
 	var state_store: Node = load("res://scripts/world_state_store.gd").new()
 	root.add_child(state_store)
@@ -78,7 +78,7 @@ func _run_tests() -> void:
 	root.add_child(restored_bush)
 	await process_frame
 	_check(bool(state_store.call("apply_object_state", restored_bush, "test_berry_bush")), "world state accepts the bush mutation record")
-	_check(restored_bush.available_count() == 9, "world state restores harvested clusters after bush re-instantiation")
+	_check(int(restored_bush.call("available_count")) == 9, "world state restores harvested clusters after bush re-instantiation")
 
 	var cluster_candidates := restored_bush.find_children("BerryCluster_*", "MeshInstance3D", true, false)
 	var visible_cluster: Node3D = null
@@ -89,7 +89,7 @@ func _run_tests() -> void:
 	_check(visible_cluster != null, "restored bush retains visible clusters as interaction targets")
 	if visible_cluster != null:
 		_check(bool(restored_bush.call("harvest_cluster", visible_cluster)), "an individual berry cluster can be consumed through the bush controller")
-		_check(restored_bush.available_count() == 8, "individual cluster harvesting updates the available berry count")
+		_check(int(restored_bush.call("available_count")) == 8, "individual cluster harvesting updates the available berry count")
 
 	if failures.is_empty():
 		print("BERRY BUSH INTEGRATION TESTS PASSED")

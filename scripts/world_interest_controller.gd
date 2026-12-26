@@ -23,6 +23,8 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		facing.y = 0.0
 		facing = facing.normalized()
 		var vision := meeple.get("vision") as Node3D
+		if vision == null:
+			vision = meeple.get_node_or_null("Vision") as Node3D
 		var vision_range := float(vision.get("vision_range")) if vision != null else 0.0
 		var vision_angle := float(vision.get("vision_angle_degrees")) if vision != null else 0.0
 		var center := WorldHexGridScript.world_to_hex(world_position)

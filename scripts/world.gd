@@ -40,6 +40,7 @@ var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
 var starting_berry_bush_nodes: Array[Node3D] = []
+var starting_tree_record_count := 0
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
 var runtime_diagnostic_clock := 0.0
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_setup_lighting()
 	_create_meeples()
 	_create_initial_berry_bush_records()
+	_create_initial_tree_records()
 	_setup_camera()
 	_create_terrain_renderer()
 	_create_runtime_diagnostic_overlay()
@@ -354,6 +356,31 @@ func _create_initial_berry_bush_records() -> void:
 	_cache_cell_perceivable_objects("__persistent_starting_berry_bushes__", starting_berry_bush_nodes)
 	print("STARTING_BERRY_BUSHES count=%d live=%d ring_center=%s radius_m=%.2f" % [
 		records.size(), starting_berry_bush_nodes.size(), str(center), WorldGenerationScript.STARTING_BERRY_BUSH_RING_RADIUS_METRES
+	])
+
+
+func _create_initial_tree_records() -> void:
+	var center := Vector3.ZERO
+	var meeple_count := 0
+	for candidate in get_tree().get_nodes_in_group("meeple"):
+		if candidate is Node3D and is_instance_valid(candidate):
+			center += (candidate as Node3D).global_position
+			meeple_count += 1
+	if meeple_count > 0:
+		center /= float(meeple_count)
+	var records: Array[Dictionary] = WorldGenerationScript.generate_starting_tree_records(
+		WORLD_SEED,
+		center,
+		Callable(self, "get_terrain_height")
+	)
+	environment_data_cache.call("register_persistent_records", records)
+	starting_tree_record_count = records.size()
+	print("STARTING_TREES registered=%d models=%d per_model=%d radius_m=%.1f center=%s" % [
+		starting_tree_record_count,
+		WorldGenerationScript.TREE_MODEL_IDS.size(),
+		WorldGenerationScript.TREES_PER_MODEL,
+		WorldGenerationScript.STARTING_TREE_POPULATION_RADIUS_METRES,
+		str(center)
 	])
 
 func get_environment_cache_diagnostics() -> Dictionary:

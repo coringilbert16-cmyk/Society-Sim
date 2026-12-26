@@ -24,6 +24,9 @@ jobs:
       - name: Run berry bush integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
 
+      - name: Run tree population integration tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/tree_population_integration_test.gd
+
       - name: Run terrain renderer prototype tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/terrain_renderer_prototype_test.gd
 

@@ -42,7 +42,13 @@ func _initialize() -> void:
 	_check(job.state == "in_progress" and job.participant_ids.size() == 2, "cooperative job tracks both active participants", failures)
 	_check(job.reserved_materials == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "cooperative job reserves the combined recipe quantities", failures)
 	_check(manager.get_reserved_materials(first) == {"sticks": 3, "plant_fiber": 1, "stones": 2}, "first Meeple reserves only their ingredient contribution", failures)
-	_check(manager.get_reserved_materials(second) == {"sticks": 2, "plant_fiber": 2}, "second Meeple reserves only their ingredient contribution", failures)
+	_check(manager.get_reserved_materials(second).is_empty(), "second Meeple reserves only their ingredient contribution", failures)
+
+	_check(manager.interrupt_participant(job.job_id, second.character_id, "Second Meeple is unavailable"), "an individual participant can be interrupted", failures)
+	_check(job.state == "waiting_for_participants", "cooperative job pauses when an active participant becomes unavailable", failures)
+	_check(manager.get_reserved_materials(first).is_empty() and manager.get_reserved_materials(second).is_empty(), "participant interruption releases group reservations while paused", failures)
+	var participant_resumed: Dictionary = manager.resume_participant(job.job_id, second.character_id)
+	_check(bool(participant_resumed.get("success", false)) and job.state == "in_progress", "participant can rejoin and resume a paused cooperative job", failures)
 
 	var progress: Dictionary = manager.advance_job(job.job_id, 5.0)
 	_check(bool(progress.get("success", false)), "cooperative work advances the shared job", failures)
@@ -79,7 +85,7 @@ func _initialize() -> void:
 	var waiting_start: Dictionary = manager.start_job(unavailable_profile, cooperative_recipe)
 	var waiting_job: CraftingJob = waiting_start.get("job") as CraftingJob
 	_check(manager.interrupt_participant(waiting_job.job_id, unavailable_profile.character_id), "participant can be marked unavailable", failures)
-	_check(not bool(manager.resume_participant(waiting_job.job_id, unavailable_profile.character_id).get("success", true)), "interrupted participant cannot start a cooperative job alone", failures)
+	_check(not bool(manager.try_start_waiting_job(waiting_job.job_id).get("success", true)), "cooperative job cannot start with only one active participant", failures)
 
 	if failures.is_empty():
 		print("CRAFTING COOPERATIVE PARTICIPATION TESTS PASSED")

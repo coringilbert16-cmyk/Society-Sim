@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting/crafting_recipe.gd" id="1_recipe"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_ingredient.gd" id="2_ingredient"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_output_definition.gd" id="3_output"]
+
+[sub_resource type="Resource" id="CraftingIngredient_sticks"]
+script = ExtResource("2_ingredient")
+material_id = "sticks"
+quantity = 5
+
+[sub_resource type="Resource" id="CraftingIngredient_fibers"]
+script = ExtResource("2_ingredient")
+material_id = "plant_fiber"
+quantity = 3
+
+[sub_resource type="Resource" id="CraftingIngredient_stones"]
+script = ExtResource("2_ingredient")
+material_id = "stones"
+quantity = 2
+
+[sub_resource type="Resource" id="CraftingOutputDefinition_campfire"]
+script = ExtResource("3_output")
+output_type = "world_object"
+output_id = "campfire"
+quantity = 1
+configuration = {
+"initial_state": "ignited"
+}
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "primitive_campfire"
+display_name = "Primitive Campfire"
+description = "A simple fire assembled from sticks, plant fibers, and stones."
+ingredients = Array[ExtResource("2_ingredient")]([SubResource("CraftingIngredient_sticks"), SubResource("CraftingIngredient_fibers"), SubResource("CraftingIngredient_stones")])
+method_id = "fire_making"
+required_knowledge_id = "primitive_campfire"
+work_duration_seconds = 15.0
+participation_mode = "either"
+output = SubResource("CraftingOutputDefinition_campfire")
+initially_known_by_all = true
+initial_knowledge_source = "innate"

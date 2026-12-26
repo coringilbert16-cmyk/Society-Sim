@@ -52,6 +52,7 @@ func _create_job(profile: CharacterProfile, recipe: CraftingRecipe) -> CraftingJ
 	job.recipe_id = recipe.recipe_id
 	job.profile_id = profile_id
 	job.method_id = recipe.method_id
+	job.participation_mode = recipe.participation_mode
 	job.required_duration_seconds = recipe.work_duration_seconds
 	job.output_definition = recipe.output.duplicate(true) as CraftingOutputDefinition
 	job.participant_ids.append(profile_id)
@@ -70,7 +71,7 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 	var active_ids := _get_active_participant_ids(job)
 	if recipe == null:
 		return {"success": false, "error": "Recipe is unavailable."}
-	if recipe.participation_mode == "cooperative" and active_ids.size() < 2:
+	if job.participation_mode == "cooperative" and active_ids.size() < 2:
 		return {"success": false, "error": "This recipe needs at least two active participants."}
 	if active_ids.is_empty():
 		return {"success": false, "error": "At least one active participant is required."}
@@ -126,7 +127,7 @@ func join_job(job_id: String, profile: CharacterProfile, context: Dictionary = {
 	if job.state not in ["waiting_for_participants", "waiting_for_resources", "in_progress"]:
 		return {"success": false, "error": "This job is not accepting participants."}
 	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
-	if recipe == null or recipe.participation_mode == "solo":
+	if recipe == null or job.participation_mode == "solo":
 		return {"success": false, "error": "This recipe does not permit additional participants."}
 	var profile_id := _get_profile_id(profile)
 	if job.participant_ids.has(profile_id):
@@ -393,7 +394,7 @@ func _reconcile_participants(job: CraftingJob, reason: String) -> void:
 		return
 	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
 	var active_count := _get_active_participant_ids(job).size()
-	if recipe != null and recipe.participation_mode == "cooperative" and active_count < 2:
+	if job.participation_mode == "cooperative" and active_count < 2:
 		_release_job_materials(job)
 		_clear_job_allocations(job)
 		job.transition_to("waiting_for_participants", reason)

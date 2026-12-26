@@ -1,5 +1,23 @@
 extends SceneTree
 
+class BreakTestWorld:
+	extends Node3D
+	var spawned_by_material: Dictionary = {}
+
+	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
+		var pickup := Node3D.new()
+		pickup.position = at
+		pickup.set_meta("resource_material_id", material_id)
+		add_child(pickup)
+		spawned_by_material[material_id] = int(spawned_by_material.get(material_id, 0)) + 1
+		return pickup
+
+	func remove_world_object(_object: Node3D) -> void:
+		pass
+
+
+const WorldKnowledgeScript = preload("res://scripts/characters/world_knowledge.gd")
+const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 var failures: Array[String] = []
 
 
@@ -138,6 +156,24 @@ func _run_tests() -> void:
 	if visible_cluster != null:
 		_check(bool(restored_bush.call("harvest_cluster", visible_cluster)), "an individual berry cluster can be consumed through the bush controller")
 		_check(int(restored_bush.call("available_count")) == 8, "individual cluster harvesting updates the available berry count")
+
+	# Breaking a bush must preserve only the berries still visibly attached.
+	var break_world := BreakTestWorld.new()
+	root.add_child(break_world)
+	var knowledge: Node = WorldKnowledgeScript.new()
+	break_world.add_child(knowledge)
+	var break_profile: CharacterProfile = ProfileScript.new()
+	break_profile.character_id = "berry_bush_break_test"
+	var break_bush := _load_bush()
+	break_bush.set_meta("object_type_id", "berry_bush")
+	break_bush.set_meta("break_yields", {"sticks": 3, "plant_fiber": 5})
+	break_world.add_child(break_bush)
+	await process_frame
+	knowledge.call("observe_object", break_profile, break_bush)
+	_check(int(break_bush.call("harvest", 4)) == 4, "test bush has already had four berries harvested before breaking")
+	_check(bool(knowledge.call("attempt_break", break_profile, break_bush, 1.0)), "a berry bush can be broken after partial harvesting")
+	_check(int(break_world.spawned_by_material.get("berries", 0)) == 8, "breaking a bush drops every one of its eight remaining berries")
+	_check(int(break_world.spawned_by_material.get("sticks", 0)) == 3 and int(break_world.spawned_by_material.get("plant_fiber", 0)) == 5, "breaking a bush still releases its normal stick and fiber yields")
 
 	if failures.is_empty():
 		print("BERRY BUSH INTEGRATION TESTS PASSED")

@@ -13,6 +13,7 @@ var _jobs: Dictionary = {}
 var _profiles: Dictionary = {}
 var _reservations_by_profile: Dictionary = {}
 var _next_job_number: int = 1
+const AUTO_PARTICIPATION_RADIUS_METRES := 30.0
 
 
 func configure(
@@ -78,7 +79,7 @@ func _add_nearby_participants(job: CraftingJob, lead_profile: CharacterProfile, 
 			continue
 		if not _profile_knows_recipe(candidate_profile, recipe):
 			continue
-		if (candidate as Node3D).global_position.distance_to(lead_position) > 12.0:
+		if (candidate as Node3D).global_position.distance_to(lead_position) > AUTO_PARTICIPATION_RADIUS_METRES:
 			continue
 		var participant_id := _get_profile_id(candidate_profile)
 		if job.participant_ids.has(participant_id):

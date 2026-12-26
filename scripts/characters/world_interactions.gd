@@ -77,6 +77,24 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 			if world != null and world.has_method("spawn_resource_pickup"):
 				world.call("spawn_resource_pickup", str(material), _node_world_position(object) + offset)
 
+	# Breaking a Blender-authored bush releases every berry cluster that has
+	# not already been harvested or eaten. Each cluster becomes a normal pickup.
+	if type_id == "berry_bush" and object.has_method("available_count"):
+		var berry_clusters := object.find_children("BerryCluster_*", "MeshInstance3D", true, false)
+		var dropped_berries := 0
+		for cluster_variant in berry_clusters:
+			var cluster := cluster_variant as Node3D
+			if cluster == null or not cluster.visible:
+				continue
+			if world == null or not world.has_method("spawn_resource_pickup"):
+				continue
+			var berry_position := _node_world_position(cluster) + Vector3(randf_range(-0.18, 0.18), 0.12, randf_range(-0.18, 0.18))
+			var pickup: Node3D = world.call("spawn_resource_pickup", "berries", berry_position) as Node3D
+			if pickup != null:
+				dropped_berries += 1
+		if dropped_berries > 0:
+			released["berries"] = dropped_berries
+
 	# Legacy berry objects are separate resource nodes. The current Blender bush
 	# uses harvestable mesh clusters, which must remain attached to its controller.
 	if not object.has_method("get_harvest_state"):

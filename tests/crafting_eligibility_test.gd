@@ -15,7 +15,7 @@ func _initialize() -> void:
 	var recipe: CraftingRecipe = registry.get_recipe("primitive_campfire")
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "crafting_test_meeple"
-	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	var knowledge: CraftingKnowledge = KnowledgeScript.new()
 	knowledge.grant_recipe(profile, "primitive_campfire", "innate")
 	var evaluator: CraftingEligibilityEvaluator = EvaluatorScript.new()
@@ -23,7 +23,7 @@ func _initialize() -> void:
 	var valid_result: Dictionary = evaluator.evaluate(profile, recipe)
 	_check(bool(valid_result.get("eligible", false)), "known individual with all required materials can craft alone", failures)
 	_check(valid_result.get("failures", []).is_empty(), "eligible result has no mandatory failures", failures)
-	_check(profile.inventory == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "eligibility evaluation does not consume or reserve inventory", failures)
+	_check(profile.inventory == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "eligibility evaluation does not consume or reserve inventory", failures)
 
 	var unknown_profile: CharacterProfile = ProfileScript.new()
 	unknown_profile.inventory = profile.inventory.duplicate(true)
@@ -31,14 +31,14 @@ func _initialize() -> void:
 	_check(not bool(unknown_result.get("eligible", true)), "individual without recipe knowledge is ineligible", failures)
 	_check(_has_issue(unknown_result, "recipe_not_known"), "unknown recipe produces a structured knowledge failure", failures)
 
-	profile.inventory["stones"] = 1
+	profile.inventory["stone"] = 1
 	var shortage_result: Dictionary = evaluator.evaluate(profile, recipe)
 	_check(not bool(shortage_result.get("eligible", true)), "insufficient ingredients prevent crafting", failures)
-	_check(int(shortage_result.get("missing_ingredients", {}).get("stones", 0)) == 1, "missing ingredient quantities are reported exactly", failures)
+	_check(int(shortage_result.get("missing_ingredients", {}).get("stone", 0)) == 1, "missing ingredient quantities are reported exactly", failures)
 	_check(_has_issue(shortage_result, "missing_ingredient"), "ingredient shortage includes a structured failure", failures)
-	profile.inventory["stones"] = 2
+	profile.inventory["stone"] = 2
 
-	var pooled_result: Dictionary = evaluator.evaluate(profile, recipe, {"available_materials": {"sticks": 5, "plant_fiber": 3, "stones": 2}})
+	var pooled_result: Dictionary = evaluator.evaluate(profile, recipe, {"available_materials": {"sticks": 5, "plant_fiber": 3, "stone": 2}})
 	_check(bool(pooled_result.get("eligible", false)), "caller can supply an aggregated material pool for future group evaluation", failures)
 
 	var cooperative_recipe: CraftingRecipe = recipe.duplicate(true) as CraftingRecipe

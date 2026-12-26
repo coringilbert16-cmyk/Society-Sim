@@ -87,23 +87,6 @@ func _record_visible_discoveries() -> void:
 		if is_instance_valid(object):
 			registry.observe_object(character_profile, object)
 
-	# Collect loose materials only when close enough. Hungry meeple try eating
-	# berries first; otherwise berries can also be gathered for later.
-	for object in visible_objects:
-		if not is_instance_valid(object) or not object.has_meta("resource_material_id"):
-			continue
-		var material_id := str(object.get_meta("resource_material_id"))
-		if material_id == "berries" and character_state.hunger >= 10.0:
-			continue
-		if global_position.distance_to(object.global_position) <= 2.2:
-			var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
-			var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
-			if gathered > 0:
-				play_action_animation("gather")
-				_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
-				interaction_clock = 0.8
-				return
-
 	if interaction_clock > 0.0:
 		return
 
@@ -126,6 +109,19 @@ func _record_visible_discoveries() -> void:
 
 func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 	var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+	if object.has_meta("resource_material_id"):
+		var gather_key := instance_id + ":gathering"
+		if attempted_interactions.has(gather_key):
+			return false
+		attempted_interactions[gather_key] = true
+		var material_id := str(object.get_meta("resource_material_id"))
+		var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
+		var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
+		if gathered > 0:
+			play_action_animation("gather")
+			_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
+			return true
+		return false
 	var preferred_method := "eating" if character_state.hunger >= 10.0 else "breaking"
 	var alternate_method := "breaking" if preferred_method == "eating" else "eating"
 	var attempts := [preferred_method, alternate_method]

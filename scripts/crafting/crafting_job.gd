@@ -23,6 +23,7 @@ const ALLOWED_TRANSITIONS := {
 @export var progress_seconds: float = 0.0
 @export var required_duration_seconds: float = 0.0
 @export var reserved_materials: Dictionary = {}
+@export var resources_reserved: bool = false
 @export var consumed_materials: Dictionary = {}
 @export var participant_ids: Array[String] = []
 @export var contributions: Dictionary = {}

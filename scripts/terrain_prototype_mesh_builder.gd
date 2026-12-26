@@ -203,9 +203,7 @@ func _emit_cell(cell: Vector2i) -> void:
 
 
 func _append_color(color: Color) -> void:
-	var shaded := color
-	shaded.a *= _cell_brightness
-	_colors.append(shaded)
+	_colors.append(Color(color.r, color.g, color.b, color.a * _cell_brightness))
 
 
 func _height(cell: Vector2i, sampler: Callable) -> float:

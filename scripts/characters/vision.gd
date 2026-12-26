@@ -36,13 +36,15 @@ func can_see(target: Node3D) -> bool:
 	if not is_instance_valid(target) or target == self or target == get_parent():
 		return false
 
-	var offset := target.global_position - global_position
+	var observer_position := global_position if is_inside_tree() else position
+	var target_position := target.global_position if target.is_inside_tree() else target.position
+	var offset := target_position - observer_position
 	offset.y = 0.0
 	var distance := offset.length()
 	if distance > vision_range or is_zero_approx(distance):
 		return false
 
-	var forward := -global_basis.z
+	var forward := -global_basis.z if is_inside_tree() else -basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
 	var direction := offset / distance
@@ -60,7 +62,7 @@ func _update_visible_objects() -> void:
 		world_node = observer.get_parent()
 	if world_node != null and world_node.has_method("get_active_perceivable_objects_near"):
 		var candidates: Array[Node3D] = world_node.call(
-			"get_active_perceivable_objects_near", global_position, vision_range
+			"get_active_perceivable_objects_near", global_position if is_inside_tree() else position, vision_range
 		)
 		last_candidate_count = candidates.size()
 		total_candidate_checks += candidates.size()

@@ -351,10 +351,11 @@ func _remember_hex(cell: Vector2i) -> void:
 	_set_hex_terrain(cell, true)
 
 
-func _set_hex_terrain(_cell: Vector2i, _remembered: bool) -> void:
-	# Terrain is continuously camera-streamed. Discovery and remembered state
-	# remain world/object concerns; illumination is supplied independently.
-	pass
+func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
+	# Only Meeple discovery transitions may add terrain to the renderable world.
+	# Camera streaming controls residency, never discovery.
+	if terrain_renderer != null and is_instance_valid(terrain_renderer):
+		terrain_renderer.call("set_cell_state", cell, remembered)
 
 
 func _flush_terrain_render_work() -> void:

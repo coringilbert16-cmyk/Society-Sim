@@ -6,6 +6,10 @@ extends Node
 var knowledge_registry: Node
 
 
+func _node_world_position(node: Node3D) -> Vector3:
+	return node.global_position if node.is_inside_tree() else node.position
+
+
 func _get_object_types() -> Dictionary:
 	if knowledge_registry == null:
 		return {}
@@ -71,14 +75,18 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		for index in range(amount):
 			var offset := Vector3(randf_range(-0.8, 0.8), 0.15, randf_range(-0.8, 0.8))
 			if world != null and world.has_method("spawn_resource_pickup"):
-				world.call("spawn_resource_pickup", str(material), object.global_position + offset)
+				world.call("spawn_resource_pickup", str(material), _node_world_position(object) + offset)
 
 	# Existing berries are real resource objects too; release them rather than
 	# replacing them with inventory quantities or duplicating them.
 	for child in object.get_children():
 		if child is Node3D and str(child.get_meta("object_type_id", "")) == "berry":
 			child.set_meta("resource_material_id", "berries")
-			child.reparent(world, true)
+			var berry_world_position := _node_world_position(child)
+			child.reparent(world, false)
+			if world is Node3D:
+				var world_node := world as Node3D
+				child.position = world_node.to_local(berry_world_position) if world_node.is_inside_tree() else berry_world_position
 			child.add_to_group("perceivable")
 
 	if released.is_empty() and object.get_child_count() == 0:
@@ -107,7 +115,7 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 			continue
 		if str(candidate.get_meta("resource_material_id", "")) != material_id:
 			continue
-		if candidate.global_position.distance_to(object.global_position) > 1.25:
+		if _node_world_position(candidate).distance_to(_node_world_position(object)) > 1.25:
 			continue
 		candidate.queue_free()
 		amount += 1

@@ -28,6 +28,8 @@ var _height_sampling_usec := 0
 var _geometry_buffer_usec := 0
 var _cells: Array[Vector2i] = []
 var _sampler: Callable
+var _state_provider: Callable
+var _cell_brightness := 1.0
 var _cell_index := 0
 var _neighbor_heights := PackedFloat32Array()
 var _vertices := PackedVector3Array()
@@ -38,10 +40,16 @@ var _chunk_active := false
 var _lod_step := 1
 
 
-func begin_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> void:
+func begin_chunk(
+	cells: Array[Vector2i],
+	sampler: Callable,
+	lod_step: int = 1,
+	state_provider: Callable = Callable()
+) -> void:
 	height_cache.clear()
 	_cells = cells.duplicate()
 	_sampler = sampler
+	_state_provider = state_provider
 	_lod_step = maxi(1, lod_step)
 	_cell_index = 0
 	_neighbor_heights.resize(6)
@@ -117,14 +125,22 @@ func finish_chunk() -> ArrayMesh:
 	return result
 
 
-func build_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> ArrayMesh:
-	begin_chunk(cells, sampler, lod_step)
+func build_chunk(
+	cells: Array[Vector2i],
+	sampler: Callable,
+	lod_step: int = 1,
+	state_provider: Callable = Callable()
+) -> ArrayMesh:
+	begin_chunk(cells, sampler, lod_step, state_provider)
 	while not process_chunk_step(1000000000):
 		pass
 	return finish_chunk()
 
 
 func _emit_cell(cell: Vector2i) -> void:
+	_cell_brightness = 1.0
+	if _state_provider.is_valid() and _state_provider.call(cell):
+		_cell_brightness = 0.42
 	var world_cell := cell * _lod_step
 	var center: Vector2 = GRID.cell_center(world_cell)
 	var top: float = _height(world_cell, _sampler)
@@ -187,7 +203,7 @@ func _emit_cell(cell: Vector2i) -> void:
 
 
 func _append_color(color: Color) -> void:
-	_colors.append(color)
+	_colors.append(Color(color.r, color.g, color.b, color.a * _cell_brightness))
 
 
 func _height(cell: Vector2i, sampler: Callable) -> float:

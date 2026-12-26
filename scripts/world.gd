@@ -13,6 +13,16 @@ const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_f
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
+const CraftingRecipeRegistryScript = preload("res://scripts/crafting/crafting_recipe_registry.gd")
+const CraftingKnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
+const CraftingLearningServiceScript = preload("res://scripts/crafting/crafting_learning_service.gd")
+const CraftingEligibilityEvaluatorScript = preload("res://scripts/crafting/crafting_eligibility_evaluator.gd")
+const CraftingMethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
+const BasicTimedCraftingMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
+const CraftingJobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
+const CraftingOutputHandlerRegistryScript = preload("res://scripts/crafting/crafting_output_handler_registry.gd")
+const CraftingInventoryOutputHandlerScript = preload("res://scripts/crafting/crafting_inventory_output_handler.gd")
+const CraftingWorldObjectOutputHandlerScript = preload("res://scripts/crafting/crafting_world_object_output_handler.gd")
 const WORLD_SEED := 481516
 
 
@@ -22,6 +32,12 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 @export_range(1, 100, 1) var initial_meeple_count: int = 5
 @export var meeple_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
+var crafting_recipe_registry: RefCounted
+var crafting_knowledge: RefCounted
+var crafting_learning_service: RefCounted
+var crafting_method_registry: RefCounted
+var crafting_job_manager: RefCounted
+var crafting_output_handler_registry: RefCounted
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
@@ -65,11 +81,157 @@ func _ready() -> void:
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
+	_setup_crafting()
 	_setup_lighting()
 	_create_meeples()
 	_setup_camera()
 	_create_terrain_renderer()
 	_create_runtime_diagnostic_overlay()
+
+
+func _setup_crafting() -> void:
+	crafting_recipe_registry = CraftingRecipeRegistryScript.new()
+	crafting_knowledge = CraftingKnowledgeScript.new()
+	crafting_learning_service = CraftingLearningServiceScript.new()
+	var recipe_paths: Array[String] = ["res://data/recipes/primitive_campfire.tres"]
+	var result: Dictionary = crafting_recipe_registry.call("register_recipe_resources", recipe_paths)
+	if not bool(result.get("success", false)):
+		push_error("Crafting recipe registration failed: %s" % str(result.get("errors", [])))
+	crafting_learning_service.call("configure", crafting_recipe_registry, crafting_knowledge)
+	crafting_method_registry = CraftingMethodRegistryScript.new()
+	var fire_making_method: RefCounted = BasicTimedCraftingMethodScript.new()
+	crafting_method_registry.call("register_method", fire_making_method)
+	crafting_output_handler_registry = CraftingOutputHandlerRegistryScript.new()
+	crafting_output_handler_registry.call("register_handler", CraftingInventoryOutputHandlerScript.new())
+	crafting_output_handler_registry.call("register_handler", CraftingWorldObjectOutputHandlerScript.new())
+	crafting_job_manager = CraftingJobManagerScript.new()
+	crafting_job_manager.call("configure", crafting_recipe_registry, CraftingEligibilityEvaluatorScript.new(), crafting_method_registry, crafting_output_handler_registry, self)
+
+
+## Applies recipe definitions marked as universal starting knowledge to one individual.
+func initialize_meeple_crafting_knowledge(profile: CharacterProfile) -> void:
+	if profile == null or crafting_recipe_registry == null or crafting_knowledge == null:
+		return
+	var recipe_ids: PackedStringArray = crafting_recipe_registry.call("get_recipe_ids")
+	for recipe_id in recipe_ids:
+		var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", recipe_id) as CraftingRecipe
+		if recipe != null and recipe.initially_known_by_all:
+			crafting_knowledge.call("grant_recipe", profile, recipe.recipe_id, recipe.initial_knowledge_source)
+
+
+func request_crafting_job(profile: CharacterProfile, recipe_id: String, context: Dictionary = {}) -> Dictionary:
+	if profile == null or crafting_job_manager == null or crafting_recipe_registry == null:
+		return {"success": false, "error": "Crafting services are not initialized."}
+	var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", recipe_id) as CraftingRecipe
+	if recipe == null:
+		return {"success": false, "error": "Unknown recipe ID: %s" % recipe_id}
+	var job_context := context.duplicate(true)
+	var placement: Dictionary = job_context.get("placement", {})
+	if not placement.has("position"):
+		placement["position"] = _get_profile_world_position(profile)
+	job_context["placement"] = placement
+	return crafting_job_manager.call("start_job", profile, recipe, job_context)
+
+
+func get_crafting_experimentation_interest(profile: CharacterProfile, context: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"score": 0.0, "should_experiment": false, "reason": "learning_service_unavailable"}
+	return crafting_learning_service.call("get_experimentation_interest", profile, context)
+
+
+func record_crafting_experiment(profile: CharacterProfile, ingredients: Dictionary, method_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("record_experiment", profile, ingredients, method_id, evidence)
+
+
+func learn_crafting_recipe_by_observation(observer: CharacterProfile, demonstrator: CharacterProfile, recipe_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("learn_by_observation", observer, demonstrator, recipe_id, evidence)
+
+
+func teach_crafting_recipe(teacher: CharacterProfile, learner: CharacterProfile, recipe_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("teach_recipe", teacher, learner, recipe_id, evidence)
+
+
+func share_crafting_recipe(source_profile: CharacterProfile, recipient_profile: CharacterProfile, recipe_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("share_recipe", source_profile, recipient_profile, recipe_id, evidence)
+
+
+func learn_crafting_recipe_from_experience(profile: CharacterProfile, recipe_id: String, experience_id: String) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("learn_from_experience", profile, recipe_id, experience_id)
+
+
+func create_persistent_crafting_world_object(output_id: String, position: Vector3, configuration: Dictionary = {}) -> String:
+	if world_state_store == null or environment_factory == null:
+		return ""
+	var record: Dictionary = world_state_store.call("create_persistent_world_object", output_id, position, configuration)
+	if record.is_empty():
+		return ""
+	var object := create_environment_object(self, record)
+	if object == null:
+		world_state_store.call("remove_persistent_world_object", str(record.get("id", "")))
+		return ""
+	_track_cell_object(WorldHexGridScript.world_to_hex(position), object)
+	return str(record.get("id", ""))
+
+
+func _get_profile_world_position(profile: CharacterProfile) -> Vector3:
+	if profile == null or not is_inside_tree():
+		return Vector3.ZERO
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if meeple is Node and meeple.get("character_profile") == profile:
+			return (meeple as Node3D).global_position
+	return Vector3.ZERO
+
+
+func get_crafting_persistence_snapshot() -> Dictionary:
+	if crafting_job_manager == null:
+		return {"version": 1, "next_job_number": 1, "jobs": []}
+	return crafting_job_manager.call("get_persistence_snapshot")
+
+
+func restore_crafting_persistence_snapshot(snapshot: Dictionary, profiles: Dictionary) -> Dictionary:
+	if crafting_job_manager == null:
+		return {"success": false, "restored_count": 0, "errors": ["Crafting job manager is not initialized."]}
+	return crafting_job_manager.call("restore_persistence_snapshot", snapshot, profiles)
+
+
+func get_crafting_job(job_id: String) -> CraftingJob:
+	if crafting_job_manager == null:
+		return null
+	return crafting_job_manager.call("get_job", job_id) as CraftingJob
+
+
+func join_crafting_job(profile: CharacterProfile, job_id: String, context: Dictionary = {}) -> Dictionary:
+	if profile == null or crafting_job_manager == null:
+		return {"success": false, "error": "Crafting job services are not initialized."}
+	return crafting_job_manager.call("join_job", job_id, profile, context)
+
+
+func leave_crafting_job(profile: CharacterProfile, job_id: String, reason: String = "Participant left") -> bool:
+	if profile == null or crafting_job_manager == null:
+		return false
+	return bool(crafting_job_manager.call("leave_job", job_id, profile.character_id, reason))
+
+
+func interrupt_crafting_job_participant(profile: CharacterProfile, job_id: String, reason: String = "Participant interrupted") -> bool:
+	if profile == null or crafting_job_manager == null:
+		return false
+	return bool(crafting_job_manager.call("interrupt_participant", job_id, profile.character_id, reason))
+
+
+func resume_crafting_job_participant(profile: CharacterProfile, job_id: String, context: Dictionary = {}) -> Dictionary:
+	if profile == null or crafting_job_manager == null:
+		return {"success": false, "error": "Crafting job services are not initialized."}
+	return crafting_job_manager.call("resume_participant", job_id, profile.character_id, context)
 
 
 func get_terrain_height(x: float, z: float) -> float:
@@ -150,6 +312,8 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	if crafting_job_manager != null:
+		crafting_job_manager.call("advance_all", delta)
 	_update_runtime_diagnostic_overlay()
 
 
@@ -377,6 +541,7 @@ func _discover_berry_bushes_in_hex(cell: Vector2i) -> int:
 	return created_or_reused
 
 
+
 func _get_or_create_persistent_rock(record: Dictionary) -> Node3D:
 	var object_id := str(record.get("id", ""))
 	if object_id.is_empty():
@@ -472,6 +637,15 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[
 			)
 			if pickup != null:
 				live_objects.append(pickup)
+				restored_count += 1
+		var persistent_records: Array[Dictionary] = world_state_store.call("get_persistent_world_objects_for_chunk", chunk_coordinate)
+		for persistent_record in persistent_records:
+			var persistent_position: Vector3 = persistent_record.get("position", Vector3.ZERO)
+			if WorldHexGridScript.world_to_hex(persistent_position) != cell:
+				continue
+			var persistent_object := create_environment_object(self, persistent_record)
+			if persistent_object != null:
+				live_objects.append(persistent_object)
 				restored_count += 1
 	return restored_count
 

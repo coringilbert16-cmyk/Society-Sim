@@ -38,6 +38,8 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	character_profile = CharacterProfile.new()
 	character_profile.character_id = "meeple_%02d" % (id + 1)
 	character_profile.display_name = "Meeple %02d" % (id + 1)
+	if world_node != null and world_node.has_method("initialize_meeple_crafting_knowledge"):
+		world_node.call("initialize_meeple_crafting_knowledge", character_profile)
 	if not initial_traits.is_empty() and not character_profile.set_innate_traits(initial_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()
@@ -64,6 +66,71 @@ func _process(delta: float) -> void:
 		movement_controller.call("update_hopping_movement", delta, wander_target)
 
 	_record_visible_discoveries()
+
+
+## Starts a deliberate crafting request through the world-owned crafting subsystem.
+func request_crafting_job(recipe_id: String, context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("request_crafting_job"):
+		return {"success": false, "error": "Crafting is unavailable in this world."}
+	var result: Dictionary = world.call("request_crafting_job", character_profile, recipe_id, context)
+	if bool(result.get("success", false)):
+		_record_activity("Started crafting " + recipe_id.replace("_", " "))
+	return result
+
+
+
+func join_crafting_job(job_id: String, context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("join_crafting_job"):
+		return {"success": false, "error": "Crafting participation is unavailable in this world."}
+	var result: Dictionary = world.call("join_crafting_job", character_profile, job_id, context)
+	if bool(result.get("success", false)):
+		_record_activity("Joined crafting job")
+	return result
+
+
+func leave_crafting_job(job_id: String, reason: String = "Participant left") -> bool:
+	if world == null or character_profile == null or not world.has_method("leave_crafting_job"):
+		return false
+	var left := bool(world.call("leave_crafting_job", character_profile, job_id, reason))
+	if left:
+		_record_activity("Left crafting job")
+	return left
+
+
+func interrupt_crafting_job(job_id: String, reason: String = "Participant interrupted") -> bool:
+	if world == null or character_profile == null or not world.has_method("interrupt_crafting_job_participant"):
+		return false
+	var interrupted := bool(world.call("interrupt_crafting_job_participant", character_profile, job_id, reason))
+	if interrupted:
+		_record_activity("Interrupted crafting work")
+	return interrupted
+
+
+func resume_crafting_job_participation(job_id: String, context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("resume_crafting_job_participant"):
+		return {"success": false, "error": "Crafting participation is unavailable in this world."}
+	var result: Dictionary = world.call("resume_crafting_job_participant", character_profile, job_id, context)
+	if bool(result.get("success", false)):
+		_record_activity("Resumed crafting work")
+	return result
+
+
+func get_crafting_experimentation_interest(context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("get_crafting_experimentation_interest"):
+		return {"score": 0.0, "should_experiment": false, "reason": "learning_service_unavailable"}
+	return world.call("get_crafting_experimentation_interest", character_profile, context)
+
+
+func record_crafting_experiment(ingredients: Dictionary, method_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("record_crafting_experiment"):
+		return {"success": false, "error": "Crafting learning is unavailable in this world."}
+	var result: Dictionary = world.call("record_crafting_experiment", character_profile, ingredients, method_id, evidence)
+	if bool(result.get("success", false)):
+		if bool(result.get("discovered", false)):
+			_record_activity("Discovered " + str(result.get("recipe_id", "a crafting recipe")).replace("_", " "))
+		else:
+			_record_activity("Experimented with crafting materials")
+	return result
 
 
 func play_action_animation(action: String) -> void:

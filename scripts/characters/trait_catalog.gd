@@ -14,7 +14,7 @@ const GENERAL_PHYSICAL_TRAITS := ["strength", "endurance", "agility", "constitut
 const CATEGORIES := {
 	"physical": ["strength", "endurance", "agility", "constitution", "speed"],
 	"perception": ["sight", "hearing", "smell"],
-	"cognitive": ["reasoning", "learning", "memory", "planning", "perception", "creativity"],
+	"cognitive": ["reasoning", "learning", "memory", "planning", "perception", "creativity", "curiosity"],
 	"temperament": ["sociability", "agreeableness", "assertiveness", "aggressiveness", "risk_tolerance", "patience", "persistence", "generosity", "selfishness"]
 }
 
@@ -33,6 +33,7 @@ const DEFINITIONS := {
 	"planning": {"display_name": "Planning", "category": "cognitive", "description": "Ability to anticipate future needs and organize actions toward goals."},
 	"perception": {"display_name": "Perception", "category": "cognitive", "description": "Ability to interpret and make sense of information detected by the senses."},
 	"creativity": {"display_name": "Creativity", "category": "cognitive", "description": "Ability to form novel ideas and find unfamiliar approaches to problems."},
+	"curiosity": {"display_name": "Curiosity", "category": "cognitive", "description": "Tendency to seek unfamiliar information, explore possibilities, and investigate how things work."},
 	"sociability": {"display_name": "Sociability", "category": "temperament", "description": "Tendency to seek and enjoy interaction with other individuals."},
 	"agreeableness": {"display_name": "Agreeableness", "category": "temperament", "description": "Tendency to cooperate, accommodate others, and avoid unnecessary conflict."},
 	"assertiveness": {"display_name": "Assertiveness", "category": "temperament", "description": "Tendency to initiate interaction, express preferences, and press for decisions."},

@@ -1,0 +1,30 @@
+class_name CraftingInventoryOutputHandler
+extends CraftingOutputHandler
+
+## Adds portable recipe output to the initiating Meeple's inventory.
+
+
+func get_output_type() -> String:
+	return "inventory_item"
+
+
+func handle_output(
+	_world_context: Node,
+	job: CraftingJob,
+	definition: CraftingOutputDefinition,
+	profiles: Dictionary
+) -> Dictionary:
+	if job == null or definition == null:
+		return {"success": false, "error": "Job and output definition are required."}
+	var profile: CharacterProfile = profiles.get(job.profile_id) as CharacterProfile
+	if profile == null:
+		return {"success": false, "error": "The initiating Meeple profile is unavailable."}
+	var current_quantity := int(profile.inventory.get(definition.output_id, 0))
+	profile.inventory[definition.output_id] = current_quantity + definition.quantity
+	return {
+		"success": true,
+		"destination": "inventory",
+		"output_id": definition.output_id,
+		"quantity": definition.quantity,
+		"recipient_id": profile.character_id
+	}

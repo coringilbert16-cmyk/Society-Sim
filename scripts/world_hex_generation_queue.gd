@@ -18,6 +18,7 @@ var _order_dirty := true
 var _order_built := false
 var last_order_rebuild_usec := 0
 var order_rebuild_count := 0
+var _next_request_version := 0
 
 
 func request(cell: Vector2i, active: bool) -> void:
@@ -69,11 +70,14 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 	while _ordered_distance_index < _ordered_buckets.size():
 		var bucket: Array = _ordered_buckets[_ordered_distance_index]
 		while _ordered_bucket_index < bucket.size():
-			var id := str(bucket[_ordered_bucket_index])
+			var bucket_entry: Dictionary = bucket[_ordered_bucket_index]
 			_ordered_bucket_index += 1
+			var id := str(bucket_entry.get("id", ""))
 			if not pending.has(id):
 				continue
 			var result: Dictionary = pending[id]
+			if int(result.get("version", -1)) != int(bucket_entry.get("version", -2)):
+				continue
 			pending.erase(id)
 			return result
 		_ordered_distance_index += 1
@@ -83,12 +87,12 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 	return {}
 
 
-func _insert_ordered_request(id: String, cell: Vector2i) -> void:
+func _insert_ordered_request(id: String, cell: Vector2i, version: int) -> void:
 	var distance := _distance_to_centers(cell, _ordered_centers)
 	while _ordered_buckets.size() <= distance:
 		_ordered_buckets.append([])
 	var bucket: Array = _ordered_buckets[distance]
-	bucket.append(id)
+	bucket.append({"id": id, "version": version})
 	_ordered_buckets[distance] = bucket
 	_ordered_entry_count += 1
 	# A newly queued cell can be closer than the current cursor. Revisit that
@@ -111,7 +115,7 @@ func _rebuild_order(meeple_centers: Array[Vector2i]) -> void:
 		while _ordered_buckets.size() <= distance:
 			_ordered_buckets.append([])
 		var bucket: Array = _ordered_buckets[distance]
-		bucket.append(id)
+		bucket.append({"id": id, "version": int(request_data.get("version", -1))})
 		_ordered_buckets[distance] = bucket
 		_ordered_entry_count += 1
 	_ordered_distance_index = 0

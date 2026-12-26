@@ -2,10 +2,10 @@ extends Node3D
 ## Live camera-centred chunk renderer. World state and Meeple perception remain external.
 
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
-const GRASS_TEXTURE = preload("res://assets/terrain/grass.png")
-const DIRT_TEXTURE = preload("res://assets/terrain/dirt.png")
-const ROCK_TEXTURE = preload("res://assets/terrain/rock.png")
-const SNOW_TEXTURE = preload("res://assets/terrain/snow.png")
+const GRASS_TEXTURE_PATH := "res://assets/terrain/grass.png"
+const DIRT_TEXTURE_PATH := "res://assets/terrain/dirt.png"
+const ROCK_TEXTURE_PATH := "res://assets/terrain/rock.png"
+const SNOW_TEXTURE_PATH := "res://assets/terrain/snow.png"
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
 const LOAD_RADIUS_METRES := 110.0
@@ -24,6 +24,10 @@ var height_sampler: Callable
 var illumination_source: Callable
 var builder: RefCounted
 var terrain_material: ShaderMaterial
+var grass_texture: Texture2D
+var dirt_texture: Texture2D
+var rock_texture: Texture2D
+var snow_texture: Texture2D
 var loaded_chunks: Dictionary = {}
 var chunk_lod_steps: Dictionary = {}
 var chunk_payload_bytes: Dictionary = {}
@@ -63,6 +67,10 @@ func _process(delta: float) -> void:
 
 
 func _create_shared_material() -> void:
+	grass_texture = _load_image_texture(GRASS_TEXTURE_PATH)
+	dirt_texture = _load_image_texture(DIRT_TEXTURE_PATH)
+	rock_texture = _load_image_texture(ROCK_TEXTURE_PATH)
+	snow_texture = _load_image_texture(SNOW_TEXTURE_PATH)
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -138,14 +146,22 @@ void fragment() {
 """
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = shader
-	terrain_material.set_shader_parameter("grass_texture", GRASS_TEXTURE)
-	terrain_material.set_shader_parameter("dirt_texture", DIRT_TEXTURE)
-	terrain_material.set_shader_parameter("rock_texture", ROCK_TEXTURE)
-	terrain_material.set_shader_parameter("snow_texture", SNOW_TEXTURE)
+	terrain_material.set_shader_parameter("grass_texture", grass_texture)
+	terrain_material.set_shader_parameter("dirt_texture", dirt_texture)
+	terrain_material.set_shader_parameter("rock_texture", rock_texture)
+	terrain_material.set_shader_parameter("snow_texture", snow_texture)
 	terrain_material.set_shader_parameter("texture_scale", 1.0)
 	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
 	terrain_material.set_shader_parameter("vision_brightness", VISION_BRIGHTNESS)
 	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)
+
+
+func _load_image_texture(path: String) -> Texture2D:
+	var image := Image.load_from_file(path)
+	if image == null or image.is_empty():
+		push_error("Unable to load terrain texture image: %s" % path)
+		return null
+	return ImageTexture.create_from_image(image)
 
 
 func _update_illumination() -> void:

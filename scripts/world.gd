@@ -191,6 +191,18 @@ func _get_profile_world_position(profile: CharacterProfile) -> Vector3:
 	return Vector3.ZERO
 
 
+func get_crafting_persistence_snapshot() -> Dictionary:
+	if crafting_job_manager == null:
+		return {"version": 1, "next_job_number": 1, "jobs": []}
+	return crafting_job_manager.call("get_persistence_snapshot")
+
+
+func restore_crafting_persistence_snapshot(snapshot: Dictionary, profiles: Dictionary) -> Dictionary:
+	if crafting_job_manager == null:
+		return {"success": false, "restored_count": 0, "errors": ["Crafting job manager is not initialized."]}
+	return crafting_job_manager.call("restore_persistence_snapshot", snapshot, profiles)
+
+
 func get_crafting_job(job_id: String) -> CraftingJob:
 	if crafting_job_manager == null:
 		return null

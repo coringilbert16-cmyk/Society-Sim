@@ -136,7 +136,8 @@ func join_job(job_id: String, profile: CharacterProfile, context: Dictionary = {
 	_profiles[profile_id] = profile
 	job.participant_ids.append(profile_id)
 	job.participant_states[profile_id] = "active"
-	job.contributions[profile_id] = 0.0
+	if not job.contributions.has(profile_id):
+		job.contributions[profile_id] = 0.0
 	if job.state == "in_progress":
 		return {"success": true, "job": job, "started": true}
 	var activation: Dictionary = _activate_job(job, context)

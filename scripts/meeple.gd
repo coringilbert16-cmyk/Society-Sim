@@ -38,6 +38,8 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	character_profile = CharacterProfile.new()
 	character_profile.character_id = "meeple_%02d" % (id + 1)
 	character_profile.display_name = "Meeple %02d" % (id + 1)
+	if world_node != null and world_node.has_method("initialize_meeple_crafting_knowledge"):
+		world_node.call("initialize_meeple_crafting_knowledge", character_profile)
 	if not initial_traits.is_empty() and not character_profile.set_innate_traits(initial_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()

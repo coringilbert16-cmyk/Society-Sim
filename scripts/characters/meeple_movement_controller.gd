@@ -15,6 +15,7 @@ var hop_timer := 0.0
 var hop_start := Vector3.ZERO
 var hop_end := Vector3.ZERO
 var is_landing := true
+var movement_enabled := true
 
 
 func setup(meeple_node: Node3D, world_node: Node3D, visual_node: Node3D,
@@ -27,7 +28,26 @@ func setup(meeple_node: Node3D, world_node: Node3D, visual_node: Node3D,
 	walk_speed = movement_speed
 
 
+func set_movement_enabled(enabled: bool) -> void:
+	movement_enabled = enabled
+	if not movement_enabled:
+		is_landing = true
+		hop_timer = landing_pause
+		if meeple_visual != null:
+			meeple_visual.position.y = 0.0
+
+
+func is_moving(wander_target: Vector3 = Vector3.ZERO) -> bool:
+	if not movement_enabled or meeple == null:
+		return false
+	if not is_landing:
+		return true
+	return Vector2(meeple.global_position.x, meeple.global_position.z).distance_to(Vector2(wander_target.x, wander_target.z)) > 1.5
+
+
 func update_hopping_movement(delta: float, wander_target: Vector3) -> void:
+	if not movement_enabled:
+		return
 	if is_landing:
 		hop_timer -= delta
 		if hop_timer <= 0.0:

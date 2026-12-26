@@ -13,6 +13,8 @@ const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_f
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
+const CraftingRecipeRegistryScript = preload("res://scripts/crafting/crafting_recipe_registry.gd")
+const CraftingKnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
 const WORLD_SEED := 481516
 
 
@@ -22,6 +24,8 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 @export_range(1, 100, 1) var initial_meeple_count: int = 5
 @export var meeple_trait_profiles: Array[Dictionary] = []
 var world_knowledge: Node
+var crafting_recipe_registry: RefCounted
+var crafting_knowledge: RefCounted
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
@@ -64,11 +68,31 @@ func _ready() -> void:
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
+	_setup_crafting()
 	_setup_lighting()
 	_create_meeples()
 	_setup_camera()
 	_create_terrain_renderer()
 	_create_runtime_diagnostic_overlay()
+
+
+func _setup_crafting() -> void:
+	crafting_recipe_registry = CraftingRecipeRegistryScript.new()
+	crafting_knowledge = CraftingKnowledgeScript.new()
+	var recipe_paths: Array[String] = ["res://data/recipes/primitive_campfire.tres"]
+	var result: Dictionary = crafting_recipe_registry.register_recipe_resources(recipe_paths)
+	if not bool(result.get("success", false)):
+		push_error("Crafting recipe registration failed: %s" % str(result.get("errors", [])))
+
+
+## Applies recipe definitions marked as universal starting knowledge to one individual.
+func initialize_meeple_crafting_knowledge(profile: CharacterProfile) -> void:
+	if profile == null or crafting_recipe_registry == null or crafting_knowledge == null:
+		return
+	for recipe_id in crafting_recipe_registry.get_recipe_ids():
+		var recipe: CraftingRecipe = crafting_recipe_registry.get_recipe(recipe_id)
+		if recipe != null and recipe.initially_known_by_all:
+			crafting_knowledge.grant_recipe(profile, recipe.recipe_id, recipe.initial_knowledge_source)
 
 
 func get_terrain_height(x: float, z: float) -> float:

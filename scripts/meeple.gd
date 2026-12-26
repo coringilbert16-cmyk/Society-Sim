@@ -28,7 +28,9 @@ var last_processed_vision_scan: int = -1
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
+var last_fire_crafting_failure := ""
 const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
+const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 30.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -174,7 +176,7 @@ func _consider_fire_crafting(delta: float) -> void:
 	for candidate in get_tree().get_nodes_in_group("meeple"):
 		if not candidate is Node3D or not is_instance_valid(candidate):
 			continue
-		if global_position.distance_to((candidate as Node3D).global_position) > 12.0:
+		if global_position.distance_to((candidate as Node3D).global_position) > FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES:
 			continue
 		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
 		if candidate_profile == null:

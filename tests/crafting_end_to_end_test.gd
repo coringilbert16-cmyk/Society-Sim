@@ -19,7 +19,7 @@ func _initialize() -> void:
 
 	var builder: CharacterProfile = ProfileScript.new()
 	builder.character_id = "end_to_end_builder"
-	builder.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	builder.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	builder.innate_traits = {"curiosity": 90, "creativity": 80, "learning": 75, "risk_tolerance": 60}
 	world.call("initialize_meeple_crafting_knowledge", builder)
 	var observer: CharacterProfile = ProfileScript.new()
@@ -37,7 +37,7 @@ func _initialize() -> void:
 	var job: CraftingJob = started.get("job") as CraftingJob
 	_check(job != null and job.state == "in_progress", "requested craft enters the job lifecycle", failures)
 	var manager: RefCounted = world.get("crafting_job_manager")
-	_check(manager.call("get_reserved_materials", builder) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "job reserves the exact reference recipe ingredients", failures)
+	_check(manager.call("get_reserved_materials", builder) == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "job reserves the exact reference recipe ingredients", failures)
 
 	var advances: Array[Dictionary] = manager.call("advance_all", 15.0)
 	_check(advances.size() == 1 and bool(advances[0].get("completed", false)), "world-owned job manager advances and completes the craft", failures)

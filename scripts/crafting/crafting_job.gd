@@ -32,6 +32,8 @@ const ALLOWED_TRANSITIONS := {
 @export var participant_states: Dictionary = {}
 @export var contributions: Dictionary = {}
 @export var output_definition: CraftingOutputDefinition
+@export var output_context: Dictionary = {}
+@export var output_result: Dictionary = {}
 @export var failure_reason: String = ""
 @export var created_at_unix: int = 0
 @export var updated_at_unix: int = 0

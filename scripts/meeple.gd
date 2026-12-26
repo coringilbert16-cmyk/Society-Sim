@@ -115,6 +115,24 @@ func resume_crafting_job_participation(job_id: String, context: Dictionary = {})
 	return result
 
 
+func get_crafting_experimentation_interest(context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("get_crafting_experimentation_interest"):
+		return {"score": 0.0, "should_experiment": false, "reason": "learning_service_unavailable"}
+	return world.call("get_crafting_experimentation_interest", character_profile, context)
+
+
+func record_crafting_experiment(ingredients: Dictionary, method_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("record_crafting_experiment"):
+		return {"success": false, "error": "Crafting learning is unavailable in this world."}
+	var result: Dictionary = world.call("record_crafting_experiment", character_profile, ingredients, method_id, evidence)
+	if bool(result.get("success", false)):
+		if bool(result.get("discovered", false)):
+			_record_activity("Discovered " + str(result.get("recipe_id", "a crafting recipe")).replace("_", " "))
+		else:
+			_record_activity("Experimented with crafting materials")
+	return result
+
+
 func play_action_animation(action: String) -> void:
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)

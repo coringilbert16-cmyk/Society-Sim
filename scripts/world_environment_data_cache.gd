@@ -1,6 +1,6 @@
 extends RefCounted
 ## Owns deterministic environment records and their active-cell reference counts.
-## This layer stores plain data only; it never creates or retains scene nodes.
+## Tree records are retained permanently once generated for visual discovery.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -15,11 +15,37 @@ var active_chunk_refcounts: Dictionary = {}
 
 func register_persistent_records(records: Array[Dictionary]) -> void:
 	for record in records:
-		var cell := WorldHexGridScript.world_to_hex(record.get("position", Vector3.ZERO))
-		var cell_id := WorldHexGridScript.cell_id(cell)
-		if not persistent_records_by_cell.has(cell_id):
-			persistent_records_by_cell[cell_id] = []
-		persistent_records_by_cell[cell_id].append(record)
+		_store_persistent_record(record)
+
+
+func _store_persistent_record(record: Dictionary) -> void:
+	var cell := WorldHexGridScript.world_to_hex(record.get("position", Vector3.ZERO))
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if not persistent_records_by_cell.has(cell_id):
+		persistent_records_by_cell[cell_id] = []
+	for existing in persistent_records_by_cell[cell_id]:
+		if str(existing.get("id", "")) == str(record.get("id", "")):
+			return
+	persistent_records_by_cell[cell_id].append(record)
+
+
+func get_or_generate_tree_records_for_cell(
+	cell: Vector2i,
+	world_seed: int,
+	height_function: Callable
+) -> Array[Dictionary]:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if not persistent_records_by_cell.has(cell_id):
+		var generated := WorldGenerationScript.generate_tree_records_for_hex(
+			world_seed, cell, height_function
+		)
+		for record in generated:
+			_store_persistent_record(record)
+	var result: Array[Dictionary] = []
+	for record in persistent_records_by_cell.get(cell_id, []):
+		if str(record.get("type", "")) == "tree":
+			result.append(record)
+	return result
 
 
 func _get_cell_records(cell_id: String) -> Array:
@@ -29,8 +55,6 @@ func _get_cell_records(cell_id: String) -> Array:
 	return result
 
 
-## Persistent records can be queried on visual discovery without acquiring
-## terrain/resource chunks or changing streaming reference counts.
 func get_persistent_records_for_cell(cell: Vector2i) -> Array[Dictionary]:
 	var cell_id := WorldHexGridScript.cell_id(cell)
 	var result: Array[Dictionary] = []
@@ -125,5 +149,6 @@ func get_diagnostics() -> Dictionary:
 		"indexed_environment_cells": records_by_cell.size(),
 		"active_environment_chunk_references": active_chunk_refcounts.size(),
 		"active_chunk_refcounts": active_chunk_refcounts.duplicate(true),
-		"active_cells": cell_chunk_keys.size()
+		"active_cells": cell_chunk_keys.size(),
+		"persistent_tree_cells": persistent_records_by_cell.size()
 	}

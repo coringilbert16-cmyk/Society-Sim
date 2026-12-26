@@ -1,6 +1,6 @@
 extends RefCounted
 ## Owns deterministic environment records and their active-cell reference counts.
-## Discovered trees and berry bushes are retained permanently.
+## Discovered trees, berry bushes, and rocks are retained permanently.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -55,6 +55,19 @@ func get_or_generate_berry_bush_records_for_cell(
 	)
 
 
+func get_or_generate_rock_records_for_cell(
+	cell: Vector2i,
+	world_seed: int,
+	height_function: Callable
+) -> Array[Dictionary]:
+	return _get_or_generate_records_for_cell(
+		cell,
+		world_seed,
+		height_function,
+		"rock"
+	)
+
+
 func _get_or_generate_records_for_cell(
 	cell: Vector2i,
 	world_seed: int,
@@ -75,6 +88,10 @@ func _get_or_generate_records_for_cell(
 			)
 		elif object_type == "berry_bush":
 			generated = WorldGenerationScript.generate_berry_bush_records_for_hex(
+				world_seed, cell, height_function
+			)
+		elif object_type == "rock":
+			generated = WorldGenerationScript.generate_rock_records_for_hex(
 				world_seed, cell, height_function
 			)
 		for record in generated:
@@ -184,6 +201,7 @@ func _get_cell_chunk_coordinates(cell: Vector2i) -> Array[Vector2i]:
 func get_diagnostics() -> Dictionary:
 	var persistent_tree_cells := 0
 	var persistent_bush_cells := 0
+	var persistent_rock_cells := 0
 	for records in persistent_records_by_cell.values():
 		for record in records:
 			match str(record.get("type", "")):
@@ -191,6 +209,8 @@ func get_diagnostics() -> Dictionary:
 					persistent_tree_cells += 1
 				"berry_bush":
 					persistent_bush_cells += 1
+				"rock":
+					persistent_rock_cells += 1
 	return {
 		"cached_environment_chunks": records_by_chunk.size(),
 		"indexed_environment_cells": records_by_cell.size(),
@@ -198,5 +218,6 @@ func get_diagnostics() -> Dictionary:
 		"active_chunk_refcounts": active_chunk_refcounts.duplicate(true),
 		"active_cells": cell_chunk_keys.size(),
 		"persistent_tree_records": persistent_tree_cells,
-		"persistent_berry_bush_records": persistent_bush_cells
+		"persistent_berry_bush_records": persistent_bush_cells,
+		"persistent_rock_records": persistent_rock_cells
 	}

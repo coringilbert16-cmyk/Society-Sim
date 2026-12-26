@@ -587,6 +587,18 @@ func _update_runtime_diagnostic_overlay() -> void:
 	]
 	diagnostic_label.text = "%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, first_position, camera_state]
 	print(snapshot)
+	var coverage_data: Dictionary = interest_controller.call("get_coverage_diagnostics") if interest_controller != null else {}
+	var coverage_line := "STREAMING_COVERAGE meeples=%d max_separation_m=%.2f footprint_total=%d footprint_union=%d footprint_overlap=%d per_meeple=%s activated=%d deactivated=%d" % [
+		int(coverage_data.get("meeple_count", 0)),
+		float(coverage_data.get("max_separation_m", 0.0)),
+		int(coverage_data.get("footprint_total", 0)),
+		int(coverage_data.get("footprint_union", 0)),
+		int(coverage_data.get("footprint_overlap", 0)),
+		str(coverage_data.get("per_meeple", [])),
+		int(coverage_data.get("activated_last_reconcile", 0)),
+		int(coverage_data.get("deactivated_last_reconcile", 0))
+	]
+	print(coverage_line)
 
 
 func _get_indexed_perceivable_object_count() -> int:

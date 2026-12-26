@@ -145,6 +145,7 @@ func _create_tree(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 	tree.scale = Vector3.ONE * float(record.get("scale", 1.0))
 	tree.rotation.y = float(record.get("rotation", 0.0))
 	tree.add_to_group("perceivable")
+	tree.add_to_group("vision_illuminated_tree")
 	if not _restore_object_state(tree, object_id):
 		tree.free()
 		return null

@@ -51,8 +51,12 @@ func _cell_order(a: Vector2i, b: Vector2i) -> bool:
 	return a.y < b.y or (a.y == b.y and a.x < b.x)
 
 
-func mark_discovered(cell: Vector2i) -> void:
-	discovered_cells[WorldHexGridScript.cell_id(cell)] = cell
+func mark_discovered(cell: Vector2i) -> bool:
+	var id := WorldHexGridScript.cell_id(cell)
+	if discovered_cells.has(id):
+		return false
+	discovered_cells[id] = cell
+	return true
 
 
 func get_cell_state(cell: Vector2i) -> String:

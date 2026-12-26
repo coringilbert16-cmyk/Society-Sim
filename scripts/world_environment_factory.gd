@@ -222,7 +222,43 @@ func _create_rock(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 		return null
 	rock.add_to_group("perceivable")
 	parent.add_child(rock)
+	_add_rock_collision(rock)
 	return rock
+
+
+func _add_rock_collision(rock: Node3D) -> void:
+	var combined_bounds := AABB()
+	var has_bounds := false
+	for candidate in rock.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var relative_transform := rock.global_transform.affine_inverse() * mesh_instance.global_transform
+		var mesh_bounds: AABB = mesh_instance.get_aabb() * relative_transform
+		if not has_bounds:
+			combined_bounds = mesh_bounds
+			has_bounds = true
+		else:
+			combined_bounds = combined_bounds.merge(mesh_bounds)
+	if not has_bounds:
+		push_warning("Rock %s has no mesh bounds; no collision shape was generated." % rock.name)
+		return
+	var collision_size := combined_bounds.size * 0.9
+	collision_size.x = maxf(collision_size.x, 0.05)
+	collision_size.y = maxf(collision_size.y, 0.05)
+	collision_size.z = maxf(collision_size.z, 0.05)
+	var body := StaticBody3D.new()
+	body.name = "RockCollisionBody"
+	var collision := CollisionShape3D.new()
+	collision.name = "RockCollisionShape"
+	var box := BoxShape3D.new()
+	box.size = collision_size
+	collision.shape = box
+	collision.position = combined_bounds.get_center()
+	body.add_child(collision)
+	rock.add_child(body)
+	rock.set_meta("collision_size", collision_size)
+	rock.set_meta("collision_approximation", "authored_model_aabb")
 
 
 func instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:

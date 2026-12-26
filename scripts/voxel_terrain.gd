@@ -25,7 +25,7 @@ func generate_chunk(chunk_coord: Vector2i, height_function: Callable) -> MeshIns
 ## Build exactly one canonical hex cell. The returned mesh is detached so the
 ## world visibility controller can parent it independently of chunk ownership.
 ## Remembered cells use a dimmed material while retaining identical geometry.
-func generate_hex_cell(cell: Vector2i, height_function: Callable, remembered: bool = false) -> MeshInstance3D:
+func generate_hex_cell(cell: Vector2i, height_function: Callable, _remembered: bool = false) -> MeshInstance3D:
 	_ensure_materials()
 	var center: Vector2 = WorldHexGridScript.cell_center(cell)
 	var surface := SurfaceTool.new()

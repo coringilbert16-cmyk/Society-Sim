@@ -2,7 +2,7 @@
 
 ## Scope
 
-Crafting is an independent, data-driven subsystem. Recipe definitions describe what is required and what is produced; registries make definitions available; dedicated knowledge, evaluation, execution, participation, output, and persistence services own their respective behaviors. The eight architecture milestones are implemented and covered by the headless test suite. The remaining boundary is integration with a future disk save/load orchestrator and behavior-planner choices that invoke the exposed Meeple APIs.
+Crafting is an independent, data-driven subsystem. Recipe definitions describe what is required and what is produced; registries make definitions available; dedicated knowledge, evaluation, execution, participation, output, and persistence services own their respective behaviors. The eight architecture milestones are implemented and covered by the headless test suite. The remaining boundary is integration with a future disk save/load orchestrator. The first autonomous fire-crafting loop is now connected to Meeple behavior.
 
 ## Current data model
 

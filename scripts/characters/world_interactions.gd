@@ -143,9 +143,11 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 		})
 		return false
 
-	var source_bush := object.get_parent()
+	var source_bush: Node = object.get_parent()
+	while source_bush != null and not source_bush.has_method("harvest_cluster"):
+		source_bush = source_bush.get_parent()
 	var harvested_cluster := false
-	if source_bush != null and source_bush.has_method("harvest_cluster"):
+	if source_bush != null:
 		harvested_cluster = bool(source_bush.call("harvest_cluster", object))
 		if not harvested_cluster:
 			return false

@@ -29,6 +29,10 @@ func _test_terrain_height(_x: float, _z: float) -> float:
 	return 2.0
 
 
+func _test_remembered_state(_cell: Vector2i) -> bool:
+	return true
+
+
 func _capture_scheduled_request(request_data: Dictionary) -> void:
 	scheduled_requests.append(request_data)
 	OS.delay_usec(2000)
@@ -458,6 +462,37 @@ func _run_tests() -> void:
 	_check(int(terrain_diagnostics["geometry_builds"]) == 3 and int(terrain_diagnostics["pending_geometry_sections"]) == 0, "deferred terrain section construction resumes on the next update")
 	terrain_renderer.free()
 	terrain_source.free()
+
+	# The live terrain renderer accepts only cells explicitly discovered by Meeples.
+	var fog_renderer: Node3D = load("res://scripts/world_hex_terrain_renderer.gd").new()
+	var visible_cell := Vector2i(0, 0)
+	var remembered_cell := Vector2i(1, 0)
+	var unknown_cell := Vector2i(2, 0)
+	fog_renderer.call("set_cell_state", visible_cell, false)
+	fog_renderer.call("set_cell_state", remembered_cell, true)
+	var revealed_chunk_cells: Array[Vector2i] = fog_renderer.call(
+		"_get_discovered_cells_for_chunk", Vector2i.ZERO
+	)
+	_check(revealed_chunk_cells.size() == 2 and revealed_chunk_cells.has(visible_cell) and revealed_chunk_cells.has(remembered_cell), "terrain chunk contains active and remembered discovered hexes")
+	_check(not revealed_chunk_cells.has(unknown_cell), "unknown hexes are excluded from renderable terrain")
+	_check(not bool(fog_renderer.call("is_cell_remembered", visible_cell)) and bool(fog_renderer.call("is_cell_remembered", remembered_cell)), "renderer distinguishes active terrain from remembered terrain")
+	fog_renderer.free()
+
+	# Remembered-state shading is encoded in vertex alpha so texture selection remains unchanged.
+	var mesh_builder = load("res://scripts/terrain_prototype_mesh_builder.gd").new()
+	var test_cell := Vector2i(0, 0)
+	var active_mesh: ArrayMesh = mesh_builder.build_chunk(
+		[test_cell], Callable(self, "_test_terrain_height"), 1
+	)
+	var remembered_mesh: ArrayMesh = mesh_builder.build_chunk(
+		[test_cell], Callable(self, "_test_terrain_height"), 1,
+		Callable(self, "_test_remembered_state")
+	)
+	var active_colors: PackedColorArray = active_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var remembered_colors: PackedColorArray = remembered_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	_check(not active_colors.is_empty() and is_equal_approx(active_colors[0].a, 1.0), "active terrain retains full brightness")
+	_check(not remembered_colors.is_empty() and is_equal_approx(remembered_colors[0].a, 0.42), "remembered terrain is rendered with a darker tint")
+	_check(not active_colors.is_empty() and not remembered_colors.is_empty() and active_colors[0].r == remembered_colors[0].r and active_colors[0].g == remembered_colors[0].g, "remembered shading preserves terrain texture classification")
 
 	world.free()
 	if failures.is_empty():

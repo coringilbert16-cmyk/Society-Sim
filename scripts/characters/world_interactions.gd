@@ -82,7 +82,11 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	for child in object.get_children():
 		if child is Node3D and str(child.get_meta("object_type_id", "")) == "berry":
 			child.set_meta("resource_material_id", "berries")
-			child.reparent(world, true)
+			var berry_world_position := _node_world_position(child)
+			child.reparent(world, false)
+			if world is Node3D:
+				var world_node := world as Node3D
+				child.position = world_node.to_local(berry_world_position) if world_node.is_inside_tree() else berry_world_position
 			child.add_to_group("perceivable")
 
 	if released.is_empty() and object.get_child_count() == 0:

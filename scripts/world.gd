@@ -15,6 +15,10 @@ const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
 const CraftingRecipeRegistryScript = preload("res://scripts/crafting/crafting_recipe_registry.gd")
 const CraftingKnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
+const CraftingEligibilityEvaluatorScript = preload("res://scripts/crafting/crafting_eligibility_evaluator.gd")
+const CraftingMethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
+const BasicTimedCraftingMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
+const CraftingJobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
 const WORLD_SEED := 481516
 
 
@@ -26,6 +30,8 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_knowledge: Node
 var crafting_recipe_registry: RefCounted
 var crafting_knowledge: RefCounted
+var crafting_method_registry: RefCounted
+var crafting_job_manager: RefCounted
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
@@ -83,6 +89,11 @@ func _setup_crafting() -> void:
 	var result: Dictionary = crafting_recipe_registry.call("register_recipe_resources", recipe_paths)
 	if not bool(result.get("success", false)):
 		push_error("Crafting recipe registration failed: %s" % str(result.get("errors", [])))
+	crafting_method_registry = CraftingMethodRegistryScript.new()
+	var fire_making_method: RefCounted = BasicTimedCraftingMethodScript.new()
+	crafting_method_registry.call("register_method", fire_making_method)
+	crafting_job_manager = CraftingJobManagerScript.new()
+	crafting_job_manager.call("configure", crafting_recipe_registry, CraftingEligibilityEvaluatorScript.new(), crafting_method_registry)
 
 
 ## Applies recipe definitions marked as universal starting knowledge to one individual.
@@ -174,6 +185,8 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	if crafting_job_manager != null:
+		crafting_job_manager.call("advance_all", delta)
 	_update_runtime_diagnostic_overlay()
 
 

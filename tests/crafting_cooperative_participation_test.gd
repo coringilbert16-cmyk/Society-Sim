@@ -42,7 +42,7 @@ func _initialize() -> void:
 	_check(job.state == "in_progress" and job.participant_ids.size() == 2, "cooperative job tracks both active participants", failures)
 	_check(job.reserved_materials == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "cooperative job reserves the combined recipe quantities", failures)
 	_check(manager.get_reserved_materials(first) == {"sticks": 3, "plant_fiber": 1, "stones": 2}, "first Meeple reserves only their ingredient contribution", failures)
-	_check(manager.get_reserved_materials(second).is_empty(), "second Meeple reserves only their ingredient contribution", failures)
+	_check(manager.get_reserved_materials(second) == {"sticks": 2, "plant_fiber": 2}, "second Meeple reserves only their ingredient contribution", failures)
 
 	_check(manager.interrupt_participant(job.job_id, second.character_id, "Second Meeple is unavailable"), "an individual participant can be interrupted", failures)
 	_check(job.state == "waiting_for_participants", "cooperative job pauses when an active participant becomes unavailable", failures)

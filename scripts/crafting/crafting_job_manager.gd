@@ -13,7 +13,7 @@ var _jobs: Dictionary = {}
 var _profiles: Dictionary = {}
 var _reservations_by_profile: Dictionary = {}
 var _next_job_number: int = 1
-const AUTO_PARTICIPATION_RADIUS_METRES := 30.0
+const AUTO_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 func configure(

@@ -289,6 +289,24 @@ func _run_tests() -> void:
 	_check(interest_moved.get("activated", []).size() == 1 and interest_moved.get("deactivated", []).size() == 1, "interest controller reports only the cells affected by Meeple movement")
 	interest_meeple.free()
 
+	# Vision cones permanently discover terrain ahead, and facing changes are reconciled even within the same hex.
+	var cone_controller = load("res://scripts/world_interest_controller.gd").new()
+	var cone_meeple := Node3D.new()
+	root.add_child(cone_meeple)
+	var cone_vision: Node3D = load("res://scripts/characters/vision.gd").new()
+	cone_vision.set("vision_range", 2.0)
+	cone_vision.set("vision_angle_degrees", 90.0)
+	cone_meeple.add_child(cone_vision)
+	var cone_ahead := WorldHexGridScript.world_to_hex(Vector3(0.0, 0.0, -1.0))
+	var cone_behind := WorldHexGridScript.world_to_hex(Vector3(0.0, 0.0, 1.0))
+	cone_controller.call("reconcile_meeples", [cone_meeple], 0)
+	_check(cone_controller.call("get_cell_state", cone_ahead) == "remembered", "Meeple vision cone discovers terrain ahead without activating its simulation")
+	_check(cone_controller.call("get_cell_state", cone_behind) == "unknown", "Meeple vision cone does not discover terrain behind its facing")
+	cone_meeple.rotation.y = PI
+	var rotated_cone_transitions: Dictionary = cone_controller.call("reconcile_meeples", [cone_meeple], 0)
+	_check(cone_controller.call("get_cell_state", cone_behind) == "remembered" and rotated_cone_transitions.get("vision_discovered", []).size() > 0, "vision discovery updates when a Meeple turns without changing hex")
+	cone_meeple.free()
+
 	# The streaming scheduler applies both a time budget and a hard request cap.
 	var streaming_scheduler = load("res://scripts/world_streaming_scheduler.gd").new()
 	var scheduler_centers: Array[Vector2i] = [origin_cell]
@@ -476,6 +494,11 @@ func _run_tests() -> void:
 	_check(revealed_chunk_cells.size() == 2 and revealed_chunk_cells.has(visible_cell) and revealed_chunk_cells.has(remembered_cell), "terrain chunk contains active and remembered discovered hexes")
 	_check(not revealed_chunk_cells.has(unknown_cell), "unknown hexes are excluded from renderable terrain")
 	_check(not bool(fog_renderer.call("is_cell_remembered", visible_cell)) and bool(fog_renderer.call("is_cell_remembered", remembered_cell)), "renderer distinguishes active terrain from remembered terrain")
+	var distant_chunk_cell := Vector2i(48, 0)
+	fog_renderer.call("set_cell_state", distant_chunk_cell, true)
+	var origin_chunk_cells: Array[Vector2i] = fog_renderer.call("_get_discovered_cells_for_chunk", Vector2i.ZERO)
+	var next_chunk_cells: Array[Vector2i] = fog_renderer.call("_get_discovered_cells_for_chunk", Vector2i(1, 0))
+	_check(origin_chunk_cells.size() == 2 and next_chunk_cells.size() == 1 and next_chunk_cells[0] == distant_chunk_cell, "terrain chunk lookup reads only its own indexed discovered cells")
 	fog_renderer.free()
 
 	# Remembered-state shading is encoded in vertex alpha so texture selection remains unchanged.

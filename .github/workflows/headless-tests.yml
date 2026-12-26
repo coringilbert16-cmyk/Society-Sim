@@ -20,6 +20,8 @@ jobs:
         run: godot --headless --editor --path . --import --quit
       - name: Run discovery and resource tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/headless_discovery_resources.gd
+      - name: Run world hex generation queue tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_hex_generation_queue_test.gd
       - name: Run crafting architecture tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_architecture_test.gd
       - name: Run crafting knowledge tests

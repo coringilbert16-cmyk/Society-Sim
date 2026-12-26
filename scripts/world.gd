@@ -61,6 +61,13 @@ var persistent_tree_nodes_by_id: Dictionary = {}
 var persistent_berry_bush_nodes_by_id: Dictionary = {}
 var persistent_rock_nodes_by_id: Dictionary = {}
 var performance_metrics: Dictionary = {}
+## Visual discovery can reveal many cells at once. Defer object creation so
+## discovery bursts do not monopolize a single frame.
+var discovery_pending_cells: Array[Vector2i] = []
+var discovery_pending_ids: Dictionary = {}
+var discovery_pending_cursor := 0
+@export_range(1, 16, 1) var discovery_max_cells_per_frame: int = 2
+@export_range(100, 10000, 100) var discovery_budget_usec_per_frame: int = 1500
 var diagnostic_label: Label
 var runtime_diagnostic_clock := 0.0
 const RUNTIME_DIAGNOSTIC_INTERVAL := 2.0
@@ -312,6 +319,9 @@ func _process(delta: float) -> void:
 	var queue_started := Time.get_ticks_usec()
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
+	var discovery_started := Time.get_ticks_usec()
+	_process_discovery_work()
+	_record_performance_sample("discovery_work", Time.get_ticks_usec() - discovery_started)
 	if crafting_job_manager != null:
 		crafting_job_manager.call("advance_all", delta)
 	_update_runtime_diagnostic_overlay()
@@ -419,13 +429,45 @@ func _update_hex_visibility() -> void:
 	for cell in transitions.get("vision_discovered", []):
 		var cell_state := str(interest_controller.call("get_cell_state", cell))
 		_set_hex_terrain(cell, cell_state != "active")
+		_queue_discovery_work(cell)
+	var meeple_centers := _get_current_meeple_hex_centers()
+	for cell in transitions.get("activated", []):
+		streaming_scheduler.call("request", cell, true, meeple_centers)
+	for cell in transitions.get("deactivated", []):
+		streaming_scheduler.call("request", cell, false, meeple_centers)
+
+
+func _queue_discovery_work(cell: Vector2i) -> void:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	if discovery_pending_ids.has(cell_id):
+		return
+	discovery_pending_ids[cell_id] = true
+	discovery_pending_cells.append(cell)
+
+
+func _process_discovery_work() -> void:
+	var started_usec := Time.get_ticks_usec()
+	var processed := 0
+	var safe_budget := maxi(1, discovery_budget_usec_per_frame)
+	var safe_maximum := maxi(1, discovery_max_cells_per_frame)
+	while discovery_pending_cursor < discovery_pending_cells.size() and processed < safe_maximum:
+		# A single cell is indivisible, but never start another after the budget.
+		if processed > 0 and Time.get_ticks_usec() - started_usec >= safe_budget:
+			break
+		var cell: Vector2i = discovery_pending_cells[discovery_pending_cursor]
+		discovery_pending_cursor += 1
+		discovery_pending_ids.erase(WorldHexGridScript.cell_id(cell))
 		_discover_trees_in_hex(cell)
 		_discover_berry_bushes_in_hex(cell)
 		_discover_rocks_in_hex(cell)
-	for cell in transitions.get("activated", []):
-		streaming_scheduler.call("request", cell, true)
-	for cell in transitions.get("deactivated", []):
-		streaming_scheduler.call("request", cell, false)
+		processed += 1
+	if discovery_pending_cursor >= discovery_pending_cells.size():
+		discovery_pending_cells.clear()
+		discovery_pending_cursor = 0
+	elif discovery_pending_cursor >= 256:
+		discovery_pending_cells = discovery_pending_cells.slice(discovery_pending_cursor)
+		discovery_pending_cursor = 0
+	performance_metrics["discovery_last_processed_cells"] = processed
 
 
 func _get_current_meeple_hex_centers() -> Array[Vector2i]:
@@ -829,7 +871,7 @@ func _update_runtime_diagnostic_overlay() -> void:
 	var streaming_data: Dictionary = timing_data.get("streaming_work", {})
 	var scheduler_data: Dictionary = diagnostics.get("streaming_scheduler", {})
 	var queue_data: Dictionary = scheduler_data.get("queue_diagnostics", {})
-	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f q_pending=%d q_processed=%d q_pop_ms=%.2f q_sort_ms=%.2f handler_ms=%.2f handler_max_ms=%.2f act_cache_ms=%.2f act_create_ms=%.2f act_dynamic_ms=%.2f act_index_ms=%.2f deact_vision_ms=%.2f deact_persist_ms=%.2f deact_cleanup_ms=%.2f deact_unindex_ms=%.2f deact_release_ms=%.2f last_objects=%d last_dynamic=%d" % [
+	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f discovery_pending=%d discovery_processed=%d discovery_ms=%.2f streaming_ms=%.2f q_pending=%d q_processed=%d q_pop_ms=%.2f q_priority_ms=%.2f handler_ms=%.2f handler_max_ms=%.2f act_cache_ms=%.2f act_create_ms=%.2f act_dynamic_ms=%.2f act_index_ms=%.2f deact_vision_ms=%.2f deact_persist_ms=%.2f deact_cleanup_ms=%.2f deact_unindex_ms=%.2f deact_release_ms=%.2f last_objects=%d last_dynamic=%d" % [
 		Time.get_ticks_msec() / 1000.0,
 		Engine.get_frames_per_second(),
 		get_tree().get_node_count(),
@@ -846,11 +888,14 @@ func _update_runtime_diagnostic_overlay() -> void:
 		int(diagnostics.get("active_terrain_batches", 0)),
 		int(renderer_data.get("loaded_chunks", 0)),
 		float(visibility_data.get("last_usec", 0)) / 1000.0,
+		discovery_pending_ids.size(),
+		int(performance_metrics.get("discovery_last_processed_cells", 0)),
+		float(timing_data.get("discovery_work", {}).get("last_usec", 0)) / 1000.0,
 		float(streaming_data.get("last_usec", 0)) / 1000.0,
 		int(scheduler_data.get("remaining", 0)),
 		int(scheduler_data.get("processed", 0)),
 		float(scheduler_data.get("queue_pop_usec", 0)) / 1000.0,
-		float(queue_data.get("last_order_rebuild_usec", 0)) / 1000.0,
+		float(queue_data.get("last_priority_insert_usec", 0)) / 1000.0,
 		float(scheduler_data.get("handler_usec", 0)) / 1000.0,
 		float(scheduler_data.get("maximum_handler_usec", 0)) / 1000.0,
 		float(performance_metrics.get("stream_cache_acquire", {}).get("last_usec", 0)) / 1000.0,

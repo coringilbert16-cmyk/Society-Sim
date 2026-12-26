@@ -245,63 +245,60 @@ func _run_tests() -> void:
 	_check(departed["deactivated"].size() == 10, "cells with no remaining owner deactivate")
 	_check(hex_registry.get_cell_state(origin_cell) == "remembered", "deactivated discovered cells remain remembered")
 	_check(hex_registry.get_cell_state(distant_center) == "active", "newly revealed distant cells become active")
-	hex_queue.request(origin_cell, true)
-	hex_queue.request(origin_cell, false)
-	_check(hex_queue.get_pending_count() == 1, "hex generation queue coalesces duplicate cell requests")
 	var nearest_centers: Array[Vector2i] = [distant_center]
+	hex_queue.request(origin_cell, true, nearest_centers)
+	hex_queue.request(origin_cell, false, nearest_centers)
+	_check(hex_queue.get_pending_count() == 1, "hex generation queue coalesces duplicate cell requests")
 	var queued_request: Dictionary = hex_queue.pop_nearest(nearest_centers)
 	_check(not bool(queued_request["active"]), "latest desired visibility state replaces stale queued work")
 
-	# Nearest-first queue ordering is cached across repeated pops, then rebuilt
-	# when a new request or a changed set of Meeple centers invalidates it.
-	hex_queue.request(origin_cell, true)
-	hex_queue.request(distant_center, true)
+	# Priorities are calculated at enqueue time. Moving Meeples does not
+	# trigger a full rebuild of the existing pending queue.
 	var centers_at_origin: Array[Vector2i] = [origin_cell]
+	hex_queue.request(origin_cell, true, centers_at_origin)
+	hex_queue.request(distant_center, true, centers_at_origin)
 	var nearest_request: Dictionary = hex_queue.pop_nearest(centers_at_origin)
-	_check(nearest_request.get("cell", Vector2i.ZERO) == origin_cell, "generation queue returns the nearest pending hex first")
+	_check(nearest_request.get("cell", Vector2i.ZERO) == origin_cell, "generation queue returns the nearest newly queued hex first")
 	var remaining_request: Dictionary = hex_queue.pop_nearest(centers_at_origin)
-	_check(remaining_request.get("cell", Vector2i.ZERO) == distant_center, "cached queue ordering returns the next nearest hex without rescanning")
-	hex_queue.request(origin_cell, true)
-	hex_queue.request(distant_center, true)
+	_check(remaining_request.get("cell", Vector2i.ZERO) == distant_center, "queue retains enqueue-time priority across repeated pops")
 	var centers_at_distant: Array[Vector2i] = [distant_center]
+	hex_queue.request(origin_cell, true, centers_at_distant)
+	hex_queue.request(distant_center, true, centers_at_distant)
 	var reordered_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
-	_check(reordered_request.get("cell", Vector2i.ZERO) == distant_center, "queue ordering is rebuilt when Meeple centers change")
-	hex_queue.request(origin_cell, true)
+	_check(reordered_request.get("cell", Vector2i.ZERO) == distant_center, "new requests use the latest Meeple centers for their priority")
+	hex_queue.request(origin_cell, true, centers_at_distant)
 	var newly_requested := origin_cell + Vector2i(1, 0)
-	hex_queue.request(newly_requested, true)
+	hex_queue.request(newly_requested, true, centers_at_distant)
 	var incremental_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
-	_check(incremental_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests are inserted into the cached nearest-distance buckets")
+	_check(incremental_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests are inserted into the appropriate distance bucket")
 
 	var built_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
-	hex_queue.request(origin_cell, true)
+	hex_queue.request(origin_cell, true, centers_at_distant)
 	var unchanged_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
 	_check(
-		not bool(unchanged_order_diagnostics.get("order_dirty", true))
-		and int(unchanged_order_diagnostics.get("order_rebuild_count", 0)) == int(built_order_diagnostics.get("order_rebuild_count", -1)),
-		"repeating an identical pending request does not invalidate the cached distance buckets"
+		int(unchanged_order_diagnostics.get("priority_calculation_count", 0)) == int(built_order_diagnostics.get("priority_calculation_count", -1)),
+		"repeating an identical pending request does not recalculate its priority"
 	)
-	hex_queue.request(origin_cell, false)
+	hex_queue.request(origin_cell, false, centers_at_distant)
 	var updated_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
 	_check(
-		not bool(updated_order_diagnostics.get("order_dirty", true))
-		and int(updated_order_diagnostics.get("order_rebuild_count", 0)) == int(built_order_diagnostics.get("order_rebuild_count", -1)),
-		"changing a pending cell's desired state updates it without rebuilding distance buckets"
+		int(updated_order_diagnostics.get("priority_calculation_count", 0)) == int(built_order_diagnostics.get("priority_calculation_count", -1)),
+		"changing a pending cell's desired state does not recalculate its priority"
 	)
 
 
-	# Large backlogs accept new requests incrementally instead of rebuilding all buckets.
+	# Large backlogs accept new requests incrementally without scanning or rebuilding old entries.
 	var backlog_queue = load("res://scripts/world_hex_generation_queue.gd").new()
-	for request_index in range(1000):
-		backlog_queue.request(Vector2i(request_index, 0), true)
 	var backlog_centers: Array[Vector2i] = [Vector2i.ZERO]
+	for request_index in range(1000):
+		backlog_queue.request(Vector2i(request_index, 0), true, backlog_centers)
 	var backlog_first: Dictionary = backlog_queue.pop_nearest(backlog_centers)
-	var backlog_rebuilds_before := int(backlog_queue.call("get_diagnostics").get("order_rebuild_count", 0))
 	for request_index in range(1000, 2000):
-		backlog_queue.request(Vector2i(request_index, 0), true)
+		backlog_queue.request(Vector2i(request_index, 0), true, backlog_centers)
 	var backlog_diagnostics: Dictionary = backlog_queue.call("get_diagnostics")
 	_check(backlog_first.get("cell", Vector2i(-1, -1)) == Vector2i.ZERO, "large streaming backlog begins with the nearest cell")
 	_check(int(backlog_diagnostics.get("pending", 0)) == 1999, "large streaming backlog retains all unprocessed and newly queued cells")
-	_check(int(backlog_diagnostics.get("order_rebuild_count", 0)) == backlog_rebuilds_before, "adding a thousand requests does not rebuild the existing distance buckets")
+	_check(int(backlog_diagnostics.get("priority_calculation_count", 0)) == 2000, "adding a thousand requests calculates only their own priorities")
 
 
 	# The interest controller owns discovery reconciliation independently of rendering.
@@ -341,8 +338,8 @@ func _run_tests() -> void:
 	# The streaming scheduler applies both a time budget and a hard request cap.
 	var streaming_scheduler = load("res://scripts/world_streaming_scheduler.gd").new()
 	var scheduler_centers: Array[Vector2i] = [origin_cell]
-	streaming_scheduler.request(origin_cell, true)
-	streaming_scheduler.request(distant_center, true)
+	streaming_scheduler.request(origin_cell, true, scheduler_centers)
+	streaming_scheduler.request(distant_center, true, scheduler_centers)
 	scheduled_requests.clear()
 	var scheduler_result: Dictionary = streaming_scheduler.process_budget(
 		scheduler_centers, 1, 8, Callable(self, "_capture_scheduled_request")

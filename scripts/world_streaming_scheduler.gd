@@ -7,8 +7,8 @@ const WorldHexGenerationQueueScript = preload("res://scripts/world_hex_generatio
 var hex_queue: RefCounted = WorldHexGenerationQueueScript.new()
 
 
-func request(cell: Vector2i, active: bool) -> void:
-	hex_queue.call("request", cell, active)
+func request(cell: Vector2i, active: bool, meeple_centers: Array[Vector2i] = []) -> void:
+	hex_queue.call("request", cell, active, meeple_centers)
 
 
 func get_pending_count() -> int:

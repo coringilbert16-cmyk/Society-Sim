@@ -256,6 +256,7 @@ func _update_hex_visibility() -> void:
 	for cell in transitions.get("vision_discovered", []):
 		var cell_state := str(interest_controller.call("get_cell_state", cell))
 		_set_hex_terrain(cell, cell_state != "active")
+		_discover_trees_in_hex(cell)
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
@@ -407,6 +408,22 @@ func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
 	if perception_index != null:
 		perception_index.call("track_cell_object", "__persistent_starting_trees__", tree)
 	return tree
+
+
+## First visual discovery creates only the trees assigned to that hex.
+## The persistent record lookup avoids generating unrelated streamed resources.
+func _discover_trees_in_hex(cell: Vector2i) -> int:
+	if environment_data_cache == null:
+		return 0
+	var records: Array = environment_data_cache.call("get_persistent_records_for_cell", cell)
+	var created_or_reused := 0
+	for record_variant in records:
+		var record: Dictionary = record_variant
+		if str(record.get("type", "")) != "tree":
+			continue
+		if _get_or_create_persistent_tree(record) != null:
+			created_or_reused += 1
+	return created_or_reused
 
 
 func get_environment_cache_diagnostics() -> Dictionary:

@@ -29,23 +29,44 @@ func _run_tests() -> void:
 	_check(models.size() == 12, "the tree population contains all twelve committed model variants")
 	_check(records.size() == 240, "tree generation creates exactly 240 records")
 	var counts: Dictionary = {}
-	var positions: Array[Vector3] = []
+	var cluster_positions: Dictionary = {}
 	var all_inside_radius := true
 	for record in records:
 		var model_id := str(record.get("tree_model", ""))
 		counts[model_id] = int(counts.get(model_id, 0)) + 1
+		if not cluster_positions.has(model_id):
+			cluster_positions[model_id] = []
 		var position: Vector3 = record["position"]
-		positions.append(position)
+		(cluster_positions[model_id] as Array).append(Vector2(position.x, position.z))
 		var distance := Vector2(position.x - center.x, position.z - center.z).length()
 		if distance < generation.STARTING_TREE_INNER_RADIUS_METRES or distance > generation.STARTING_TREE_POPULATION_RADIUS_METRES:
 			all_inside_radius = false
 	_check(counts.size() == 12, "all twelve tree model variants are represented")
 	var exactly_twenty_each := true
+	var compact_clusters := true
+	var cluster_centers: Array[Vector2] = []
 	for model_id in models:
 		if int(counts.get(model_id, 0)) != 20:
 			exactly_twenty_each = false
+		var group: Array = cluster_positions.get(model_id, [])
+		var centroid := Vector2.ZERO
+		for point in group:
+			centroid += point
+		if not group.is_empty():
+			centroid /= float(group.size())
+			cluster_centers.append(centroid)
+			for point in group:
+				if point.distance_to(centroid) > generation.STARTING_TREE_CLUSTER_RADIUS_METRES + 1.0:
+					compact_clusters = false
+	var separated_clusters := true
+	for i in range(cluster_centers.size()):
+		for j in range(i + 1, cluster_centers.size()):
+			if cluster_centers[i].distance_to(cluster_centers[j]) < 14.0:
+				separated_clusters = false
 	_check(exactly_twenty_each, "each tree model is represented by exactly twenty instances")
-	_check(all_inside_radius, "all trees are distributed within the nearby-map population radius")
+	_check(all_inside_radius, "all trees are spread across the expanded nearby-map radius")
+	_check(compact_clusters, "matching tree models form compact, recognizable clusters")
+	_check(separated_clusters, "different tree-model clusters remain visually distinct")
 	var repeated: Array[Dictionary] = generation.generate_starting_tree_records(
 		481516, center, Callable(self, "_flat_height")
 	)
@@ -98,6 +119,7 @@ func _run_tests() -> void:
 		}
 		var tree := factory.create_environment_object(parent, sample) as Node3D
 		if tree != null and tree.is_in_group("perceivable") and str(tree.get_meta("tree_model", "")) == model_id:
+			_check(is_equal_approx(float(tree.get_meta("break_resistance", 0.0)), 20.0), "tree knockdown resistance is ten times the previous threshold")
 			instances += 1
 	_check(instances == 12, "the factory instantiates every committed tree GLB as a perceivable world object")
 	var diagnostics: Dictionary = factory.get_diagnostics()
@@ -108,17 +130,15 @@ func _run_tests() -> void:
 	var world = load("res://scripts/world.gd").new()
 	world.environment_factory = factory
 	world.perception_index = perception_index
-	var persistent_record: Dictionary = {
-		"id": "persistent_tree_test",
-		"type": "tree",
-		"tree_model": "oak",
-		"position": Vector3(40.0, 0.0, 40.0),
-		"scale": 1.0,
-		"rotation": 0.0
-	}
-	var persistent_tree := world.call("_get_or_create_persistent_tree", persistent_record) as Node3D
-	var same_tree := world.call("_get_or_create_persistent_tree", persistent_record) as Node3D
-	_check(persistent_tree != null and same_tree == persistent_tree, "tree activation reuses one world-resident instance instead of creating duplicates")
+	world.environment_data_cache = cache
+	var first_cell_tree_count: int = int(world.call("_discover_trees_in_hex", first_cell))
+	var first_cell_tree_count_again: int = int(world.call("_discover_trees_in_hex", first_cell))
+	var first_cell_tree_id := str(records[0]["id"])
+	var persistent_tree: Node3D = world.persistent_tree_nodes_by_id.get(first_cell_tree_id) as Node3D
+	_check(first_cell_tree_count > 0 and persistent_tree != null, "first visual discovery instantiates trees without requiring hex activation or investigation")
+	_check(first_cell_tree_count_again == first_cell_tree_count and world.starting_tree_nodes.size() == first_cell_tree_count, "repeated visual discovery reuses existing tree nodes without duplicates")
+	var same_tree := world.call("_get_or_create_persistent_tree", records[0]) as Node3D
+	_check(same_tree == persistent_tree, "later activation reuses the same world-resident tree instance")
 	perception_index.cache_cell_objects("active_hex_0_0", [parent.get_child(0)])
 	world.call("_unindex_cell_perceivable_objects", "active_hex_0_0")
 	var persistent_tree_remains_indexed: Array[Node3D] = perception_index.get_objects_near(persistent_tree.position, 0.5)

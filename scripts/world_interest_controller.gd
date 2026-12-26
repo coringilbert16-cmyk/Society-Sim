@@ -8,6 +8,8 @@ const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
 var registry: RefCounted = WorldHexRegistryScript.new()
 var last_meeple_signatures: Dictionary = {}
 var last_meeple_vision_footprints: Dictionary = {}
+## Separate from general hex discovery: active simulation range is not visual sight.
+var vision_discovered_cells: Dictionary = {}
 
 
 func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
@@ -64,8 +66,14 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 			)
 		next_vision_footprints[owner_id] = cone_cells
 		for cell in cone_cells:
-			if registry.call("mark_discovered", cell):
+			var cell_id := WorldHexGridScript.cell_id(cell)
+			if not vision_discovered_cells.has(cell_id):
+				vision_discovered_cells[cell_id] = true
 				newly_discovered_by_vision.append(cell)
+			# General discovery can happen earlier through the active simulation
+			# footprint; track visual discovery independently so that it still
+			# emits its first-seen transition later.
+			registry.call("mark_discovered", cell)
 
 	last_meeple_signatures = current_signatures.duplicate()
 	last_meeple_vision_footprints = next_vision_footprints

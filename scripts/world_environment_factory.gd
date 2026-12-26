@@ -12,10 +12,10 @@ const TREE_MODEL_PATHS := {
 	"birch": "res://blender/Trees/birch.glb"
 }
 const ROCK_CLASS_MODEL_PATHS := {
-	"small": "res://blender/rocks/small/%s_small.glb",
-	"medium": "res://blender/rocks/medium/%s_medium.glb",
-	"large": "res://blender/rocks/large/%s_large.glb",
-	"huge": "res://blender/rocks/huge/%s_huge.glb"
+	"small": "res://blender/rocks/small/%s.glb",
+	"medium": "res://blender/rocks/medium/%s.glb",
+	"large": "res://blender/rocks/large/%s.glb",
+	"huge": "res://blender/rocks/huge/%s.glb"
 }
 
 var world_state_store: Node

@@ -23,6 +23,10 @@ func _run_tests() -> void:
 	var generation = load("res://scripts/world_generation.gd")
 	var class_counts := {"small": 0, "medium": 0, "large": 0, "huge": 0}
 	var total := 0
+	var mass_ranges_valid := true
+	var model_classes_valid := true
+	var inventory_flags_valid := true
+	var handling_thresholds_valid := true
 	var deterministic_sample: Array[Dictionary] = []
 	for x in range(-40, 40):
 		for z in range(-40, 40):
@@ -45,11 +49,15 @@ func _run_tests() -> void:
 				total += 1
 				var mass_range: Vector2 = generation.ROCK_MASS_RANGES[rock_class]
 				var mass := float(record.get("mass_kg", -1.0))
-				_check(mass >= mass_range.x and mass <= mass_range.y, "generated rock mass matches its size-class range")
-				_check(str(record.get("rock_model", "")).ends_with("_" + rock_class), "generated model variant matches its size class")
-				_check(bool(record.get("inventory_eligible", false)) == (rock_class == "small"), "only small rocks are marked inventory eligible")
-				_check(is_equal_approx(float(record.get("required_combined_force", 0.0)), mass / 15.0), "rock handling threshold scales from its mass")
+				mass_ranges_valid = mass_ranges_valid and mass >= mass_range.x and mass <= mass_range.y
+				model_classes_valid = model_classes_valid and str(record.get("rock_model", "")).ends_with("_" + rock_class)
+				inventory_flags_valid = inventory_flags_valid and bool(record.get("inventory_eligible", false)) == (rock_class == "small")
+				handling_thresholds_valid = handling_thresholds_valid and is_equal_approx(float(record.get("required_combined_force", 0.0)), mass / 15.0)
 	_check(total > 1000, "the sampled world contains a substantial deterministic rock population")
+	_check(mass_ranges_valid, "all generated rock masses match their size-class ranges")
+	_check(model_classes_valid, "all generated model variants match their size classes")
+	_check(inventory_flags_valid, "only small rocks are marked inventory eligible")
+	_check(handling_thresholds_valid, "all rock handling thresholds scale from mass")
 	_check(class_counts["small"] > class_counts["medium"] * 2, "small rocks are substantially more common than medium rocks")
 	_check(class_counts["medium"] > class_counts["large"] * 2, "medium rocks are substantially more common than large rocks")
 	_check(class_counts["large"] > class_counts["huge"] * 2, "large rocks are substantially more common than huge rocks")

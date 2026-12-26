@@ -8,8 +8,25 @@ const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 
 var records_by_chunk: Dictionary = {}
 var records_by_cell: Dictionary = {}
+var persistent_records_by_cell: Dictionary = {}
 var cell_chunk_keys: Dictionary = {}
 var active_chunk_refcounts: Dictionary = {}
+
+
+func register_persistent_records(records: Array[Dictionary]) -> void:
+	for record in records:
+		var cell := WorldHexGridScript.world_to_hex(record.get("position", Vector3.ZERO))
+		var cell_id := WorldHexGridScript.cell_id(cell)
+		if not persistent_records_by_cell.has(cell_id):
+			persistent_records_by_cell[cell_id] = []
+		persistent_records_by_cell[cell_id].append(record)
+
+
+func _get_cell_records(cell_id: String) -> Array:
+	var result: Array = records_by_cell.get(cell_id, []).duplicate()
+	for record in persistent_records_by_cell.get(cell_id, []):
+		result.append(record)
+	return result
 
 
 func acquire_cell(cell: Vector2i, world_seed: int, height_function: Callable) -> Dictionary:
@@ -17,7 +34,7 @@ func acquire_cell(cell: Vector2i, world_seed: int, height_function: Callable) ->
 	if cell_chunk_keys.has(cell_id):
 		return {
 			"cell_id": cell_id,
-			"records": records_by_cell.get(cell_id, []),
+			"records": _get_cell_records(cell_id),
 			"chunk_coordinates": _get_cell_chunk_coordinates(cell)
 		}
 	var chunk_coordinates := _get_cell_chunk_coordinates(cell)
@@ -41,7 +58,7 @@ func acquire_cell(cell: Vector2i, world_seed: int, height_function: Callable) ->
 	cell_chunk_keys[cell_id] = retained_chunk_keys
 	return {
 		"cell_id": cell_id,
-		"records": records_by_cell.get(cell_id, []),
+		"records": _get_cell_records(cell_id),
 		"chunk_coordinates": chunk_coordinates
 	}
 

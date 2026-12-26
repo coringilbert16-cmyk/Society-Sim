@@ -1,7 +1,7 @@
 extends RefCounted
 ## Deterministic chunk-local placement records across the signed world.
-## Tree models are seeded once around the starting population; chunk activation
-## decides when their scene nodes are instantiated.
+## Starting tree models are seeded into distinct clusters around the population;
+## visual discovery decides when their persistent scene nodes are instantiated.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const CHUNK_SIZE := WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES

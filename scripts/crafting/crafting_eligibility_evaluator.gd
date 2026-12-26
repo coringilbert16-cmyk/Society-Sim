@@ -94,6 +94,13 @@ func evaluate(
 				{"required": requirement.required_value, "available": actual_value}
 			)
 
+	if context.has("supported_output_types"):
+		var supported_outputs: Variant = context.get("supported_output_types")
+		if not supported_outputs is Array and not supported_outputs is PackedStringArray:
+			_add_issue(failures, "invalid_output_catalogue", "output", recipe.output.output_type, "Supported output types must be an array.", true)
+		elif not supported_outputs.has(recipe.output.output_type):
+			_add_issue(failures, "output_handler_unavailable", "output", recipe.output.output_type, "No output handler is available for this destination.", true)
+
 	var placement_requirements: Dictionary = recipe.placement_requirements
 	var placement: Variant = context.get("placement", {})
 	if not placement is Dictionary:

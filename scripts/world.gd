@@ -15,6 +15,7 @@ const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
 const CraftingRecipeRegistryScript = preload("res://scripts/crafting/crafting_recipe_registry.gd")
 const CraftingKnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
+const CraftingLearningServiceScript = preload("res://scripts/crafting/crafting_learning_service.gd")
 const CraftingEligibilityEvaluatorScript = preload("res://scripts/crafting/crafting_eligibility_evaluator.gd")
 const CraftingMethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
 const BasicTimedCraftingMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
@@ -33,6 +34,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_knowledge: Node
 var crafting_recipe_registry: RefCounted
 var crafting_knowledge: RefCounted
+var crafting_learning_service: RefCounted
 var crafting_method_registry: RefCounted
 var crafting_job_manager: RefCounted
 var crafting_output_handler_registry: RefCounted
@@ -89,10 +91,12 @@ func _ready() -> void:
 func _setup_crafting() -> void:
 	crafting_recipe_registry = CraftingRecipeRegistryScript.new()
 	crafting_knowledge = CraftingKnowledgeScript.new()
+	crafting_learning_service = CraftingLearningServiceScript.new()
 	var recipe_paths: Array[String] = ["res://data/recipes/primitive_campfire.tres"]
 	var result: Dictionary = crafting_recipe_registry.call("register_recipe_resources", recipe_paths)
 	if not bool(result.get("success", false)):
 		push_error("Crafting recipe registration failed: %s" % str(result.get("errors", [])))
+	crafting_learning_service.call("configure", crafting_recipe_registry, crafting_knowledge)
 	crafting_method_registry = CraftingMethodRegistryScript.new()
 	var fire_making_method: RefCounted = BasicTimedCraftingMethodScript.new()
 	crafting_method_registry.call("register_method", fire_making_method)
@@ -126,6 +130,42 @@ func request_crafting_job(profile: CharacterProfile, recipe_id: String, context:
 		placement["position"] = _get_profile_world_position(profile)
 	job_context["placement"] = placement
 	return crafting_job_manager.call("start_job", profile, recipe, job_context)
+
+
+func get_crafting_experimentation_interest(profile: CharacterProfile, context: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"score": 0.0, "should_experiment": false, "reason": "learning_service_unavailable"}
+	return crafting_learning_service.call("get_experimentation_interest", profile, context)
+
+
+func record_crafting_experiment(profile: CharacterProfile, ingredients: Dictionary, method_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("record_experiment", profile, ingredients, method_id, evidence)
+
+
+func learn_crafting_recipe_by_observation(observer: CharacterProfile, demonstrator: CharacterProfile, recipe_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("learn_by_observation", observer, demonstrator, recipe_id, evidence)
+
+
+func teach_crafting_recipe(teacher: CharacterProfile, learner: CharacterProfile, recipe_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("teach_recipe", teacher, learner, recipe_id, evidence)
+
+
+func share_crafting_recipe(source_profile: CharacterProfile, recipient_profile: CharacterProfile, recipe_id: String, evidence: Dictionary = {}) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("share_recipe", source_profile, recipient_profile, recipe_id, evidence)
+
+
+func learn_crafting_recipe_from_experience(profile: CharacterProfile, recipe_id: String, experience_id: String) -> Dictionary:
+	if crafting_learning_service == null:
+		return {"success": false, "error": "Crafting learning service is unavailable."}
+	return crafting_learning_service.call("learn_from_experience", profile, recipe_id, experience_id)
 
 
 func create_persistent_crafting_world_object(output_id: String, position: Vector3, configuration: Dictionary = {}) -> String:

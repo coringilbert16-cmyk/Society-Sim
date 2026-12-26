@@ -481,11 +481,12 @@ func _run_tests() -> void:
 	# Remembered-state shading is encoded in vertex alpha so texture selection remains unchanged.
 	var mesh_builder = load("res://scripts/terrain_prototype_mesh_builder.gd").new()
 	var test_cell := Vector2i(0, 0)
+	var test_cells: Array[Vector2i] = [test_cell]
 	var active_mesh: ArrayMesh = mesh_builder.build_chunk(
-		[test_cell], Callable(self, "_test_terrain_height"), 1
+		test_cells, Callable(self, "_test_terrain_height"), 1
 	)
 	var remembered_mesh: ArrayMesh = mesh_builder.build_chunk(
-		[test_cell], Callable(self, "_test_terrain_height"), 1,
+		test_cells, Callable(self, "_test_terrain_height"), 1,
 		Callable(self, "_test_remembered_state")
 	)
 	var active_colors: PackedColorArray = active_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]

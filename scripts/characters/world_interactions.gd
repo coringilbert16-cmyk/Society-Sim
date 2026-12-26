@@ -120,6 +120,10 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 			continue
 		if _node_world_position(candidate).distance_to(_node_world_position(object)) > 1.25:
 			continue
+		# Remove the persistent chunk record as well as the live node so
+		# a deliberately collected resource cannot respawn after streaming.
+		if world.has_method("remove_dynamic_object"):
+			world.call("remove_dynamic_object", candidate)
 		candidate.queue_free()
 		amount += 1
 		if amount >= maxi(1, maximum_items):

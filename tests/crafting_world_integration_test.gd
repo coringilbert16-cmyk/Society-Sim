@@ -20,26 +20,20 @@ func _initialize() -> void:
 	second.inventory = {"sticks": 2, "plant_fiber": 2}
 	world.call("initialize_meeple_crafting_knowledge", second)
 
-	print("WORLD TEST: request job")
 	var started: Dictionary = world.call("request_crafting_job", first, "primitive_campfire")
 	_check(bool(started.get("success", false)), "world exposes a Meeple crafting-job request", failures)
 	var job: CraftingJob = started.get("job") as CraftingJob
 	_check(job != null and job.state == "waiting_for_participants", "world request creates a waiting cooperative job", failures)
-	print("WORLD TEST: join job")
 	var joined: Dictionary = world.call("join_crafting_job", second, job.job_id)
 	_check(bool(joined.get("success", false)) and bool(joined.get("started", false)), "world exposes cooperative job joining", failures)
 	_check(world.call("get_crafting_job", job.job_id) == job, "world exposes stable job lookup", failures)
-	print("WORLD TEST: interrupt participant")
 	_check(bool(world.call("interrupt_crafting_job_participant", second, job.job_id)), "world exposes participant interruption", failures)
 	_check(job.state == "waiting_for_participants", "world participant interruption pauses the cooperative job", failures)
-	print("WORLD TEST: resume participant")
 	var resumed: Dictionary = world.call("resume_crafting_job_participant", second, job.job_id)
 	_check(bool(resumed.get("success", false)) and job.state == "in_progress", "world exposes participant resumption", failures)
-	print("WORLD TEST: leave job")
 	_check(bool(world.call("leave_crafting_job", second, job.job_id)), "world exposes participant departure", failures)
 	_check(job.state == "waiting_for_participants", "world participant departure pauses a cooperative-only job", failures)
 
-	print("WORLD TEST: assertions complete")
 	if failures.is_empty():
 		print("CRAFTING WORLD INTEGRATION TESTS PASSED")
 		quit(0)

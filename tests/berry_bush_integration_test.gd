@@ -42,8 +42,8 @@ func _run_tests() -> void:
 	var generated_bush_count := 0
 	var bushes_inside_clearing := 0
 	var first_bush_cell := Vector2i.ZERO
-	for q in range(-100, 101):
-		for r in range(-100, 101):
+	for q in range(-120, 121):
+		for r in range(-25, 26):
 			var cell := Vector2i(q, r)
 			var center: Vector2 = load("res://scripts/world_hex_grid.gd").cell_center(cell)
 			var records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(

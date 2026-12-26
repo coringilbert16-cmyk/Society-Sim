@@ -31,6 +31,10 @@ var snow_texture: Texture2D
 var loaded_chunks: Dictionary = {}
 var chunk_lod_steps: Dictionary = {}
 var chunk_payload_bytes: Dictionary = {}
+var cell_states: Dictionary = {}
+var dirty_chunks: Dictionary = {}
+var chunk_versions: Dictionary = {}
+var active_chunk_version := 0
 var pending_chunks: Array[Vector2i] = []
 var active_chunk_key := Vector2i.ZERO
 var active_chunk_lod_step := 1
@@ -156,6 +160,43 @@ void fragment() {
 	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)
 
 
+## Called only by the world's Meeple-driven discovery state machine.
+## Unknown cells are absent from cell_states and therefore cannot be rendered.
+func set_cell_state(cell: Vector2i, remembered: bool) -> void:
+	var cell_id := GRID.cell_id(cell)
+	if cell_states.has(cell_id) and bool(cell_states[cell_id].get("remembered", false)) == remembered:
+		return
+	cell_states[cell_id] = {"cell": cell, "remembered": remembered}
+	var chunk_key := _cell_chunk_key(cell)
+	dirty_chunks[chunk_key] = true
+	chunk_versions[chunk_key] = int(chunk_versions.get(chunk_key, 0)) + 1
+
+
+func is_cell_remembered(cell: Vector2i) -> bool:
+	var state: Dictionary = cell_states.get(GRID.cell_id(cell), {})
+	return bool(state.get("remembered", false))
+
+
+func _cell_chunk_key(cell: Vector2i) -> Vector2i:
+	return Vector2i(
+		floori(float(cell.x) / float(CELLS_PER_CHUNK)),
+		floori(float(cell.y) / float(CELLS_PER_CHUNK))
+	)
+
+
+func _get_discovered_cells_for_chunk(key: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for state_variant in cell_states.values():
+		var state: Dictionary = state_variant
+		var cell: Vector2i = state["cell"]
+		if _cell_chunk_key(cell) == key:
+			cells.append(cell)
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.x < b.x or (a.x == b.x and a.y < b.y)
+	)
+	return cells
+
+
 func _load_image_texture(path: String) -> Texture2D:
 	var texture := load(path) as Texture2D
 	if texture == null:
@@ -232,8 +273,7 @@ func _refresh_streaming() -> void:
 	var candidates: Array[Vector2i] = []
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
-		var desired_lod := _lod_step(_chunk_center(key).distance_to(camera_ground))
-		if not loaded_chunks.has(key) or int(chunk_lod_steps.get(key, 1)) != desired_lod:
+		if not loaded_chunks.has(key) or dirty_chunks.has(key):
 			if not (chunk_build_active and key == active_chunk_key):
 				candidates.append(key)
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
@@ -247,10 +287,8 @@ func _process_chunk_build() -> void:
 	if not chunk_build_active:
 		while not pending_chunks.is_empty():
 			var next_key: Vector2i = pending_chunks.pop_front()
-			if loaded_chunks.has(next_key):
-				var desired := _lod_step(_chunk_center(next_key).distance_to(Vector2(world_camera.global_position.x, world_camera.global_position.z)))
-				if int(chunk_lod_steps.get(next_key, 1)) == desired:
-					continue
+			if loaded_chunks.has(next_key) and not dirty_chunks.has(next_key):
+				continue
 			_start_chunk_build(next_key)
 			break
 	if not chunk_build_active:
@@ -265,17 +303,14 @@ func _process_chunk_build() -> void:
 
 
 func _start_chunk_build(key: Vector2i) -> void:
-	var cells: Array[Vector2i] = []
-	var q_start := key.x * CELLS_PER_CHUNK
-	var r_start := key.y * CELLS_PER_CHUNK
-	var lod := _lod_step(_chunk_center(key).distance_to(Vector2(world_camera.global_position.x, world_camera.global_position.z)))
-	for q in range(q_start, q_start + CELLS_PER_CHUNK, lod):
-		for r in range(r_start, r_start + CELLS_PER_CHUNK, lod):
-			cells.append(Vector2i(floori(float(q) / float(lod)), floori(float(r) / float(lod))))
+	# Build exact discovered hexes only. Coarsening cells into larger LOD hexes
+	# would expose terrain outside the Meeple-revealed footprint.
+	var cells := _get_discovered_cells_for_chunk(key)
 	active_chunk_key = key
-	active_chunk_lod_step = lod
+	active_chunk_lod_step = 1
+	active_chunk_version = int(chunk_versions.get(key, 0))
 	chunk_build_active = true
-	builder.begin_chunk(cells, height_sampler, lod)
+	builder.begin_chunk(cells, height_sampler, 1, Callable(self, "is_cell_remembered"))
 
 
 func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
@@ -291,6 +326,8 @@ func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
 		total_mesh_payload_bytes -= int(chunk_payload_bytes.get(key, 0))
 	loaded_chunks[key] = instance
 	chunk_lod_steps[key] = active_chunk_lod_step
+	if int(chunk_versions.get(key, 0)) == active_chunk_version:
+		dirty_chunks.erase(key)
 	var payload := int(builder.last_mesh_payload_bytes)
 	chunk_payload_bytes[key] = payload
 	total_mesh_payload_bytes += payload
@@ -306,6 +343,8 @@ func get_diagnostics() -> Dictionary:
 	return {
 		"renderer": "live_camera_centered_hex_chunks",
 		"loaded_chunks": loaded_chunks.size(),
+		"discovered_render_cells": cell_states.size(),
+		"dirty_discovery_chunks": dirty_chunks.size(),
 		"pending_chunks": pending_chunks.size(),
 		"active_chunk_build": chunk_build_active,
 		"chunks_built": total_chunks_built,

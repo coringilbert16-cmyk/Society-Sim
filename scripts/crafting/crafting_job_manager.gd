@@ -464,3 +464,77 @@ func _complete_job(job: CraftingJob, recipe: CraftingRecipe) -> Dictionary:
 func _fail_job(job: CraftingJob, reason: String) -> void:
 	_release_job_materials(job)
 	job.transition_to("failed", reason)
+
+
+
+func get_persistence_snapshot() -> Dictionary:
+	var saved_jobs: Array[CraftingJob] = []
+	var job_ids: Array[String] = []
+	for job_id in _jobs:
+		job_ids.append(str(job_id))
+	job_ids.sort()
+	for job_id in job_ids:
+		var job: CraftingJob = get_job(job_id)
+		if job != null:
+			saved_jobs.append(job.duplicate(true) as CraftingJob)
+	return {
+		"version": 1,
+		"next_job_number": _next_job_number,
+		"jobs": saved_jobs
+	}
+
+
+func restore_persistence_snapshot(snapshot: Dictionary, profiles: Dictionary) -> Dictionary:
+	_jobs.clear()
+	_profiles.clear()
+	_reservations_by_profile.clear()
+	var errors: Array[String] = []
+	if int(snapshot.get("version", 0)) != 1:
+		return {"success": false, "restored_count": 0, "errors": ["Unsupported crafting snapshot version."]}
+	var saved_jobs: Variant = snapshot.get("jobs", [])
+	if not saved_jobs is Array:
+		return {"success": false, "restored_count": 0, "errors": ["Crafting snapshot jobs must be an array."]}
+	for saved_job in saved_jobs:
+		if not saved_job is CraftingJob:
+			errors.append("Snapshot contains a value that is not a CraftingJob.")
+			continue
+		var job: CraftingJob = (saved_job as CraftingJob).duplicate(true) as CraftingJob
+		if job.job_id.strip_edges().is_empty() or _jobs.has(job.job_id):
+			errors.append("Snapshot contains an empty or duplicate job ID.")
+			continue
+		var missing_participants: Array[String] = []
+		for participant_id in job.participant_ids:
+			if profiles.has(participant_id) and profiles[participant_id] is CharacterProfile:
+				_profiles[participant_id] = profiles[participant_id]
+			else:
+				missing_participants.append(participant_id)
+		if job.state in ["proposed", "ready", "in_progress", "interrupted", "waiting_for_participants", "waiting_for_resources"] and not missing_participants.is_empty():
+			job.resources_reserved = false
+			if job.can_transition_to("failed"):
+				job.transition_to("failed", "Could not restore missing participant profiles: %s" % ", ".join(missing_participants))
+			errors.append("Job '%s' could not be restored because participant profiles are missing." % job.job_id)
+		elif job.resources_reserved:
+			var allocations_valid := true
+			for participant_id in job.reserved_materials_by_participant:
+				var profile: CharacterProfile = _profiles.get(str(participant_id)) as CharacterProfile
+				if profile == null:
+					allocations_valid = false
+					break
+				var available := _get_unreserved_inventory(profile)
+				var allocation: Dictionary = job.reserved_materials_by_participant[participant_id]
+				for material_id in allocation:
+					if int(available.get(material_id, 0)) < int(allocation[material_id]):
+						allocations_valid = false
+						break
+				if not allocations_valid:
+					break
+			if allocations_valid:
+				_reserve_job_materials(job)
+			else:
+				job.resources_reserved = false
+				if job.can_transition_to("failed"):
+					job.transition_to("failed", "Reserved ingredients could not be restored from participant inventories.")
+				errors.append("Job '%s' could not restore its ingredient reservations." % job.job_id)
+		_jobs[job.job_id] = job
+	_next_job_number = maxi(_next_job_number, int(snapshot.get("next_job_number", 1)))
+	return {"success": errors.is_empty(), "restored_count": _jobs.size(), "errors": errors}

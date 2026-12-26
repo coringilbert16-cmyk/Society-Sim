@@ -39,7 +39,7 @@ var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
-var initial_berry_bush_records_by_cell: Dictionary = {}
+var starting_berry_bush_nodes: Array[Node3D] = []
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
 
@@ -307,9 +307,6 @@ func _activate_hex(cell: Vector2i) -> void:
 	)
 	var chunk_coordinates: Array[Vector2i] = data_result["chunk_coordinates"]
 	var activation_records: Array = data_result.get("records", []).duplicate()
-	var starting_bush_records: Array = initial_berry_bush_records_by_cell.get(cell_id, [])
-	activation_records.append_array(starting_bush_records)
-
 	for record_variant in activation_records:
 		var record: Dictionary = record_variant
 		var object := create_environment_object(self, record)
@@ -333,16 +330,18 @@ func _create_initial_berry_bush_records() -> void:
 		center,
 		Callable(self, "get_terrain_height")
 	)
+	# Starting bushes are world-resident objects, not disposable projections of
+	# an active hex. Their nodes remain alive as Meeples move between cells.
 	for record in records:
-		var cell := WorldHexGridScript.world_to_hex(record["position"])
-		var cell_id := WorldHexGridScript.cell_id(cell)
-		if not initial_berry_bush_records_by_cell.has(cell_id):
-			initial_berry_bush_records_by_cell[cell_id] = []
-		initial_berry_bush_records_by_cell[cell_id].append(record)
-	print("STARTING_BERRY_BUSHES count=%d ring_center=%s radius_m=%.2f" % [
-		records.size(), str(center), WorldGenerationScript.STARTING_BERRY_BUSH_RING_RADIUS_METRES
+		var bush := create_environment_object(self, record)
+		if bush != null:
+			starting_berry_bush_nodes.append(bush)
+	# A dedicated index owner keeps bushes discoverable without allowing ordinary
+	# hex deactivation to unindex or free them.
+	_cache_cell_perceivable_objects("__persistent_starting_berry_bushes__", starting_berry_bush_nodes)
+	print("STARTING_BERRY_BUSHES count=%d live=%d ring_center=%s radius_m=%.2f" % [
+		records.size(), starting_berry_bush_nodes.size(), str(center), WorldGenerationScript.STARTING_BERRY_BUSH_RING_RADIUS_METRES
 	])
-
 
 func get_environment_cache_diagnostics() -> Dictionary:
 	if environment_data_cache == null:

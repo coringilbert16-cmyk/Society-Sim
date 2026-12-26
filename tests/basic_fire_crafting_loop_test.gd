@@ -50,6 +50,8 @@ func _run_test() -> void:
 		var visual := fire.find_child("CampfireVisual", true, false) if fire != null else null
 		_check(visual != null, "the existing campfire GLB is instantiated for the crafted output", failures)
 		_check(visual != null and bool(visual.get("lit")), "the crafted campfire starts ignited and animated", failures)
+		var ember: Node3D = visual.find_child("Ember_01", true, false) as Node3D if visual != null else null
+		_check(ember != null and not is_zero_approx(ember.scale.x) and not is_zero_approx(ember.scale.y) and not is_zero_approx(ember.scale.z), "campfire ember has a non-degenerate transform before animation playback", failures)
 
 	var movement := MovementControllerScript.new()
 	first.add_child(movement)

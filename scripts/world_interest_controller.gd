@@ -8,6 +8,7 @@ const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
 var registry: RefCounted = WorldHexRegistryScript.new()
 var last_meeple_signatures: Dictionary = {}
 var last_meeple_vision_footprints: Dictionary = {}
+var last_coverage_diagnostics: Dictionary = {}
 
 
 func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
@@ -71,7 +72,49 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 	last_meeple_vision_footprints = next_vision_footprints
 	var transitions: Dictionary = registry.call("reconcile_active_footprints", footprints)
 	transitions["vision_discovered"] = newly_discovered_by_vision
+	_update_coverage_diagnostics(meeple_data, footprints, transitions)
 	return transitions
+
+
+func _update_coverage_diagnostics(
+	meeple_data: Dictionary,
+	footprints: Dictionary,
+	transitions: Dictionary
+) -> void:
+	var unique_cells: Dictionary = {}
+	var total_footprint_cells := 0
+	var per_meeple: Array[String] = []
+	var positions: Array[Vector3] = []
+	for owner_id_variant in footprints:
+		var owner_id := str(owner_id_variant)
+		var cells: Array = footprints[owner_id_variant]
+		total_footprint_cells += cells.size()
+		per_meeple.append("%s:%d" % [owner_id, cells.size()])
+		for cell_variant in cells:
+			unique_cells[WorldHexGridScript.cell_id(cell_variant)] = true
+			positions.append(meeple_data[owner_id]["position"])
+		per_meeple.sort()
+	var maximum_separation_m := 0.0
+	var owner_ids: Array = meeple_data.keys()
+	for i in range(owner_ids.size()):
+		for j in range(i + 1, owner_ids.size()):
+			var position_a: Vector3 = meeple_data[owner_ids[i]]["position"]
+			var position_b: Vector3 = meeple_data[owner_ids[j]]["position"]
+			maximum_separation_m = maxf(maximum_separation_m, position_a.distance_to(position_b))
+	last_coverage_diagnostics = {
+		"meeple_count": meeple_data.size(),
+		"max_separation_m": maximum_separation_m,
+		"footprint_total": total_footprint_cells,
+		"footprint_union": unique_cells.size(),
+		"footprint_overlap": total_footprint_cells - unique_cells.size(),
+		"per_meeple": per_meeple,
+		"activated_last_reconcile": (transitions.get("activated", []) as Array).size(),
+		"deactivated_last_reconcile": (transitions.get("deactivated", []) as Array).size()
+	}
+
+
+func get_coverage_diagnostics() -> Dictionary:
+	return last_coverage_diagnostics.duplicate(true)
 
 
 func _get_vision_footprint(

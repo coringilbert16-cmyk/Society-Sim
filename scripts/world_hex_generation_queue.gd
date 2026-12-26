@@ -29,12 +29,14 @@ func request(cell: Vector2i, active: bool) -> void:
 			existing["active"] = active
 			pending[id] = existing
 		return
+	_next_request_version += 1
 	pending[id] = {
-			"cell": cell,
-			"active": active
-		}
+		"cell": cell,
+		"active": active,
+		"version": _next_request_version
+	}
 	if _order_built and not _order_dirty:
-		_insert_ordered_request(id, cell)
+		_insert_ordered_request(id, cell, _next_request_version)
 	else:
 		_order_dirty = true
 

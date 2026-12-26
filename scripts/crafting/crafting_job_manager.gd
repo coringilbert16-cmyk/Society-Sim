@@ -149,7 +149,8 @@ func get_active_job_ids() -> PackedStringArray:
 func get_reserved_materials(profile: CharacterProfile) -> Dictionary:
 	if profile == null:
 		return {}
-	return (_reservations_by_profile.get(_get_profile_id(profile), {}) as Dictionary).duplicate(true)
+	var reserved: Dictionary = _reservations_by_profile.get(_get_profile_id(profile), {})
+	return reserved.duplicate(true)
 
 
 func _get_profile_id(profile: CharacterProfile) -> String:

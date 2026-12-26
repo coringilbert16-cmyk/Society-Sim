@@ -148,7 +148,7 @@ func _create_tree(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 	tree.set_meta("observation_data", {"visible_form": "A %s tree with a woody trunk and distinctive crown" % model_id.replace("_", " "), "visual_hints": ["tall", "woody", "leafy", model_id]})
 	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
 	tree.set_meta("break_stage", "standing_tree")
-	tree.set_meta("break_resistance", 2.0)
+	tree.set_meta("break_resistance", 20.0)
 	tree.position = at
 	tree.scale = Vector3.ONE * float(record.get("scale", 1.0))
 	tree.rotation.y = float(record.get("rotation", 0.0))

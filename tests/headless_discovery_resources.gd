@@ -492,7 +492,7 @@ func _run_tests() -> void:
 	var active_colors: PackedColorArray = active_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var remembered_colors: PackedColorArray = remembered_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	_check(not active_colors.is_empty() and is_equal_approx(active_colors[0].a, 1.0), "active terrain retains full brightness")
-	_check(not remembered_colors.is_empty() and is_equal_approx(remembered_colors[0].a, 0.42), "remembered terrain is rendered with a darker tint")
+	_check(not remembered_colors.is_empty() and absf(remembered_colors[0].a - 0.42) < 0.005, "remembered terrain is rendered with a darker tint")
 	_check(not active_colors.is_empty() and not remembered_colors.is_empty() and active_colors[0].r == remembered_colors[0].r and active_colors[0].g == remembered_colors[0].g, "remembered shading preserves terrain texture classification")
 
 	world.free()

@@ -219,6 +219,27 @@ func _run_tests() -> void:
 		persistent_tree_remains_indexed.has(persistent_tree),
 		"deactivating an ordinary hex does not remove world-resident trees from perception"
 	)
+
+	var first_bush_count: int = int(world.call("_discover_berry_bushes_in_hex", first_bush_cell))
+	var first_bush_count_again: int = int(world.call("_discover_berry_bushes_in_hex", first_bush_cell))
+	var persistent_bush_id := str(cached_bush_records[0]["id"])
+	var persistent_bush: Node3D = world.persistent_berry_bush_nodes_by_id.get(persistent_bush_id) as Node3D
+	_check(
+		first_bush_count > 0 and persistent_bush != null,
+		"first visual discovery creates berry bushes without requiring hex activation or investigation"
+	)
+	_check(
+		first_bush_count_again == first_bush_count
+		and world.starting_berry_bush_nodes.size() == first_bush_count,
+		"repeated visual discovery reuses existing berry bush nodes without duplicates"
+	)
+	var persistent_bush_nearby: Array[Node3D] = perception_index.get_objects_near(
+		persistent_bush.position, 0.5
+	)
+	_check(
+		persistent_bush_nearby.has(persistent_bush),
+		"discovered berry bushes remain indexed for perception as Meeples move away"
+	)
 	world.free()
 	parent.free()
 	state_store.free()

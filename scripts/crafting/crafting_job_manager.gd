@@ -54,7 +54,7 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 		return {"success": false, "error": "Could not initialize crafting job state."}
 	_jobs[job.job_id] = job
 	_profiles[profile_id] = profile
-	_reserve_materials(profile_id, job.reserved_materials)
+	_reserve_job_materials(job)
 	return {"success": true, "job": job, "eligibility": eligibility}
 
 
@@ -99,7 +99,7 @@ func interrupt_job(job_id: String, reason: String = "Interrupted") -> bool:
 	var job: CraftingJob = get_job(job_id)
 	if job == null or job.state != "in_progress":
 		return false
-	_release_materials(job.profile_id, job.reserved_materials)
+	_release_job_materials(job)
 	return job.transition_to("interrupted", reason)
 
 
@@ -117,9 +117,9 @@ func resume_job(job_id: String, context: Dictionary = {}) -> Dictionary:
 	var eligibility: Dictionary = eligibility_evaluator.call("evaluate", profile, recipe, evaluation_context)
 	if not bool(eligibility.get("eligible", false)):
 		return {"success": false, "error": "Job cannot resume with current resources or requirements.", "eligibility": eligibility}
-	_reserve_materials(job.profile_id, job.reserved_materials)
+	_reserve_job_materials(job)
 	if not job.transition_to("in_progress", "Resumed"):
-		_release_materials(job.profile_id, job.reserved_materials)
+		_release_job_materials(job)
 		return {"success": false, "error": "Invalid job state transition."}
 	return {"success": true, "job": job, "eligibility": eligibility}
 
@@ -128,7 +128,7 @@ func cancel_job(job_id: String, reason: String = "Cancelled") -> bool:
 	var job: CraftingJob = get_job(job_id)
 	if job == null or job.state in ["completed", "cancelled", "failed"]:
 		return false
-	_release_materials(job.profile_id, job.reserved_materials)
+	_release_job_materials(job)
 	return job.transition_to("cancelled", reason)
 
 
@@ -174,6 +174,20 @@ func _reserve_materials(profile_id: String, materials: Dictionary) -> void:
 	_reservations_by_profile[profile_id] = reserved
 
 
+func _reserve_job_materials(job: CraftingJob) -> void:
+	if job == null or job.resources_reserved:
+		return
+	_reserve_materials(job.profile_id, job.reserved_materials)
+	job.resources_reserved = true
+
+
+func _release_job_materials(job: CraftingJob) -> void:
+	if job == null or not job.resources_reserved:
+		return
+	_release_materials(job.profile_id, job.reserved_materials)
+	job.resources_reserved = false
+
+
 func _release_materials(profile_id: String, materials: Dictionary) -> void:
 	if not _reservations_by_profile.has(profile_id):
 		return
@@ -204,7 +218,7 @@ func _complete_job(job: CraftingJob, profile: CharacterProfile, recipe: Crafting
 		else:
 			profile.inventory.erase(material_id)
 	job.consumed_materials = job.reserved_materials.duplicate(true)
-	_release_materials(job.profile_id, job.reserved_materials)
+	_release_job_materials(job)
 	if not job.transition_to("completed", "Required work completed"):
 		_fail_job(job, "Could not transition completed job to its terminal state.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
@@ -212,5 +226,5 @@ func _complete_job(job: CraftingJob, profile: CharacterProfile, recipe: Crafting
 
 
 func _fail_job(job: CraftingJob, reason: String) -> void:
-	_release_materials(job.profile_id, job.reserved_materials)
+	_release_job_materials(job)
 	job.transition_to("failed", reason)

@@ -92,6 +92,8 @@ func _run_tests() -> void:
 			_check(rock.is_in_group("perceivable"), "authored " + model_id + " is registered for perception")
 			_check(str(rock.get_meta("rock_class", "")) == class_id, "authored " + model_id + " retains its size-class metadata")
 			_check(str(rock.get_meta("rock_model", "")) == model_id, "authored " + model_id + " retains its model identity")
+			var collision_body := rock.get_node_or_null("RockCollisionBody") as StaticBody3D
+			_check(collision_body != null and collision_body.get_node_or_null("RockCollisionShape") is CollisionShape3D, "authored " + model_id + " receives a collision shape from its mesh bounds")
 			instantiated += 1
 
 	var diagnostics: Dictionary = factory.get_diagnostics()

@@ -293,7 +293,8 @@ func _run_tests() -> void:
 	var backlog_queue = load("res://scripts/world_hex_generation_queue.gd").new()
 	for request_index in range(1000):
 		backlog_queue.request(Vector2i(request_index, 0), true)
-	var backlog_first: Dictionary = backlog_queue.pop_nearest([Vector2i.ZERO])
+	var backlog_centers: Array[Vector2i] = [Vector2i.ZERO]
+	var backlog_first: Dictionary = backlog_queue.pop_nearest(backlog_centers)
 	var backlog_rebuilds_before := int(backlog_queue.call("get_diagnostics").get("order_rebuild_count", 0))
 	for request_index in range(1000, 2000):
 		backlog_queue.request(Vector2i(request_index, 0), true)

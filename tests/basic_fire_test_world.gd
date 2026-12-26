@@ -22,7 +22,8 @@ func configure() -> void:
 	world_state_store = StateStoreScript.new()
 	add_child(world_state_store)
 	crafting_recipe_registry = RecipeRegistryScript.new()
-	crafting_recipe_registry.call("register_recipe_resources", ["res://data/recipes/primitive_campfire.tres"])
+	var recipe_paths: Array[String] = ["res://data/recipes/primitive_campfire.tres"]
+	crafting_recipe_registry.call("register_recipe_resources", recipe_paths)
 	crafting_knowledge = KnowledgeScript.new()
 	var methods: RefCounted = MethodRegistryScript.new()
 	methods.call("register_method", TimedMethodScript.new())

@@ -44,6 +44,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_end_to_end_test.gd
       - name: Run crafting extensibility tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_extensibility_test.gd
+      - name: Run basic fire crafting loop tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/basic_fire_crafting_loop_test.gd
       - name: Run berry bush integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
       - name: Run tree population integration tests

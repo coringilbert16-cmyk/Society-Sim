@@ -141,6 +141,24 @@ func _run_tests() -> void:
 		"revisiting a discovered hex reuses its persistent tree records"
 	)
 
+	var cached_bush_records: Array = cache.call(
+		"get_or_generate_berry_bush_records_for_cell",
+		first_bush_cell,
+		481516,
+		Callable(self, "_flat_height")
+	)
+	var cached_bush_records_again: Array = cache.call(
+		"get_or_generate_berry_bush_records_for_cell",
+		first_bush_cell,
+		481516,
+		Callable(self, "_flat_height")
+	)
+	_check(
+		cached_bush_records.size() == first_bush_records.size()
+		and cached_bush_records_again.size() == cached_bush_records.size(),
+		"discovered berry bush records are cached persistently without duplicates"
+	)
+
 	var state_store: Node = load("res://scripts/world_state_store.gd").new()
 	root.add_child(state_store)
 	var factory = load("res://scripts/world_environment_factory.gd").new()

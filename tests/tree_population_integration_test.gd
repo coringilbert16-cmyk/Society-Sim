@@ -28,6 +28,51 @@ func _run_tests() -> void:
 		"oak, pine, poplar, and birch are the only available species"
 	)
 
+	var bush_total := 0
+	var bush_cells: Array[Vector2i] = []
+	var tree_cells_inside_clearing := 0
+	var bush_cells_inside_clearing := 0
+	for q in range(-100, 101):
+		for r in range(-100, 101):
+			var cell := Vector2i(q, r)
+			var center: Vector2 = load("res://scripts/world_hex_grid.gd").cell_center(cell)
+			var bushes: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+				481516, cell, Callable(self, "_flat_height")
+			)
+			if center.length() <= generation.STARTING_CLEARING_RADIUS_METRES:
+				if not generation.generate_tree_records_for_hex(
+					481516, cell, Callable(self, "_flat_height")
+				).is_empty():
+					tree_cells_inside_clearing += 1
+				if not bushes.is_empty():
+					bush_cells_inside_clearing += 1
+			if not bushes.is_empty():
+				bush_total += bushes.size()
+				bush_cells.append(cell)
+	_check(bush_total > 10, "procedural bush generation has no fixed ten-bush population cap")
+	_check(bush_total < 1000, "berry bushes remain much sparser than the surrounding forest")
+	_check(bush_cells_inside_clearing == 0, "the Meeple starting clearing contains no berry bushes")
+	_check(tree_cells_inside_clearing == 0, "the Meeple starting clearing contains no trees")
+	_check(
+		generation._starting_area_density_multiplier(Vector2(24.0, 0.0)) == 0.0
+		and generation._starting_area_density_multiplier(Vector2(33.0, 0.0)) > 0.0
+		and is_equal_approx(generation._starting_area_density_multiplier(Vector2(50.0, 0.0)), 1.0),
+		"the open starting area transitions gradually into normal woodland density"
+	)
+	var first_bush_cell := bush_cells[0]
+	var first_bush_records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+		481516, first_bush_cell, Callable(self, "_flat_height")
+	)
+	var repeated_bush_records: Array[Dictionary] = generation.generate_berry_bush_records_for_hex(
+		481516, first_bush_cell, Callable(self, "_flat_height")
+	)
+	_check(
+		first_bush_records.size() == repeated_bush_records.size()
+		and first_bush_records[0]["id"] == repeated_bush_records[0]["id"]
+		and first_bush_records[0]["position"] == repeated_bush_records[0]["position"],
+		"berry bush identities and positions are deterministic for a world seed and hex"
+	)
+
 	var generated_total := 0
 	var model_counts: Dictionary = {}
 	var empty_cells := 0

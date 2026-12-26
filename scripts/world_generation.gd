@@ -1,15 +1,16 @@
 extends RefCounted
 ## Deterministic procedural environment placement across the unbounded world.
-## Tree records are generated per visually discovered hex, not as a finite starting population.
+## Trees and berry bushes are generated only when a Meeple visually discovers a hex.
 
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const CHUNK_SIZE := WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const SEED_MODULUS := 2147483647
-const STARTING_BERRY_BUSH_COUNT := 10
-const STARTING_BERRY_BUSH_RING_RADIUS_METRES := 1.8
 const TREE_MODEL_IDS: Array[String] = ["oak", "pine", "poplar", "birch"]
 const FOREST_REGION_SIZE_HEXES := 18
+const STARTING_CLEARING_RADIUS_METRES := 24.0
+const STARTING_CLEARING_TRANSITION_METRES := 18.0
+const BERRY_BUSH_BLOCK_SIZE_HEXES := 10
 const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 
 
@@ -28,15 +29,13 @@ static func generate_environment_records(
 	return records
 
 
-## Generate only the trees in this hex. The region seed creates broad woodland
-## patches; cell-local seeds add natural variation without a world-wide tree cap.
+## Generate only the trees assigned to this hex. Woodland blocks create broad
+## species patches, while the starting clearing fades naturally into the forest.
 static func generate_tree_records_for_hex(
 	world_seed: int,
 	cell: Vector2i,
 	height_function: Callable
 ) -> Array[Dictionary]:
-	# A 4x4-hex woodland block is the smallest placement unit. This gives
-	# neighboring trees natural room instead of allowing one tree per tiny hex.
 	var block := Vector2i(floori(float(cell.x) / 4.0), floori(float(cell.y) / 4.0))
 	var block_rng := RandomNumberGenerator.new()
 	block_rng.seed = _chunk_seed(world_seed, block, 809)
@@ -46,6 +45,10 @@ static func generate_tree_records_for_hex(
 	)
 	var records: Array[Dictionary] = []
 	if cell != target_cell:
+		return records
+	var center := WorldHexGridScript.cell_center(cell)
+	var clearing_multiplier := _starting_area_density_multiplier(center)
+	if clearing_multiplier <= 0.0:
 		return records
 	var region := Vector2i(
 		floori(float(block.x) / 5.0),
@@ -60,12 +63,11 @@ static func generate_tree_records_for_hex(
 		tree_chance = 0.34
 	elif density_roll < 0.68:
 		tree_chance = 0.16
-	if block_rng.randf() >= tree_chance:
+	if block_rng.randf() >= tree_chance * clearing_multiplier:
 		return records
 	var model_id := dominant_model
 	if block_rng.randf() >= 0.78:
 		model_id = TREE_MODEL_IDS[block_rng.randi_range(0, TREE_MODEL_IDS.size() - 1)]
-	var center := WorldHexGridScript.cell_center(cell)
 	var angle := block_rng.randf_range(0.0, TAU)
 	var radius := block_rng.randf_range(0.0, 0.06)
 	var x := center.x + cos(angle) * radius
@@ -80,23 +82,64 @@ static func generate_tree_records_for_hex(
 	})
 	return records
 
-static func generate_starting_berry_bush_records(
-	center: Vector3,
+
+## A much sparser, unbounded bush distribution. One candidate hex is selected
+## per 10x10 block, with regional density variation and the same clear-start fade.
+static func generate_berry_bush_records_for_hex(
+	world_seed: int,
+	cell: Vector2i,
 	height_function: Callable
 ) -> Array[Dictionary]:
+	var block_size := BERRY_BUSH_BLOCK_SIZE_HEXES
+	var block := Vector2i(
+		floori(float(cell.x) / float(block_size)),
+		floori(float(cell.y) / float(block_size))
+	)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _chunk_seed(world_seed, block, 1301)
+	var target_cell := block * block_size + Vector2i(
+		rng.randi_range(0, block_size - 1),
+		rng.randi_range(0, block_size - 1)
+	)
 	var records: Array[Dictionary] = []
-	for index in range(STARTING_BERRY_BUSH_COUNT):
-		var angle := TAU * float(index) / float(STARTING_BERRY_BUSH_COUNT)
-		var x := center.x + cos(angle) * STARTING_BERRY_BUSH_RING_RADIUS_METRES
-		var z := center.z + sin(angle) * STARTING_BERRY_BUSH_RING_RADIUS_METRES
-		records.append({
-			"id": "berry_bush_start_%02d" % index,
-			"type": "berry_bush",
-			"position": Vector3(x, float(height_function.call(x, z)), z),
-			"scale": 1.0,
-			"rotation": 0.0
-		})
+	if cell != target_cell:
+		return records
+	var center := WorldHexGridScript.cell_center(cell)
+	var clearing_multiplier := _starting_area_density_multiplier(center)
+	if clearing_multiplier <= 0.0:
+		return records
+	var region := Vector2i(
+		floori(float(block.x) / 6.0),
+		floori(float(block.y) / 6.0)
+	)
+	var region_rng := RandomNumberGenerator.new()
+	region_rng.seed = _chunk_seed(world_seed, region, 1307)
+	var bush_chance := region_rng.randf_range(0.16, 0.42)
+	if rng.randf() >= bush_chance * clearing_multiplier:
+		return records
+	var angle := rng.randf_range(0.0, TAU)
+	var radius := rng.randf_range(0.0, 0.035)
+	var x := center.x + cos(angle) * radius
+	var z := center.y + sin(angle) * radius
+	records.append({
+		"id": "berry_bush_%d_%d" % [cell.x, cell.y],
+		"type": "berry_bush",
+		"position": Vector3(x, float(height_function.call(x, z)), z),
+		"scale": rng.randf_range(0.85, 1.15),
+		"rotation": rng.randf_range(0.0, TAU)
+	})
 	return records
+
+
+static func _starting_area_density_multiplier(position: Vector2) -> float:
+	var distance := position.length()
+	if distance <= STARTING_CLEARING_RADIUS_METRES:
+		return 0.0
+	var transition_end := STARTING_CLEARING_RADIUS_METRES + STARTING_CLEARING_TRANSITION_METRES
+	if distance >= transition_end:
+		return 1.0
+	var t := (distance - STARTING_CLEARING_RADIUS_METRES) / STARTING_CLEARING_TRANSITION_METRES
+	return t * t * (3.0 - 2.0 * t)
 
 
 static func _append_records(

@@ -6,6 +6,8 @@ extends RefCounted
 const WorldCoordinatesScript = preload("res://scripts/world_coordinates.gd")
 const CHUNK_SIZE := WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const SEED_MODULUS := 2147483647
+const STARTING_BERRY_BUSH_COUNT := 10
+const STARTING_BERRY_BUSH_RING_RADIUS_METRES := 1.8
 
 # Preserve approximate starting-area densities, but apply them uniformly
 # instead of restricting each resource type to a geographic X band.
@@ -28,10 +30,6 @@ static func generate_environment_records(
 	_append_records(records, world_seed, chunk_coord, 1, "tree", TREE_DENSITY, min_x, max_x, min_z, max_z, height_function)
 	_append_records(records, world_seed, chunk_coord, 2, "rock", ROCK_DENSITY, min_x, max_x, min_z, max_z, height_function)
 	return records
-
-
-const STARTING_BERRY_BUSH_COUNT := 10
-const STARTING_BERRY_BUSH_RING_RADIUS_METRES := 1.8
 
 
 static func generate_starting_berry_bush_records(

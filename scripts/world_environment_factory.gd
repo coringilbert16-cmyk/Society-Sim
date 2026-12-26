@@ -5,19 +5,33 @@ extends RefCounted
 const BerryBushScript = preload("res://scripts/berry_bush.gd")
 const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
 const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
+const TREE_MODEL_PATHS := {
+	"ancient": "res://blender/Trees/ancient.glb",
+	"autumn": "res://blender/Trees/autumn.glb",
+	"birch": "res://blender/Trees/birch.glb",
+	"cherry": "res://blender/Trees/cherry.glb",
+	"flowering": "res://blender/Trees/flowering.glb",
+	"fruit_tree": "res://blender/Trees/fruit_tree.glb",
+	"oak": "res://blender/Trees/oak.glb",
+	"pine": "res://blender/Trees/pine.glb",
+	"poplar": "res://blender/Trees/poplar.glb",
+	"small_oak": "res://blender/Trees/small_oak.glb",
+	"spruce": "res://blender/Trees/spruce.glb",
+	"willow": "res://blender/Trees/willow.glb"
+}
 
 var world_state_store: Node
 var environment_library: RefCounted
 var berry_bush_scene: PackedScene
 var berry_bush_scene_load_count := 0
+var tree_scenes: Dictionary = {}
+var tree_scene_load_counts: Dictionary = {}
+var tree_scene_load_count := 0
 
 
 func configure(state_store: Node) -> void:
 	world_state_store = state_store
 	environment_library = WorldEnvironmentLibraryScript.new()
-	# GLB is read through Godot's GLTFDocument importer, then packed once.
-	# This preserves the existing raw-GLB loading path while avoiding a parse
-	# and scene-generation pass for every individual bush.
 	var gltf_document := GLTFDocument.new()
 	var gltf_state := GLTFState.new()
 	var parse_error: Error = gltf_document.append_from_file("res://blender/berry_bush.glb", gltf_state)
@@ -28,14 +42,45 @@ func configure(state_store: Node) -> void:
 	if source_scene == null:
 		push_error("Berry bush GLB did not generate a Node3D scene.")
 		return
-	berry_bush_scene = PackedScene.new()
-	var pack_error := berry_bush_scene.pack(source_scene)
+	berry_bush_scene = _pack_scene(source_scene, "berry bush")
+	if berry_bush_scene != null:
+		berry_bush_scene_load_count = 1
+
+
+func _pack_scene(source_scene: Node3D, label: String) -> PackedScene:
+	var packed := PackedScene.new()
+	var pack_error := packed.pack(source_scene)
 	source_scene.free()
 	if pack_error != OK:
-		berry_bush_scene = null
-		push_error("Could not cache berry bush PackedScene (pack error %d)." % pack_error)
-		return
-	berry_bush_scene_load_count = 1
+		push_error("Could not cache %s PackedScene (pack error %d)." % [label, pack_error])
+		return null
+	return packed
+
+
+func _load_tree_scene(model_id: String) -> PackedScene:
+	if tree_scenes.has(model_id):
+		return tree_scenes[model_id] as PackedScene
+	if not TREE_MODEL_PATHS.has(model_id):
+		push_error("Unknown tree model id: %s" % model_id)
+		return null
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var path := str(TREE_MODEL_PATHS[model_id])
+	var parse_error: Error = gltf_document.append_from_file(path, gltf_state)
+	if parse_error != OK:
+		push_error("Could not load tree model %s (GLTF error %d)." % [model_id, parse_error])
+		return null
+	var source_scene := gltf_document.generate_scene(gltf_state) as Node3D
+	if source_scene == null:
+		push_error("Tree GLB %s did not generate a Node3D scene." % model_id)
+		return null
+	var packed := _pack_scene(source_scene, "tree model " + model_id)
+	if packed == null:
+		return null
+	tree_scenes[model_id] = packed
+	tree_scene_load_counts[model_id] = int(tree_scene_load_counts.get(model_id, 0)) + 1
+	tree_scene_load_count += 1
+	return packed
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
@@ -46,7 +91,7 @@ func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 		"berry_bush":
 			return _create_berry_bush(parent, object_id, at)
 		"tree":
-			return _create_tree(parent, object_id, at, float(record.get("scale", 1.0)))
+			return _create_tree(parent, object_id, at, record)
 		"rock":
 			return _create_rock(parent, object_id, at, record)
 	return null
@@ -59,7 +104,6 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 	if bush == null:
 		push_error("Berry bush PackedScene did not instantiate a Node3D root.")
 		return null
-
 	bush.set_script(BerryBushScript)
 	bush.name = object_id
 	bush.set_meta("object_type_id", "berry_bush")
@@ -68,7 +112,6 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 	bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
 	bush.set_meta("break_stage", "intact")
 	bush.position = at
-
 	var clusters := bush.find_children("BerryCluster_*", "MeshInstance3D", true, false)
 	for cluster_variant in clusters:
 		var cluster := cluster_variant as MeshInstance3D
@@ -81,7 +124,6 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 		cluster.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
 		cluster.set_meta("resource_material_id", "berries")
 		cluster.add_to_group("perceivable")
-
 	bush.add_to_group("perceivable")
 	parent.add_child(bush)
 	if not _restore_object_state(bush, object_id):
@@ -90,26 +132,31 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 	return bush
 
 
-func _create_tree(parent: Node3D, object_id: String, at: Vector3, scale_factor: float) -> Node3D:
-	var tree := Node3D.new()
+func _create_tree(parent: Node3D, object_id: String, at: Vector3, record: Dictionary) -> Node3D:
+	var model_id := str(record.get("tree_model", "oak"))
+	var packed_scene := _load_tree_scene(model_id)
+	if packed_scene == null:
+		return null
+	var tree := packed_scene.instantiate() as Node3D
+	if tree == null:
+		push_error("Tree PackedScene %s did not instantiate a Node3D root." % model_id)
+		return null
 	tree.name = object_id
-	tree.add_to_group("perceivable")
 	tree.set_meta("object_type_id", "tree")
+	tree.set_meta("tree_model", model_id)
 	tree.set_meta("discovery_instance_id", object_id)
-	tree.set_meta("observation_data", {"visible_form": "A tall plant with a woody trunk and leafy crown", "visual_hints": ["tall", "woody", "leafy"]})
+	tree.set_meta("observation_data", {"visible_form": "A %s tree with a woody trunk and distinctive crown" % model_id.replace("_", " "), "visual_hints": ["tall", "woody", "leafy", model_id]})
 	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
 	tree.set_meta("break_stage", "standing_tree")
 	tree.set_meta("break_resistance", 2.0)
 	tree.position = at
-	tree.scale = Vector3.ONE * scale_factor
+	tree.scale = Vector3.ONE * float(record.get("scale", 1.0))
+	tree.rotation.y = float(record.get("rotation", 0.0))
+	tree.add_to_group("perceivable")
 	if not _restore_object_state(tree, object_id):
 		tree.free()
 		return null
 	parent.add_child(tree)
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.mesh = environment_library.call("get_tree_mesh")
-	mesh_instance.material_override = environment_library.call("get_voxel_material")
-	tree.add_child(mesh_instance)
 	return tree
 
 
@@ -158,5 +205,8 @@ func _restore_object_state(object: Node3D, object_id: String) -> bool:
 func get_diagnostics() -> Dictionary:
 	return {
 		"berry_bush_scene_loaded": berry_bush_scene != null,
-		"berry_bush_scene_load_count": berry_bush_scene_load_count
+		"berry_bush_scene_load_count": berry_bush_scene_load_count,
+		"tree_model_scenes_loaded": tree_scenes.size(),
+		"tree_scene_load_count": tree_scene_load_count,
+		"tree_scene_load_counts": tree_scene_load_counts.duplicate(true)
 	}

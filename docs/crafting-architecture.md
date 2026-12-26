@@ -4,7 +4,7 @@
 
 Crafting is an independent, data-driven subsystem. Recipe definitions describe what is required and what is produced; registries make definitions available; future knowledge, evaluation, execution, participation, output, and persistence services own their respective behaviors.
 
-The first milestone establishes the recipe data model and registry. It does not yet make Meeples perform crafts or grant recipe knowledge at runtime.
+The first milestone establishes the recipe data model and registry. The second milestone adds individual recipe knowledge and applies recipes marked as universal starting knowledge to each Meeple during initialization.
 
 ## Current data model
 
@@ -12,7 +12,9 @@ The first milestone establishes the recipe data model and registry. It does not 
 - `CraftingRequirement`: extensible requirement category, key, expected value, and whether it is mandatory.
 - `CraftingOutputDefinition`: output category, stable output ID, quantity, and configuration payload.
 - `CraftingRecipe`: stable ID, display information, ingredients, method ID, knowledge key, requirements, work duration, participation mode, output, placement/discovery metadata, and initial-knowledge metadata.
-- `CraftingRecipeRegistry`: validates and stores recipe resources by stable ID. It rejects invalid definitions and duplicate IDs. It does not grant knowledge or execute recipes.
+- `CraftingRecipeRegistry`: validates and stores recipe resources by stable ID. It rejects invalid definitions and duplicate IDs.
+- `CraftingKnowledge`: records recipe knowledge on an individual profile, including acquisition source and timestamp. It keeps recipe knowledge separate from object/language knowledge.
+- `CharacterProfile.known_recipes`: the persistent per-individual recipe-knowledge record map.
 
 Recipe assets live in `data/recipes/`. GDScript implementations live in `scripts/crafting/`.
 
@@ -51,8 +53,8 @@ The executor must not contain recipe-specific branches. Recipe definitions must 
 
 To add a recipe, create a `CraftingRecipe` resource in `data/recipes/` and register it. Use ingredient, requirement, and output resources for structured data. New crafting behavior belongs in a method module, not in the recipe asset or generic executor. New output destinations belong in output handlers.
 
-The recipe registry is intentionally separate from individual knowledge: a registered recipe is available to the simulation, but a Meeple only knows it when the future knowledge system records that fact.
+The recipe registry is intentionally separate from individual knowledge: a registered recipe is available to the simulation, but a Meeple only knows it when the knowledge service records it on that individual profile. During world initialization, recipes marked `initially_known_by_all` are granted to each Meeple with the configured source. The primitive campfire is therefore genuinely innate knowledge for every starting Meeple, not merely a UI or registry flag.
 
 ## Milestone boundary
 
-This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. Individual knowledge assignment, experimentation, eligibility against live resources, crafting jobs, cooperative participation, output execution, persistence, and behavioral integration remain subsequent milestones.
+This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. Experimentation and social learning remain subsequent milestones, along with eligibility against live resources, crafting jobs, cooperative participation, output execution, and persistence of active jobs/world outputs.

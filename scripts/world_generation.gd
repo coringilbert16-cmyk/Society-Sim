@@ -35,30 +35,39 @@ static func generate_tree_records_for_hex(
 	cell: Vector2i,
 	height_function: Callable
 ) -> Array[Dictionary]:
+	# A 4x4-hex woodland block is the smallest placement unit. This gives
+	# neighboring trees natural room instead of allowing one tree per tiny hex.
+	var block := Vector2i(floori(float(cell.x) / 4.0), floori(float(cell.y) / 4.0))
+	var block_rng := RandomNumberGenerator.new()
+	block_rng.seed = _chunk_seed(world_seed, block, 809)
+	var target_cell := block * 4 + Vector2i(
+		block_rng.randi_range(0, 3),
+		block_rng.randi_range(0, 3)
+	)
+	var records: Array[Dictionary] = []
+	if cell != target_cell:
+		return records
 	var region := Vector2i(
-		floori(float(cell.x) / float(FOREST_REGION_SIZE_HEXES)),
-		floori(float(cell.y) / float(FOREST_REGION_SIZE_HEXES))
+		floori(float(block.x) / 5.0),
+		floori(float(block.y) / 5.0)
 	)
 	var region_rng := RandomNumberGenerator.new()
 	region_rng.seed = _chunk_seed(world_seed, region, 701)
 	var dominant_model := TREE_MODEL_IDS[region_rng.randi_range(0, TREE_MODEL_IDS.size() - 1)]
 	var density_roll := region_rng.randf()
-	var tree_chance := 0.012
+	var tree_chance := 0.10
 	if density_roll < 0.24:
-		tree_chance = 0.055
+		tree_chance = 0.34
 	elif density_roll < 0.68:
-		tree_chance = 0.018
-	var cell_rng := RandomNumberGenerator.new()
-	cell_rng.seed = _chunk_seed(world_seed, cell, 809)
-	var records: Array[Dictionary] = []
-	if cell_rng.randf() >= tree_chance:
+		tree_chance = 0.16
+	if block_rng.randf() >= tree_chance:
 		return records
 	var model_id := dominant_model
-	if cell_rng.randf() >= 0.78:
-		model_id = TREE_MODEL_IDS[cell_rng.randi_range(0, TREE_MODEL_IDS.size() - 1)]
+	if block_rng.randf() >= 0.78:
+		model_id = TREE_MODEL_IDS[block_rng.randi_range(0, TREE_MODEL_IDS.size() - 1)]
 	var center := WorldHexGridScript.cell_center(cell)
-	var angle := cell_rng.randf_range(0.0, TAU)
-	var radius := cell_rng.randf_range(0.0, 0.075)
+	var angle := block_rng.randf_range(0.0, TAU)
+	var radius := block_rng.randf_range(0.0, 0.06)
 	var x := center.x + cos(angle) * radius
 	var z := center.y + sin(angle) * radius
 	records.append({
@@ -66,11 +75,10 @@ static func generate_tree_records_for_hex(
 		"type": "tree",
 		"tree_model": model_id,
 		"position": Vector3(x, float(height_function.call(x, z)), z),
-		"scale": cell_rng.randf_range(0.85, 1.2),
-		"rotation": cell_rng.randf_range(0.0, TAU)
+		"scale": block_rng.randf_range(0.85, 1.2),
+		"rotation": block_rng.randf_range(0.0, TAU)
 	})
 	return records
-
 
 static func generate_starting_berry_bush_records(
 	center: Vector3,

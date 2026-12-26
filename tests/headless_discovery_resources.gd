@@ -273,6 +273,17 @@ func _run_tests() -> void:
 	var invalidated_request: Dictionary = hex_queue.pop_nearest(centers_at_new)
 	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
 
+	var built_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
+	hex_queue.request(origin_cell, true)
+	var unchanged_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
+	_check(
+		not bool(unchanged_order_diagnostics.get("order_dirty", true))
+		and int(unchanged_order_diagnostics.get("order_rebuild_count", 0)) == int(built_order_diagnostics.get("order_rebuild_count", -1)),
+		"repeating an identical pending request does not invalidate the cached distance buckets"
+	)
+	hex_queue.request(origin_cell, false)
+	_check(bool(hex_queue.call("get_diagnostics").get("order_dirty", false)), "changing a pending cell's desired state invalidates its distance bucket")
+
 
 	# The interest controller owns discovery reconciliation independently of rendering.
 	var interest_controller = load("res://scripts/world_interest_controller.gd").new()

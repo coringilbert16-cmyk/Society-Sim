@@ -1,0 +1,58 @@
+# Crafting architecture
+
+## Scope
+
+Crafting is an independent, data-driven subsystem. Recipe definitions describe what is required and what is produced; registries make definitions available; future knowledge, evaluation, execution, participation, output, and persistence services own their respective behaviors.
+
+The first milestone establishes the recipe data model and registry. It does not yet make Meeples perform crafts or grant recipe knowledge at runtime.
+
+## Current data model
+
+- `CraftingIngredient`: canonical material ID and required quantity.
+- `CraftingRequirement`: extensible requirement category, key, expected value, and whether it is mandatory.
+- `CraftingOutputDefinition`: output category, stable output ID, quantity, and configuration payload.
+- `CraftingRecipe`: stable ID, display information, ingredients, method ID, knowledge key, requirements, work duration, participation mode, output, placement/discovery metadata, and initial-knowledge metadata.
+- `CraftingRecipeRegistry`: validates and stores recipe resources by stable ID. It rejects invalid definitions and duplicate IDs. It does not grant knowledge or execute recipes.
+
+Recipe assets live in `data/recipes/`. GDScript implementations live in `scripts/crafting/`.
+
+## Primitive campfire reference recipe
+
+`data/recipes/primitive_campfire.tres` defines:
+
+| Field | Value |
+|---|---|
+| Recipe ID | `primitive_campfire` |
+| Method ID | `fire_making` |
+| Ingredients | 5 sticks, 3 plant fibers, 2 stones |
+| Participation | Solo or cooperative |
+| Initial knowledge | All Meeples; source `innate` |
+| Output | World object `campfire` |
+| Initial state | `ignited` |
+
+The automatic ignition setting is specific to this initial output definition. It is not a global rule that all crafted outputs become active automatically.
+
+Stone size, weight, and carrying restrictions are outside this milestone.
+
+## Intended job lifecycle
+
+The full job lifecycle will be implemented in later milestones. The planned boundary is:
+
+1. Meeple behavior proposes an intentional activity.
+2. Eligibility evaluation checks knowledge, ingredients, method, participation, and destination requirements.
+3. A crafting job reserves or commits its required resources.
+4. A method module performs work while the executor tracks state and progress.
+5. Completion dispatches the recipe's output definition to a matching output handler.
+6. The job and resulting world/inventory state are recorded through their owning persistence systems.
+
+The executor must not contain recipe-specific branches. Recipe definitions must not contain references to live Meeple nodes or world nodes.
+
+## Extension rules
+
+To add a recipe, create a `CraftingRecipe` resource in `data/recipes/` and register it. Use ingredient, requirement, and output resources for structured data. New crafting behavior belongs in a method module, not in the recipe asset or generic executor. New output destinations belong in output handlers.
+
+The recipe registry is intentionally separate from individual knowledge: a registered recipe is available to the simulation, but a Meeple only knows it when the future knowledge system records that fact.
+
+## Milestone boundary
+
+This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. Individual knowledge assignment, experimentation, eligibility against live resources, crafting jobs, cooperative participation, output execution, persistence, and behavioral integration remain subsequent milestones.

@@ -103,6 +103,27 @@ func _run_tests() -> void:
 	var diagnostics: Dictionary = factory.get_diagnostics()
 	_check(int(diagnostics.get("tree_scene_load_count", 0)) == 12, "each tree GLB is parsed and packed exactly once")
 	_check(int(diagnostics.get("tree_model_scenes_loaded", 0)) == 12, "all twelve reusable tree PackedScenes are cached")
+
+	var perception_index = load("res://scripts/world_perception_index.gd").new()
+	var world = load("res://scripts/world.gd").new()
+	world.environment_factory = factory
+	world.perception_index = perception_index
+	var persistent_record: Dictionary = {
+		"id": "persistent_tree_test",
+		"type": "tree",
+		"tree_model": "oak",
+		"position": Vector3(40.0, 0.0, 40.0),
+		"scale": 1.0,
+		"rotation": 0.0
+	}
+	var persistent_tree := world.call("_get_or_create_persistent_tree", persistent_record) as Node3D
+	var same_tree := world.call("_get_or_create_persistent_tree", persistent_record) as Node3D
+	_check(persistent_tree != null and same_tree == persistent_tree, "tree activation reuses one world-resident instance instead of creating duplicates")
+	perception_index.cache_cell_objects("active_hex_0_0", [parent.get_child(0)])
+	world.call("_unindex_cell_perceivable_objects", "active_hex_0_0")
+	var persistent_tree_remains_indexed: Array[Node3D] = perception_index.get_objects_near(persistent_tree.position, 0.5)
+	_check(persistent_tree_remains_indexed.has(persistent_tree), "deactivating an ordinary hex does not remove world-resident trees from perception")
+	world.free()
 	parent.free()
 	state_store.free()
 

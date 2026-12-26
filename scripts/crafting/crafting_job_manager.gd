@@ -514,6 +514,7 @@ func restore_persistence_snapshot(snapshot: Dictionary, profiles: Dictionary) ->
 				job.transition_to("failed", "Could not restore missing participant profiles: %s" % ", ".join(missing_participants))
 			errors.append("Job '%s' could not be restored because participant profiles are missing." % job.job_id)
 		elif job.resources_reserved:
+			job.resources_reserved = false
 			var allocations_valid := true
 			for participant_id in job.reserved_materials_by_participant:
 				var profile: CharacterProfile = _profiles.get(str(participant_id)) as CharacterProfile

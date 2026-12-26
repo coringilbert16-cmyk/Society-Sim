@@ -178,10 +178,11 @@ func resume_participant(job_id: String, profile_id: String, context: Dictionary 
 	if str(job.participant_states.get(profile_id, "")) != "interrupted":
 		return {"success": false, "error": "Participant is not interrupted."}
 	job.participant_states[profile_id] = "active"
-	if job.state in ["waiting_for_participants", "waiting_for_resources"]:
-		return try_start_waiting_job(job_id, context)
-	if job.state == "interrupted":
-		return resume_job(job_id, context)
+	if job.state in ["waiting_for_participants", "waiting_for_resources", "interrupted"]:
+		var activation: Dictionary = _activate_job(job, context)
+		if not bool(activation.get("success", false)):
+			job.participant_states[profile_id] = "interrupted"
+		return activation
 	return {"success": true, "job": job}
 
 

@@ -118,7 +118,9 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 		var vision: Node3D = meeple.get("vision") as Node3D
 		if vision == null or not is_instance_valid(vision):
 			continue
-		var vision_direction := -vision.global_basis.z
+		# Movement rotates the Meeple root; use that authoritative facing
+		# direction for terrain illumination instead of the child Vision node.
+		var vision_direction := -meeple.global_basis.z
 		vision_direction.y = 0.0
 		sources.append({
 			"position": meeple.global_position,

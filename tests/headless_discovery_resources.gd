@@ -289,6 +289,28 @@ func _run_tests() -> void:
 	_check(interest_moved.get("activated", []).size() == 1 and interest_moved.get("deactivated", []).size() == 1, "interest controller reports only the cells affected by Meeple movement")
 	interest_meeple.free()
 
+	# Coverage diagnostics distinguish nearby overlapping footprints from separated ones.
+	var coverage_controller = load("res://scripts/world_interest_controller.gd").new()
+	var coverage_a := Node3D.new()
+	var coverage_b := Node3D.new()
+	root.add_child(coverage_a)
+	root.add_child(coverage_b)
+	coverage_a.name = "CoverageMeepleA"
+	coverage_b.name = "CoverageMeepleB"
+	coverage_a.position = Vector3.ZERO
+	coverage_b.position = Vector3(hex_grid.cell_center(Vector2i(1, 0)).x, 0.0, hex_grid.cell_center(Vector2i(1, 0)).y)
+	coverage_controller.call("reconcile_meeples", [coverage_a, coverage_b], 1)
+	var nearby_coverage: Dictionary = coverage_controller.call("get_coverage_diagnostics")
+	_check(int(nearby_coverage.get("footprint_total", 0)) == 14 and int(nearby_coverage.get("footprint_union", 0)) == 10, "coverage diagnostics count the union of two overlapping Meeple footprints")
+	_check(int(nearby_coverage.get("footprint_overlap", 0)) == 4 and float(nearby_coverage.get("max_separation_m", 0.0)) < 0.5, "coverage diagnostics measure nearby overlap and Meeple separation")
+	coverage_b.position = Vector3(hex_grid.cell_center(Vector2i(12, 0)).x, 0.0, hex_grid.cell_center(Vector2i(12, 0)).y)
+	coverage_controller.call("reconcile_meeples", [coverage_a, coverage_b], 1)
+	var distant_coverage: Dictionary = coverage_controller.call("get_coverage_diagnostics")
+	_check(int(distant_coverage.get("footprint_union", 0)) == 14 and int(distant_coverage.get("footprint_overlap", 0)) == 0, "separated Meeples produce disjoint streaming footprints")
+	_check(float(distant_coverage.get("max_separation_m", 0.0)) > 3.5, "coverage diagnostics report the increased distance between Meeples")
+	coverage_a.free()
+	coverage_b.free()
+
 	# Vision cones permanently discover terrain ahead, and facing changes are reconciled even within the same hex.
 	var cone_controller = load("res://scripts/world_interest_controller.gd").new()
 	var cone_meeple := Node3D.new()

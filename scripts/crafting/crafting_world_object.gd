@@ -48,7 +48,23 @@ func _create_campfire_visual() -> void:
 		push_error("Campfire animation script could not be loaded.")
 		visual.free()
 		return
+	_repair_degenerate_visual_transforms(visual)
 	visual.set_script(fire_script)
 	visual.set("lit", str(configuration.get("initial_state", "ignited")) == "ignited")
 	visual.name = "CampfireVisual"
 	add_child(visual)
+
+
+
+func _repair_degenerate_visual_transforms(visual: Node3D) -> void:
+	var nodes: Array[Node] = [visual]
+	nodes.append_array(visual.find_children("*", "Node3D", true, false))
+	for candidate in nodes:
+		var node := candidate as Node3D
+		if node == null:
+			continue
+		var node_transform := node.transform
+		if absf(node_transform.basis.determinant()) < 0.000001:
+			push_warning("Crafted world object contained a degenerate visual transform on %s; restored a valid basis." % node.name)
+			node_transform.basis = Basis.IDENTITY
+			node.transform = node_transform

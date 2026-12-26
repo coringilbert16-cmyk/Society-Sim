@@ -587,6 +587,8 @@ func _update_runtime_diagnostic_overlay() -> void:
 	]
 	diagnostic_label.text = "%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, first_position, camera_state]
 	print(snapshot)
+	var spread: Dictionary = _get_meeple_spread_diagnostics()
+	print("MEEPLE_SPREAD count=%d avg_pair_m=%.2f max_pair_m=%.2f footprint_cells=%d unique_active=%d overlap_pct=%.1f" % [int(spread.get("meeple_count", 0)), float(spread.get("average_pair_distance_m", 0.0)), float(spread.get("maximum_pair_distance_m", 0.0)), int(spread.get("theoretical_footprint_cells", 0)), int(spread.get("unique_active_cells", 0)), float(spread.get("overlap_fraction", 0.0)) * 100.0])
 
 
 func _get_indexed_perceivable_object_count() -> int:
@@ -644,6 +646,36 @@ func get_performance_diagnostics() -> Dictionary:
 
 
 ## Lightweight counters for runtime inspection and headless checks.
+func _get_meeple_spread_diagnostics() -> Dictionary:
+	var meeples: Array[Node3D] = []
+	for candidate in get_tree().get_nodes_in_group("meeple"):
+		if candidate is Node3D and is_instance_valid(candidate):
+			meeples.append(candidate as Node3D)
+	var pair_distance_total := 0.0
+	var pair_count := 0
+	var maximum_pair_distance := 0.0
+	for i in range(meeples.size()):
+		for j in range(i + 1, meeples.size()):
+			var distance := meeples[i].global_position.distance_to(meeples[j].global_position)
+			pair_distance_total += distance
+			maximum_pair_distance = maxf(maximum_pair_distance, distance)
+			pair_count += 1
+	var footprint_cells_per_meeple := WorldHexGridScript.hex_footprint(Vector2i.ZERO, reveal_radius_hexes).size()
+	var theoretical_footprint_cells := footprint_cells_per_meeple * meeples.size()
+	var active_cells := int(interest_controller.call("get_active_cell_count")) if interest_controller != null else 0
+	var overlap_fraction := 0.0
+	if theoretical_footprint_cells > 0:
+		overlap_fraction = clampf(1.0 - float(active_cells) / float(theoretical_footprint_cells), 0.0, 1.0)
+	return {
+		"meeple_count": meeples.size(),
+		"average_pair_distance_m": pair_distance_total / float(pair_count) if pair_count > 0 else 0.0,
+		"maximum_pair_distance_m": maximum_pair_distance,
+		"theoretical_footprint_cells": theoretical_footprint_cells,
+		"unique_active_cells": active_cells,
+		"overlap_fraction": overlap_fraction
+	}
+
+
 func get_hex_visibility_diagnostics() -> Dictionary:
 	var discovered_count := int(interest_controller.call("get_discovered_cell_count")) if interest_controller != null else 0
 	var active_count := int(interest_controller.call("get_active_cell_count")) if interest_controller != null else 0
@@ -656,6 +688,7 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 			if object != null:
 				live_object_count += 1
 	return {
+		"meeple_spread": _get_meeple_spread_diagnostics(),
 		"unknown": "unbounded",
 		"remembered_hexes": maxi(0, discovered_count - active_count),
 		"active_hexes": active_count,

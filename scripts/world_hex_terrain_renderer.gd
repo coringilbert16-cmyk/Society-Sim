@@ -2,10 +2,10 @@ extends Node3D
 ## Live camera-centred chunk renderer. World state and Meeple perception remain external.
 
 const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
-const GRASS_TEXTURE_PATH := "res://assets/terrain/grass.png"
-const DIRT_TEXTURE_PATH := "res://assets/terrain/dirt.png"
-const ROCK_TEXTURE_PATH := "res://assets/terrain/rock.png"
-const SNOW_TEXTURE_PATH := "res://assets/terrain/snow.png"
+const GRASS_TEXTURE_PATH := "res://assets/terrain/grass.svg"
+const DIRT_TEXTURE_PATH := "res://assets/terrain/dirt.svg"
+const ROCK_TEXTURE_PATH := "res://assets/terrain/rock.svg"
+const SNOW_TEXTURE_PATH := "res://assets/terrain/snow.svg"
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
 const LOAD_RADIUS_METRES := 110.0
@@ -157,11 +157,10 @@ void fragment() {
 
 
 func _load_image_texture(path: String) -> Texture2D:
-	var image := Image.load_from_file(path)
-	if image == null or image.is_empty():
-		push_error("Unable to load terrain texture image: %s" % path)
-		return null
-	return ImageTexture.create_from_image(image)
+	var texture := load(path) as Texture2D
+	if texture == null:
+		push_error("Unable to load imported terrain texture: %s" % path)
+	return texture
 
 
 func _update_illumination() -> void:
@@ -173,7 +172,7 @@ func _update_illumination() -> void:
 	var count := mini(sources.size(), MAX_MEEPLES)
 	for i in range(count):
 		var source: Dictionary = sources[i]
-		var position: Vector3 = source.get("position", Vector3.ZERO)
+		var source_position: Vector3 = source.get("position", Vector3.ZERO)
 		var direction: Vector3 = source.get("direction", Vector3.FORWARD)
 		direction.y = 0.0
 		if direction.length_squared() < 0.0001:
@@ -181,7 +180,7 @@ func _update_illumination() -> void:
 		direction = direction.normalized()
 		var range_metres := maxf(0.0, float(source.get("range", 0.0)))
 		var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-		positions[i] = Vector4(position.x, position.z, MEEPLE_LIGHT_RADIUS, 0.0)
+		positions[i] = Vector4(source_position.x, source_position.z, MEEPLE_LIGHT_RADIUS, 0.0)
 		vision[i] = Vector4(direction.x, direction.z, range_metres, cos(deg_to_rad(angle_degrees * 0.5)))
 	terrain_material.set_shader_parameter("meeple_count", count)
 	terrain_material.set_shader_parameter("meeple_positions", positions)

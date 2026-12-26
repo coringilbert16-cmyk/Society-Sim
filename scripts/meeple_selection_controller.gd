@@ -167,7 +167,10 @@ func _refresh_meeple_hud() -> void:
 		var traits: Dictionary = profile.get("innate_traits")
 		var lines := PackedStringArray(["PHYSICAL TRAITS"])
 		for trait_id in ["strength", "endurance", "agility", "constitution", "speed"]:
-			var value: Variant = traits.get(trait_id, 1.4 if trait_id == "speed" else 50)
+			var default_value: Variant = 50
+			if trait_id == "speed":
+				default_value = 1.4
+			var value: Variant = traits.get(trait_id, default_value)
 			if trait_id == "speed":
 				lines.append("Speed: %.2f m/s" % float(value))
 			else:

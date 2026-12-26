@@ -314,11 +314,11 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[
 	for chunk_coordinate in chunk_coordinates:
 		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
 		for record in records:
-			var position: Vector3 = record.get("position", Vector3.ZERO)
-			if WorldHexGridScript.world_to_hex(position) != cell:
+			var dynamic_position: Vector3 = record.get("position", Vector3.ZERO)
+			if WorldHexGridScript.world_to_hex(dynamic_position) != cell:
 				continue
 			var pickup := _instantiate_resource_pickup(
-				self, str(record["id"]), str(record["material_id"]), position
+				self, str(record["id"]), str(record["material_id"]), dynamic_position
 			)
 			if pickup != null:
 				live_objects.append(pickup)

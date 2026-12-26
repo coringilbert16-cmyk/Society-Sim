@@ -61,6 +61,7 @@ func _initialize() -> void:
 	var completed: Dictionary = manager.advance_job(job.job_id, 2.5)
 	_check(bool(completed.get("success", false)) and bool(completed.get("completed", false)), "cooperative job completes after shared remaining work", failures)
 	_check(job.state == "completed", "cooperative job reaches completed state", failures)
+	_check(is_equal_approx(float(job.contributions.get(first.character_id, 0.0)), 7.5) and is_equal_approx(float(job.contributions.get(second.character_id, 0.0)), 7.5), "participant contributions persist across leaving and rejoining", failures)
 	_check(job.consumed_materials == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "cooperative completion consumes the exact combined recipe quantities", failures)
 	_check(job.consumed_materials_by_participant[first.character_id] == {"sticks": 3, "plant_fiber": 1, "stones": 2}, "completion records the first participant's resource contribution", failures)
 	_check(job.consumed_materials_by_participant[second.character_id] == {"sticks": 2, "plant_fiber": 2}, "completion records the second participant's resource contribution", failures)

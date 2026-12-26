@@ -30,8 +30,8 @@ func _run_tests() -> void:
 	var deterministic_sample: Array[Dictionary] = []
 	# Sample one seeded candidate hex from each 10x10 block. This covers a
 	# broad region without repeatedly generating the same empty block cells.
-	for x in range(-50, 50):
-		for z in range(-50, 50):
+	for x in range(-100, 100):
+		for z in range(-100, 100):
 			var block := Vector2i(x, z)
 			var candidate_rng := RandomNumberGenerator.new()
 			candidate_rng.seed = generation._chunk_seed(481516, block, 1401)

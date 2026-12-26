@@ -102,6 +102,7 @@ void vertex() {
 void fragment() {
 	float brightness = base_brightness;
 	bool inside_vision = false;
+	bool inside_meeple_light = false;
 	for (int i = 0; i < 100; i++) {
 		if (i >= meeple_count) {
 			break;
@@ -110,6 +111,7 @@ void fragment() {
 		float distance_to_meeple = length(offset);
 		if (distance_to_meeple <= meeple_light_radius) {
 			brightness = 1.0;
+			inside_meeple_light = true;
 			break;
 		}
 		float vision_range = meeple_vision[i].z;
@@ -147,7 +149,7 @@ void fragment() {
 			+ texture(rock_texture, uv_y).rgb * blend_weights.y
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
-	float discovery_visibility = inside_vision ? 1.0 : vertex_tint.a;
+	float discovery_visibility = (inside_vision || inside_meeple_light) ? 1.0 : vertex_tint.a;
 	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * discovery_visibility;
 	ROUGHNESS = 1.0;
 }

@@ -3,8 +3,8 @@ extends CraftingMethod
 
 ## Minimal elapsed-work method used to exercise the job lifecycle.
 
-@export var method_id: String = "fire_making"
-@export_range(0.01, 100.0, 0.01) var base_work_rate: float = 1.0
+var method_id: String = "fire_making"
+var base_work_rate: float = 1.0
 
 
 func get_method_id() -> String:

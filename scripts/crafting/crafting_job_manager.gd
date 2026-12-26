@@ -7,16 +7,26 @@ extends RefCounted
 var recipe_registry: RefCounted
 var eligibility_evaluator: RefCounted
 var method_registry: RefCounted
+var output_handler_registry: RefCounted
+var world_context: Node
 var _jobs: Dictionary = {}
 var _profiles: Dictionary = {}
 var _reservations_by_profile: Dictionary = {}
 var _next_job_number: int = 1
 
 
-func configure(recipes: RefCounted, evaluator: RefCounted, methods: RefCounted) -> void:
+func configure(
+	recipes: RefCounted,
+	evaluator: RefCounted,
+	methods: RefCounted,
+	outputs: RefCounted = null,
+	world: Node = null
+) -> void:
 	recipe_registry = recipes
 	eligibility_evaluator = evaluator
 	method_registry = methods
+	output_handler_registry = outputs
+	world_context = world
 
 
 func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dictionary = {}) -> Dictionary:
@@ -33,7 +43,7 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 	if method == null or not method.can_perform(profile, recipe, context):
 		return {"success": false, "error": "The registered crafting method cannot perform this recipe."}
 
-	var job := _create_job(profile, recipe)
+	var job := _create_job(profile, recipe, context)
 	if recipe.participation_mode == "cooperative":
 		job.transition_to("waiting_for_participants", "Waiting for another Meeple to join")
 		return {"success": true, "job": job, "waiting_for_participants": true}
@@ -44,7 +54,7 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 	return {"success": true, "job": job, "eligibility": activation.get("eligibility", {})}
 
 
-func _create_job(profile: CharacterProfile, recipe: CraftingRecipe) -> CraftingJob:
+func _create_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dictionary = {}) -> CraftingJob:
 	var profile_id := _get_profile_id(profile)
 	var job := CraftingJob.new()
 	job.job_id = "craft_job_%08d" % _next_job_number
@@ -55,6 +65,7 @@ func _create_job(profile: CharacterProfile, recipe: CraftingRecipe) -> CraftingJ
 	job.participation_mode = recipe.participation_mode
 	job.required_duration_seconds = recipe.work_duration_seconds
 	job.output_definition = recipe.output.duplicate(true) as CraftingOutputDefinition
+	job.output_context = context.duplicate(true)
 	job.participant_ids.append(profile_id)
 	job.participant_states[profile_id] = "active"
 	job.contributions[profile_id] = 0.0
@@ -88,6 +99,8 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 	evaluation_context["available_materials"] = available_pool
 	evaluation_context["participant_count"] = active_ids.size()
 	evaluation_context["supported_method_ids"] = method_registry.call("get_method_ids")
+	if output_handler_registry != null:
+		evaluation_context["supported_output_types"] = output_handler_registry.call("get_output_types")
 	var eligibility: Dictionary = eligibility_evaluator.call("evaluate", lead_profile, recipe, evaluation_context)
 	if not bool(eligibility.get("eligible", false)):
 		if job.state == "waiting_for_participants":
@@ -417,6 +430,16 @@ func _complete_job(job: CraftingJob, recipe: CraftingRecipe) -> Dictionary:
 			if int(profile.inventory.get(material_id, 0)) < int(allocation[material_id]):
 				_fail_job(job, "Reserved material '%s' is no longer available." % material_id)
 				return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
+	var output_result: Dictionary = {"success": true, "pending": true, "output_definition": recipe.output}
+	if output_handler_registry != null:
+		var handler: CraftingOutputHandler = output_handler_registry.call("get_handler", recipe.output.output_type) as CraftingOutputHandler
+		if handler == null:
+			_fail_job(job, "No output handler is registered for '%s'." % recipe.output.output_type)
+			return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
+		output_result = handler.handle_output(world_context, job, recipe.output, _profiles)
+		if not bool(output_result.get("success", false)):
+			_fail_job(job, str(output_result.get("error", "Output handler failed.")))
+			return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
 	for participant_id in job.reserved_materials_by_participant:
 		var profile: CharacterProfile = _profiles[str(participant_id)] as CharacterProfile
 		var allocation: Dictionary = job.reserved_materials_by_participant[participant_id]
@@ -430,11 +453,12 @@ func _complete_job(job: CraftingJob, recipe: CraftingRecipe) -> Dictionary:
 		consumed_by_participant[str(participant_id)] = allocation.duplicate(true)
 	job.consumed_materials = consumed_total
 	job.consumed_materials_by_participant = consumed_by_participant
+	job.output_result = output_result.duplicate(true)
 	_release_job_materials(job)
 	if not job.transition_to("completed", "Required work completed"):
 		_fail_job(job, "Could not transition completed job to its terminal state.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
-	return {"success": true, "completed": true, "job": job, "output_definition": recipe.output.duplicate(true)}
+	return {"success": true, "completed": true, "job": job, "output_definition": recipe.output.duplicate(true), "output_result": output_result}
 
 
 func _fail_job(job: CraftingJob, reason: String) -> void:

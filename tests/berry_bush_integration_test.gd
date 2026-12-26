@@ -60,6 +60,26 @@ func _run_tests() -> void:
 				generated_any_bush = true
 	_check(not generated_any_bush, "procedural chunk generation does not add extra berry bushes")
 
+	# The world factory must reuse one imported PackedScene for all ten bushes.
+	var cache_state_store: Node = load("res://scripts/world_state_store.gd").new()
+	root.add_child(cache_state_store)
+	var factory = load("res://scripts/world_environment_factory.gd").new()
+	factory.call("configure", cache_state_store)
+	var factory_bushes: Array[Node3D] = []
+	for record in ring:
+		var created := factory.call("create_environment_object", root, record) as Node3D
+		if created != null:
+			factory_bushes.append(created)
+	_check(factory_bushes.size() == 10, "the factory instantiates all ten starting bushes")
+	var factory_diagnostics: Dictionary = factory.call("get_diagnostics")
+	_check(bool(factory_diagnostics.get("berry_bush_scene_loaded", false)), "the factory loads the berry bush scene")
+	_check(int(factory_diagnostics.get("berry_bush_scene_load_count", 0)) == 1, "the factory loads the GLB exactly once for all ten bushes")
+	var factory_clusters_valid := true
+	for created_bush in factory_bushes:
+		if int(created_bush.call("available_count")) != 12:
+			factory_clusters_valid = false
+	_check(factory_clusters_valid, "all factory instances retain their twelve harvestable clusters")
+
 	var bush := _load_bush()
 	_check(bush != null, "the committed Blender berry bush GLB loads")
 	if bush == null:

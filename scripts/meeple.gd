@@ -30,7 +30,7 @@ var crafting_decision_clock := 0.0
 var resting_by_fire := false
 var last_fire_crafting_failure := ""
 const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
-const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 30.0
+const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.

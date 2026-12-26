@@ -197,7 +197,8 @@ func _get_discovered_cells_for_chunk(key: Vector2i) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var indexed_cells: Dictionary = cells_by_chunk.get(key, {})
 	for cell_variant in indexed_cells.values():
-		cells.append(cell_variant as Vector2i)
+		var cell: Vector2i = cell_variant
+		cells.append(cell)
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.x < b.x or (a.x == b.x and a.y < b.y)
 	)

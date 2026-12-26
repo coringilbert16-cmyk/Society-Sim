@@ -121,7 +121,7 @@ func _run_tests() -> void:
 	_check(persistent_tree != null and same_tree == persistent_tree, "tree activation reuses one world-resident instance instead of creating duplicates")
 	perception_index.cache_cell_objects("active_hex_0_0", [parent.get_child(0)])
 	world.call("_unindex_cell_perceivable_objects", "active_hex_0_0")
-	var persistent_tree_remains_indexed: Array[Node3D] = perception_index.get_objects_near(persistent_tree.global_position, 0.5)
+	var persistent_tree_remains_indexed: Array[Node3D] = perception_index.get_objects_near(persistent_tree.position, 0.5)
 	_check(persistent_tree_remains_indexed.has(persistent_tree), "deactivating an ordinary hex does not remove world-resident trees from perception")
 	world.free()
 	parent.free()

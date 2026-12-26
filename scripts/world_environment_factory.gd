@@ -4,6 +4,7 @@ extends RefCounted
 
 const BerryBushScript = preload("res://scripts/berry_bush.gd")
 const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
+const CraftingWorldObjectScript = preload("res://scripts/crafting/crafting_world_object.gd")
 const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
 const TREE_MODEL_PATHS := {
 	"oak": "res://blender/Trees/oak.glb",
@@ -86,6 +87,8 @@ func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 			return _create_tree(parent, object_id, at, record)
 		"rock":
 			return _create_rock(parent, object_id, at, record)
+		"crafting_world_object":
+			return _create_crafting_world_object(parent, record)
 	return null
 
 
@@ -203,3 +206,14 @@ func get_diagnostics() -> Dictionary:
 		"tree_scene_load_count": tree_scene_load_count,
 		"tree_scene_load_counts": tree_scene_load_counts.duplicate(true)
 	}
+
+
+func _create_crafting_world_object(parent: Node3D, record: Dictionary) -> Node3D:
+	var object := Node3D.new()
+	object.set_script(CraftingWorldObjectScript)
+	object.call("setup_from_record", record)
+	if not _restore_object_state(object, str(record.get("id", ""))):
+		object.free()
+		return null
+	parent.add_child(object)
+	return object

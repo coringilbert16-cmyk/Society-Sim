@@ -6,18 +6,10 @@ const BerryBushScript = preload("res://scripts/berry_bush.gd")
 const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
 const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
 const TREE_MODEL_PATHS := {
-	"ancient": "res://blender/Trees/ancient.glb",
-	"autumn": "res://blender/Trees/autumn.glb",
-	"birch": "res://blender/Trees/birch.glb",
-	"cherry": "res://blender/Trees/cherry.glb",
-	"flowering": "res://blender/Trees/flowering.glb",
-	"fruit_tree": "res://blender/Trees/fruit_tree.glb",
 	"oak": "res://blender/Trees/oak.glb",
 	"pine": "res://blender/Trees/pine.glb",
 	"poplar": "res://blender/Trees/poplar.glb",
-	"small_oak": "res://blender/Trees/small_oak.glb",
-	"spruce": "res://blender/Trees/spruce.glb",
-	"willow": "res://blender/Trees/willow.glb"
+	"birch": "res://blender/Trees/birch.glb"
 }
 
 var world_state_store: Node

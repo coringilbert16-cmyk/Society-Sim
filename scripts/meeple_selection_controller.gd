@@ -124,9 +124,9 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	for tab in ["health", "stats", "activity"]:
+	for tab in ["health", "stats", "activity", "inventory"]:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity"}[tab]
+		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory"}[tab]
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_change_hud_tab.bind(tab))
 		tabs.add_child(tab_button)
@@ -176,6 +176,9 @@ func _refresh_meeple_hud() -> void:
 			else:
 				lines.append("%s: %s / 100" % [trait_id.capitalize(), str(value)])
 		hud_content.text = "\n".join(lines)
+	elif active_hud_tab == "inventory":
+		var inventory: Dictionary = profile.get("inventory")
+		hud_content.text = _format_inventory_text(inventory)
 	else:
 		var history: Array = profile.get("activity_history")
 		var lines := PackedStringArray(["RECENT ACTIVITY"])
@@ -193,3 +196,29 @@ func _refresh_meeple_hud() -> void:
 func _update_selected_hud() -> void:
 	if selected_meeple != null and is_instance_valid(selected_meeple) and hud_panel.visible:
 		_refresh_meeple_hud()
+
+
+
+## Formats only items stored in the individual's inventory. Large world objects
+## such as logs and rocks are not represented unless converted into materials.
+func _format_inventory_text(inventory: Dictionary) -> String:
+	var lines := PackedStringArray(["INVENTORY"])
+	var material_ids: Array = inventory.keys()
+	material_ids.sort()
+	var item_count := 0
+	for material_id_variant in material_ids:
+		var material_id := str(material_id_variant)
+		var quantity := int(inventory.get(material_id_variant, 0))
+		if quantity <= 0:
+			continue
+		var display_name := material_id.replace("_", " ").capitalize()
+		match material_id:
+			"plant_fiber": display_name = "Plant Fiber"
+			"berries": display_name = "Berries"
+			"sticks": display_name = "Sticks"
+			"wood": display_name = "Wood"
+		lines.append("%s: %d" % [display_name, quantity])
+		item_count += 1
+	if item_count == 0:
+		lines.append("No items currently carried.")
+	return "\n".join(lines)

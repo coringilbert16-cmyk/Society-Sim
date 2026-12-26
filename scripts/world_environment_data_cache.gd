@@ -29,6 +29,16 @@ func _get_cell_records(cell_id: String) -> Array:
 	return result
 
 
+## Persistent records can be queried on visual discovery without acquiring
+## terrain/resource chunks or changing streaming reference counts.
+func get_persistent_records_for_cell(cell: Vector2i) -> Array[Dictionary]:
+	var cell_id := WorldHexGridScript.cell_id(cell)
+	var result: Array[Dictionary] = []
+	for record_variant in persistent_records_by_cell.get(cell_id, []):
+		result.append(record_variant)
+	return result
+
+
 func acquire_cell(cell: Vector2i, world_seed: int, height_function: Callable) -> Dictionary:
 	var cell_id := WorldHexGridScript.cell_id(cell)
 	if cell_chunk_keys.has(cell_id):

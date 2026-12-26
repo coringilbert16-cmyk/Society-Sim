@@ -1,30 +1,23 @@
 extends SceneTree
 
-const WorldScript = preload("res://scripts/world.gd")
+const TestWorldScript = preload("res://tests/basic_fire_test_world.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 const StateScript = preload("res://scripts/characters/character_state.gd")
 const MeepleScript = preload("res://scripts/meeple.gd")
 const MovementControllerScript = preload("res://scripts/characters/meeple_movement_controller.gd")
 const TraitGeneratorScript = preload("res://scripts/characters/trait_generator.gd")
 const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
-const StateStoreScript = preload("res://scripts/world_state_store.gd")
-const FactoryScript = preload("res://scripts/world_environment_factory.gd")
 
 
 func _initialize() -> void:
-	var failures: Array[String] = []
-	var world := Node3D.new()
-	root.add_child(world)
-	world.set_script(WorldScript)
+	call_deferred("_run_test")
 
-	var state_store: Node = StateStoreScript.new()
-	state_store.name = "WorldStateStore"
-	world.add_child(state_store)
-	world.set("world_state_store", state_store)
-	var factory: RefCounted = FactoryScript.new()
-	factory.set("world_state_store", state_store)
-	world.set("environment_factory", factory)
-	world.call("_setup_crafting")
+
+func _run_test() -> void:
+	var failures: Array[String] = []
+	var world: Node3D = TestWorldScript.new()
+	root.add_child(world)
+	world.call("configure")
 
 	var first_profile: CharacterProfile = ProfileScript.new()
 	first_profile.character_id = "fire_loop_first"
@@ -90,6 +83,7 @@ func _initialize() -> void:
 		for failure in failures:
 			push_error(failure)
 		push_error("%d basic fire loop test(s) failed." % failures.size())
+		quit(1)
 
 
 func _create_test_meeple(world: Node3D, profile: CharacterProfile, at: Vector3) -> Node3D:

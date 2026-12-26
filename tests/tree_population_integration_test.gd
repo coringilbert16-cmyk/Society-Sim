@@ -130,8 +130,8 @@ func _run_tests() -> void:
 	world.environment_factory = factory
 	world.perception_index = perception_index
 	world.environment_data_cache = cache
-	var first_cell_tree_count := world.call("_discover_trees_in_hex", first_cell)
-	var first_cell_tree_count_again := world.call("_discover_trees_in_hex", first_cell)
+	var first_cell_tree_count: int = int(world.call("_discover_trees_in_hex", first_cell))
+	var first_cell_tree_count_again: int = int(world.call("_discover_trees_in_hex", first_cell))
 	var first_cell_tree_id := str(records[0]["id"])
 	var persistent_tree: Node3D = world.persistent_tree_nodes_by_id.get(first_cell_tree_id) as Node3D
 	_check(first_cell_tree_count > 0 and persistent_tree != null, "first visual discovery instantiates trees without requiring hex activation or investigation")

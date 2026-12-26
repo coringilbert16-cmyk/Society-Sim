@@ -35,7 +35,7 @@ func _run_tests() -> void:
 			var block := Vector2i(x, z)
 			var candidate_rng := RandomNumberGenerator.new()
 			candidate_rng.seed = generation._chunk_seed(481516, block, 1401)
-			var candidate_cell := block * generation.BERRY_BUSH_BLOCK_SIZE_HEXES + Vector2i(
+			var candidate_cell: Vector2i = block * generation.BERRY_BUSH_BLOCK_SIZE_HEXES + Vector2i(
 				candidate_rng.randi_range(0, generation.BERRY_BUSH_BLOCK_SIZE_HEXES - 1),
 				candidate_rng.randi_range(0, generation.BERRY_BUSH_BLOCK_SIZE_HEXES - 1)
 			)

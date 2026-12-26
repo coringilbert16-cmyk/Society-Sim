@@ -9,6 +9,8 @@ var _ordered_ids: Array[String] = []
 var _ordered_centers: Array[Vector2i] = []
 var _ordered_index := 0
 var _order_dirty := true
+var last_order_rebuild_usec := 0
+var order_rebuild_count := 0
 
 
 func request(cell: Vector2i, active: bool) -> void:
@@ -60,6 +62,7 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 
 
 func _rebuild_order(meeple_centers: Array[Vector2i]) -> void:
+	var rebuild_started := Time.get_ticks_usec()
 	_ordered_ids.clear()
 	for id_variant in pending.keys():
 		_ordered_ids.append(str(id_variant))
@@ -77,6 +80,8 @@ func _rebuild_order(meeple_centers: Array[Vector2i]) -> void:
 	)
 	_ordered_index = 0
 	_order_dirty = false
+	last_order_rebuild_usec = Time.get_ticks_usec() - rebuild_started
+	order_rebuild_count += 1
 
 
 func _distance_to_centers(cell: Vector2i, centers: Array[Vector2i]) -> int:
@@ -93,3 +98,14 @@ func _clear_order() -> void:
 	_ordered_centers.clear()
 	_ordered_index = 0
 	_order_dirty = true
+
+
+func get_diagnostics() -> Dictionary:
+	return {
+		"pending": pending.size(),
+		"ordered_entries": _ordered_ids.size(),
+		"ordered_index": _ordered_index,
+		"order_dirty": _order_dirty,
+		"last_order_rebuild_usec": last_order_rebuild_usec,
+		"order_rebuild_count": order_rebuild_count
+	}

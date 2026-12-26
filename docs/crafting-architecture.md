@@ -15,6 +15,10 @@ The first milestone establishes the recipe data model and registry. The second m
 - `CraftingRecipeRegistry`: validates and stores recipe resources by stable ID. It rejects invalid definitions and duplicate IDs.
 - `CraftingKnowledge`: records recipe knowledge on an individual profile, including acquisition source and timestamp. It keeps recipe knowledge separate from object/language knowledge.
 - `CraftingEligibilityEvaluator`: performs read-only checks for individual knowledge, ingredient availability, participation mode, method availability, recipe requirements, and placement conditions. It returns structured mandatory failures and optional warnings without consuming or reserving resources.
+- `CraftingJob`: records one job lifecycle, progress, participants, contribution, resource reservation/consumption, output definition, and state history.
+- `CraftingMethod` / `BasicTimedCraftingMethod`: method interface and a minimal elapsed-work implementation for the initial `fire_making` method ID.
+- `CraftingMethodRegistry`: resolves method modules by stable ID.
+- `CraftingJobManager`: owns job transitions, prevents double-allocation through per-profile reservations, consumes ingredients only on completion, and releases reservations on interruption/cancellation.
 - `CharacterProfile.known_recipes`: the persistent per-individual recipe-knowledge record map.
 
 Recipe assets live in `data/recipes/`. GDScript implementations live in `scripts/crafting/`.
@@ -58,4 +62,4 @@ The recipe registry is intentionally separate from individual knowledge: a regis
 
 ## Milestone boundary
 
-This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. The eligibility evaluator accepts a supplied material pool and context so solo inventory and future pooled/cooperative resources use the same checks. It never changes inventory. Experimentation and social learning remain subsequent milestones, along with crafting jobs, cooperative execution, output handling, and persistence of active jobs/world outputs.
+This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. The eligibility evaluator accepts a supplied material pool and context so solo inventory and future pooled/cooperative resources use the same checks. It never changes inventory. The job manager reserves ingredients against concurrent jobs, advances work through a registered method module, consumes materials only on successful completion, and releases reservations when interrupted or cancelled. Completed jobs retain their output definition for a separate output handler; this milestone does not yet create the world object or inventory result. Cooperative execution, output handling, experimentation/social learning, and persistence of active jobs/world outputs remain subsequent milestones.

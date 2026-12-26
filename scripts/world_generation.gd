@@ -11,7 +11,15 @@ const FOREST_REGION_SIZE_HEXES := 18
 const STARTING_CLEARING_RADIUS_METRES := 24.0
 const STARTING_CLEARING_TRANSITION_METRES := 18.0
 const BERRY_BUSH_BLOCK_SIZE_HEXES := 10
-const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
+const ROCK_CLASS_IDS: Array[String] = ["small", "medium", "large", "huge"]
+const ROCK_CLASS_WEIGHTS := {"small": 100.0, "medium": 25.0, "large": 5.0, "huge": 0.5}
+const ROCK_POPULATION_MULTIPLIER := 0.25
+const ROCK_MASS_RANGES := {
+	"small": Vector2(0.5, 3.0),
+	"medium": Vector2(10.0, 20.0),
+	"large": Vector2(75.0, 90.0),
+	"huge": Vector2(400.0, 600.0)
+}
 
 
 static func generate_environment_records(
@@ -25,7 +33,6 @@ static func generate_environment_records(
 	var min_z := origin.y
 	var max_x := min_x + CHUNK_SIZE
 	var max_z := min_z + CHUNK_SIZE
-	_append_records(records, world_seed, chunk_coord, 2, "rock", ROCK_DENSITY, min_x, max_x, min_z, max_z, height_function)
 	return records
 
 
@@ -126,6 +133,71 @@ static func generate_berry_bush_records_for_hex(
 		"type": "berry_bush",
 		"position": Vector3(x, float(height_function.call(x, z)), z),
 		"scale": rng.randf_range(0.85, 1.15),
+		"rotation": rng.randf_range(0.0, TAU)
+	})
+	return records
+
+
+## Rocks are discovered per hex like berry bushes, but are not excluded from
+## the starting clearing. Total rock population is 25% of the previous
+## frequency; size-class proportions remain unchanged, with small rocks commonest.
+static func generate_rock_records_for_hex(
+	world_seed: int,
+	cell: Vector2i,
+	height_function: Callable
+) -> Array[Dictionary]:
+	var block_size := BERRY_BUSH_BLOCK_SIZE_HEXES
+	var block := Vector2i(
+		floori(float(cell.x) / float(block_size)),
+		floori(float(cell.y) / float(block_size))
+	)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _chunk_seed(world_seed, block, 1401)
+	var target_cell := block * block_size + Vector2i(
+		rng.randi_range(0, block_size - 1),
+		rng.randi_range(0, block_size - 1)
+	)
+	var records: Array[Dictionary] = []
+	if cell != target_cell:
+		return records
+	var region := Vector2i(
+		floori(float(block.x) / 6.0),
+		floori(float(block.y) / 6.0)
+	)
+	var region_rng := RandomNumberGenerator.new()
+	region_rng.seed = _chunk_seed(world_seed, region, 1407)
+	var small_rock_equivalent_chance := region_rng.randf_range(0.16, 0.42)
+	var total_weight := 0.0
+	for class_id in ROCK_CLASS_IDS:
+		total_weight += float(ROCK_CLASS_WEIGHTS[class_id])
+	var total_rock_chance := small_rock_equivalent_chance * total_weight / float(ROCK_CLASS_WEIGHTS["small"]) * ROCK_POPULATION_MULTIPLIER
+	if rng.randf() >= total_rock_chance:
+		return records
+	var class_roll := rng.randf() * total_weight
+	var rock_class := "small"
+	for candidate_class in ROCK_CLASS_IDS:
+		class_roll -= float(ROCK_CLASS_WEIGHTS[candidate_class])
+		if class_roll < 0.0:
+			rock_class = candidate_class
+			break
+	var mass_range: Vector2 = ROCK_MASS_RANGES[rock_class]
+	var mass_kg := rng.randf_range(mass_range.x, mass_range.y)
+	var model_variant := rng.randi_range(1, 10)
+	var center := WorldHexGridScript.cell_center(cell)
+	var angle := rng.randf_range(0.0, TAU)
+	var radius := rng.randf_range(0.0, 0.035)
+	var x := center.x + cos(angle) * radius
+	var z := center.y + sin(angle) * radius
+	records.append({
+		"id": "rock_%d_%d" % [cell.x, cell.y],
+		"type": "rock",
+		"rock_class": rock_class,
+		"rock_model": "rock_%02d_%s" % [model_variant, rock_class],
+		"mass_kg": mass_kg,
+		"required_combined_force": mass_kg / 15.0,
+		"inventory_eligible": rock_class == "small",
+		"position": Vector3(x, float(height_function.call(x, z)), z),
+		"scale": rng.randf_range(0.9, 1.1),
 		"rotation": rng.randf_range(0.0, TAU)
 	})
 	return records

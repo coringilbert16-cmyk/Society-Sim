@@ -43,6 +43,7 @@ var starting_berry_bush_nodes: Array[Node3D] = []
 var starting_tree_nodes: Array[Node3D] = []
 var persistent_tree_nodes_by_id: Dictionary = {}
 var persistent_berry_bush_nodes_by_id: Dictionary = {}
+var persistent_rock_nodes_by_id: Dictionary = {}
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
 var runtime_diagnostic_clock := 0.0
@@ -256,6 +257,7 @@ func _update_hex_visibility() -> void:
 		_set_hex_terrain(cell, cell_state != "active")
 		_discover_trees_in_hex(cell)
 		_discover_berry_bushes_in_hex(cell)
+		_discover_rocks_in_hex(cell)
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
@@ -375,6 +377,43 @@ func _discover_berry_bushes_in_hex(cell: Vector2i) -> int:
 	return created_or_reused
 
 
+func _get_or_create_persistent_rock(record: Dictionary) -> Node3D:
+	var object_id := str(record.get("id", ""))
+	if object_id.is_empty():
+		return null
+	var existing: Variant = persistent_rock_nodes_by_id.get(object_id)
+	if is_instance_valid(existing):
+		return existing as Node3D
+	var rock := create_environment_object(self, record)
+	if rock == null:
+		return null
+	persistent_rock_nodes_by_id[object_id] = rock
+	if perception_index != null:
+		perception_index.call("track_cell_object", "__persistent_rocks__", rock)
+	return rock
+
+
+## Rocks are created on first visual discovery and remain world-resident,
+## matching the persistence lifecycle used by berry bushes and trees.
+func _discover_rocks_in_hex(cell: Vector2i) -> int:
+	if environment_data_cache == null:
+		return 0
+	var records: Array = environment_data_cache.call(
+		"get_or_generate_rock_records_for_cell",
+		cell,
+		WORLD_SEED,
+		Callable(self, "get_terrain_height")
+	)
+	var created_or_reused := 0
+	for record_variant in records:
+		var record: Dictionary = record_variant
+		if str(record.get("type", "")) != "rock":
+			continue
+		if _get_or_create_persistent_rock(record) != null:
+			created_or_reused += 1
+	return created_or_reused
+
+
 func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
 	var object_id := str(record.get("id", ""))
 	if object_id.is_empty():
@@ -469,6 +508,9 @@ func _remember_hex(cell: Vector2i) -> void:
 	for tree in starting_tree_nodes:
 		if is_instance_valid(tree) and WorldHexGridScript.world_to_hex(tree.global_position) == cell:
 			persist_object_state(tree)
+	for rock in persistent_rock_nodes_by_id.values():
+		if is_instance_valid(rock) and WorldHexGridScript.world_to_hex(rock.global_position) == cell:
+			persist_object_state(rock)
 	_record_performance_sample("stream_state_persistence", Time.get_ticks_usec() - persistence_started)
 	var cleanup_started := Time.get_ticks_usec()
 	for object_variant in live_objects:

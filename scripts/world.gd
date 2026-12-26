@@ -304,18 +304,29 @@ func _activate_hex(cell: Vector2i) -> void:
 		return
 	var live_objects: Array[Node3D] = []
 	cell_object_nodes[cell_id] = live_objects
+	var cache_started := Time.get_ticks_usec()
 	var data_result: Dictionary = environment_data_cache.call(
 		"acquire_cell", cell, WORLD_SEED, Callable(self, "get_terrain_height")
 	)
+	_record_performance_sample("stream_cache_acquire", Time.get_ticks_usec() - cache_started)
 	var chunk_coordinates: Array[Vector2i] = data_result["chunk_coordinates"]
 	var activation_records: Array = data_result.get("records", []).duplicate()
+	var creation_started := Time.get_ticks_usec()
 	for record_variant in activation_records:
 		var record: Dictionary = record_variant
 		var object := create_environment_object(self, record)
 		if object != null:
 			live_objects.append(object)
-	_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
+	_record_performance_sample("stream_object_creation", Time.get_ticks_usec() - creation_started)
+	var dynamic_started := Time.get_ticks_usec()
+	var restored_dynamic_count := _restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
+	_record_performance_sample("stream_dynamic_restore", Time.get_ticks_usec() - dynamic_started)
+	var index_started := Time.get_ticks_usec()
 	_cache_cell_perceivable_objects(cell_id, live_objects)
+	_record_performance_sample("stream_perception_index", Time.get_ticks_usec() - index_started)
+	performance_metrics["stream_last_activation_objects"] = live_objects.size()
+	performance_metrics["stream_last_activation_records"] = activation_records.size()
+	performance_metrics["stream_last_dynamic_restored"] = restored_dynamic_count
 
 
 func _create_initial_berry_bush_records() -> void:
@@ -351,7 +362,8 @@ func get_environment_cache_diagnostics() -> Dictionary:
 	return environment_data_cache.call("get_diagnostics")
 
 
-func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[Vector2i], live_objects: Array[Node3D]) -> void:
+func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[Vector2i], live_objects: Array[Node3D]) -> int:
+	var restored_count := 0
 	for chunk_coordinate in chunk_coordinates:
 		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
 		for record in records:
@@ -363,13 +375,18 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[
 			)
 			if pickup != null:
 				live_objects.append(pickup)
+				restored_count += 1
+	return restored_count
 
 
 func _remember_hex(cell: Vector2i) -> void:
 	var cell_id := WorldHexGridScript.cell_id(cell)
 	var live_objects: Array = cell_object_nodes.get(cell_id, [])
 	if not live_objects.is_empty():
+		var vision_clear_started := Time.get_ticks_usec()
 		clear_vision_references()
+		_record_performance_sample("stream_vision_clear", Time.get_ticks_usec() - vision_clear_started)
+	var persistence_started := Time.get_ticks_usec()
 	for object_variant in live_objects:
 		# A cell may retain references after another system queues an object for deletion.
 		# Validate the Variant before casting it to a Node3D.
@@ -388,11 +405,21 @@ func _remember_hex(cell: Vector2i) -> void:
 				for child in object.find_children("*", "Node3D", true, false):
 					if child is Node3D and child.has_meta("discovery_instance_id"):
 						persist_object_state(child)
-		object.queue_free()
+	_record_performance_sample("stream_state_persistence", Time.get_ticks_usec() - persistence_started)
+	var cleanup_started := Time.get_ticks_usec()
+	for object_variant in live_objects:
+		if is_instance_valid(object_variant) and object_variant is Node3D:
+			(object_variant as Node3D).queue_free()
 	cell_object_nodes.erase(cell_id)
+	_record_performance_sample("stream_node_cleanup", Time.get_ticks_usec() - cleanup_started)
+	var unindex_started := Time.get_ticks_usec()
 	_unindex_cell_perceivable_objects(cell_id)
+	_record_performance_sample("stream_perception_unindex", Time.get_ticks_usec() - unindex_started)
+	var release_started := Time.get_ticks_usec()
 	environment_data_cache.call("release_cell", cell_id)
+	_record_performance_sample("stream_cache_release", Time.get_ticks_usec() - release_started)
 	_set_hex_terrain(cell, true)
+	performance_metrics["stream_last_deactivation_objects"] = live_objects.size()
 
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
@@ -520,7 +547,9 @@ func _update_runtime_diagnostic_overlay() -> void:
 	var timing_data: Dictionary = diagnostics.get("timings", {})
 	var visibility_data: Dictionary = timing_data.get("visibility_reconciliation", {})
 	var streaming_data: Dictionary = timing_data.get("streaming_work", {})
-	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f" % [
+	var scheduler_data: Dictionary = diagnostics.get("streaming_scheduler", {})
+	var queue_data: Dictionary = scheduler_data.get("queue_diagnostics", {})
+	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f q_pending=%d q_processed=%d q_pop_ms=%.2f q_sort_ms=%.2f handler_ms=%.2f handler_max_ms=%.2f act_cache_ms=%.2f act_create_ms=%.2f act_dynamic_ms=%.2f act_index_ms=%.2f deact_vision_ms=%.2f deact_persist_ms=%.2f deact_cleanup_ms=%.2f deact_unindex_ms=%.2f deact_release_ms=%.2f last_objects=%d last_dynamic=%d" % [
 		Time.get_ticks_msec() / 1000.0,
 		Engine.get_frames_per_second(),
 		get_tree().get_node_count(),
@@ -537,7 +566,24 @@ func _update_runtime_diagnostic_overlay() -> void:
 		int(diagnostics.get("active_terrain_batches", 0)),
 		int(renderer_data.get("loaded_chunks", 0)),
 		float(visibility_data.get("last_usec", 0)) / 1000.0,
-		float(streaming_data.get("last_usec", 0)) / 1000.0
+		float(streaming_data.get("last_usec", 0)) / 1000.0,
+		int(scheduler_data.get("remaining", 0)),
+		int(scheduler_data.get("processed", 0)),
+		float(scheduler_data.get("queue_pop_usec", 0)) / 1000.0,
+		float(queue_data.get("last_order_rebuild_usec", 0)) / 1000.0,
+		float(scheduler_data.get("handler_usec", 0)) / 1000.0,
+		float(scheduler_data.get("maximum_handler_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_cache_acquire", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_object_creation", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_dynamic_restore", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_perception_index", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_vision_clear", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_state_persistence", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_node_cleanup", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_perception_unindex", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("stream_cache_release", {}).get("last_usec", 0)) / 1000.0,
+		int(performance_metrics.get("stream_last_activation_objects", 0)) + int(performance_metrics.get("stream_last_deactivation_objects", 0)),
+		int(performance_metrics.get("stream_last_dynamic_restored", 0))
 	]
 	diagnostic_label.text = "%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, first_position, camera_state]
 	print(snapshot)

@@ -20,15 +20,13 @@ jobs:
         run: godot --headless --editor --path . --import --quit
       - name: Run discovery and resource tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/headless_discovery_resources.gd
-
+      - name: Run crafting architecture tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_architecture_test.gd
       - name: Run berry bush integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
-
       - name: Run tree population integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/tree_population_integration_test.gd
-
       - name: Run terrain renderer prototype tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/terrain_renderer_prototype_test.gd
-
       - name: Run live terrain renderer tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/live_terrain_renderer_test.gd

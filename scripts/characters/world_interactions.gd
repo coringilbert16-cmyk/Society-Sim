@@ -97,6 +97,8 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id())),
 		"resources": released
 	})
+	if type_id == "berry_bush" and world != null and world.has_method("remove_world_object"):
+		world.call("remove_world_object", object)
 	object.queue_free()
 	return true
 

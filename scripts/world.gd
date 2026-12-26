@@ -41,6 +41,7 @@ var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
 var starting_berry_bush_nodes: Array[Node3D] = []
 var starting_tree_nodes: Array[Node3D] = []
+var persistent_tree_nodes_by_id: Dictionary = {}
 var starting_tree_record_count := 0
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
@@ -321,6 +322,7 @@ func _activate_hex(cell: Vector2i) -> void:
 		# persistent placement records remain in the cache but must not create
 		# duplicate instances when a hex becomes active.
 		if str(record.get("type", "")) == "tree":
+			_get_or_create_persistent_tree(record)
 			continue
 		var object := create_environment_object(self, record)
 		if object != null:
@@ -379,23 +381,33 @@ func _create_initial_tree_records() -> void:
 		center,
 		Callable(self, "get_terrain_height")
 	)
+	environment_data_cache.call("register_persistent_records", records)
 	starting_tree_record_count = records.size()
-	for record in records:
-		var tree := create_environment_object(self, record)
-		if tree != null:
-			starting_tree_nodes.append(tree)
-	# Trees have their own permanent index owner, separate from active hexes.
-	# Ordinary hex deactivation can unindex its rocks and pickups without
-	# removing these trees from Meeple perception or the scene.
-	_cache_cell_perceivable_objects("__persistent_starting_trees__", starting_tree_nodes)
-	print("STARTING_TREES registered=%d live=%d models=%d per_model=%d radius_m=%.1f center=%s" % [
+	print("STARTING_TREES registered=%d models=%d per_model=%d radius_m=%.1f center=%s" % [
 		starting_tree_record_count,
-		starting_tree_nodes.size(),
 		WorldGenerationScript.TREE_MODEL_IDS.size(),
 		WorldGenerationScript.TREES_PER_MODEL,
 		WorldGenerationScript.STARTING_TREE_POPULATION_RADIUS_METRES,
 		str(center)
 	])
+
+func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
+	var object_id := str(record.get("id", ""))
+	if object_id.is_empty():
+		return null
+	var existing: Variant = persistent_tree_nodes_by_id.get(object_id)
+	if is_instance_valid(existing):
+		return existing as Node3D
+	var tree := create_environment_object(self, record)
+	if tree == null:
+		return null
+	starting_tree_nodes.append(tree)
+	persistent_tree_nodes_by_id[object_id] = tree
+	# Index each tree once under a permanent owner, never under its streamed hex.
+	if perception_index != null:
+		perception_index.call("track_cell_object", "__persistent_starting_trees__", tree)
+	return tree
+
 
 func get_environment_cache_diagnostics() -> Dictionary:
 	if environment_data_cache == null:

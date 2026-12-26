@@ -144,7 +144,7 @@ void fragment() {
 			+ texture(rock_texture, uv_y).rgb * blend_weights.y
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
-	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness;
+	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * vertex_tint.a;
 	ROUGHNESS = 1.0;
 }
 """

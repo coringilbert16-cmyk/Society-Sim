@@ -125,8 +125,13 @@ func finish_chunk() -> ArrayMesh:
 	return result
 
 
-func build_chunk(cells: Array[Vector2i], sampler: Callable, lod_step: int = 1) -> ArrayMesh:
-	begin_chunk(cells, sampler, lod_step)
+func build_chunk(
+	cells: Array[Vector2i],
+	sampler: Callable,
+	lod_step: int = 1,
+	state_provider: Callable = Callable()
+) -> ArrayMesh:
+	begin_chunk(cells, sampler, lod_step, state_provider)
 	while not process_chunk_step(1000000000):
 		pass
 	return finish_chunk()

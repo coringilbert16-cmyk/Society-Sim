@@ -43,7 +43,7 @@ func _run_test() -> void:
 		var partial_results: Array[Dictionary] = manager.call("advance_all", 1.0)
 		_check(not partial_results.is_empty() and not bool(partial_results[0].get("completed", true)), "campfire construction remains in progress after one second", failures)
 		_check(job.state == "in_progress" and is_equal_approx(job.progress_seconds, 2.0), "construction progress accumulates over elapsed time instead of completing instantly", failures)
-		_check(get_tree().get_nodes_in_group("campfire").is_empty(), "no lit campfire appears before construction finishes", failures)
+		_check(world.get_tree().get_nodes_in_group("campfire").is_empty(), "no lit campfire appears before construction finishes", failures)
 		var results: Array[Dictionary] = manager.call("advance_all", 7.0)
 		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the shared job completes only after several seconds of work", failures)
 		_check(job.state == "completed", "campfire crafting reaches the completed state", failures)

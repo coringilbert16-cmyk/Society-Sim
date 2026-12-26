@@ -170,9 +170,16 @@ void fragment() {
 ## Unknown cells are absent from cell_states and therefore cannot be rendered.
 func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 	var cell_id := GRID.cell_id(cell)
-	if cell_states.has(cell_id) and bool(cell_states[cell_id].get("remembered", false)) == remembered:
+	var is_new_cell := not cell_states.has(cell_id)
+	if not is_new_cell and bool(cell_states[cell_id].get("remembered", false)) == remembered:
 		return
 	cell_states[cell_id] = {"cell": cell, "remembered": remembered}
+	# Active/Remembered is presentation state, not terrain geometry. The base
+	# mesh keeps remembered alpha; the shared shader brightens cells currently
+	# inside a Meeple's vision cone or 5 m light footprint. Only first discovery
+	# adds geometry and therefore dirties the containing chunk.
+	if not is_new_cell:
+		return
 	var chunk_key := _cell_chunk_key(cell)
 	if not cells_by_chunk.has(chunk_key):
 		cells_by_chunk[chunk_key] = {}
@@ -184,6 +191,12 @@ func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 func is_cell_remembered(cell: Vector2i) -> bool:
 	var state: Dictionary = cell_states.get(GRID.cell_id(cell), {})
 	return bool(state.get("remembered", false))
+
+
+func _render_base_cell_as_remembered(_cell: Vector2i) -> bool:
+	# Observation brightness is evaluated dynamically by the terrain shader.
+	# Keeping a stable dim base avoids rebuilding terrain for state transitions.
+	return true
 
 
 func _cell_chunk_key(cell: Vector2i) -> Vector2i:
@@ -318,7 +331,7 @@ func _start_chunk_build(key: Vector2i) -> void:
 	active_chunk_lod_step = 1
 	active_chunk_version = int(chunk_versions.get(key, 0))
 	chunk_build_active = true
-	builder.begin_chunk(cells, height_sampler, 1, Callable(self, "is_cell_remembered"))
+	builder.begin_chunk(cells, height_sampler, 1, Callable(self, "_render_base_cell_as_remembered"))
 
 
 func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:

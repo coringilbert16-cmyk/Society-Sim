@@ -33,7 +33,6 @@ func _initialize() -> void:
 	restored_manager.configure(recipes, EvaluatorScript.new(), methods)
 	var profile_lookup: Dictionary = {}
 	profile_lookup[profile.character_id] = profile
-	print("SNAPSHOT TEST: restore active job")
 	var restore_result: Dictionary = restored_manager.restore_persistence_snapshot(snapshot, profile_lookup)
 	_check(bool(restore_result.get("success", false)) and int(restore_result.get("restored_count", 0)) == 1, "job snapshot restores with participant profile references", failures)
 	var restored_job: CraftingJob = restored_manager.get_job(original_job.job_id)
@@ -42,14 +41,12 @@ func _initialize() -> void:
 	_check(restored_manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "restored job rebuilds ingredient reservations", failures)
 	var competing: Dictionary = restored_manager.start_job(profile, recipes.get_recipe("primitive_campfire"))
 	_check(not bool(competing.get("success", true)), "restored reservations still prevent double allocation", failures)
-	print("SNAPSHOT TEST: continue restored job")
 	var completed: Dictionary = restored_manager.advance_job(restored_job.job_id, 10.0)
 	_check(bool(completed.get("success", false)) and bool(completed.get("completed", false)), "restored job can continue and complete", failures)
 	_check(profile.inventory.is_empty(), "restored job consumes its reserved ingredients exactly once", failures)
 
 	var missing_profile_manager: CraftingJobManager = JobManagerScript.new()
 	missing_profile_manager.configure(recipes, EvaluatorScript.new(), methods)
-	print("SNAPSHOT TEST: missing participant restore")
 	var missing_profile_result: Dictionary = missing_profile_manager.restore_persistence_snapshot(snapshot, {})
 	_check(not bool(missing_profile_result.get("success", true)), "snapshot restore reports missing participant profiles", failures)
 	var failed_restored_job: CraftingJob = missing_profile_manager.get_job(original_job.job_id)

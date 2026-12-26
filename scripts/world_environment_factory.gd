@@ -15,11 +15,27 @@ var berry_bush_scene_load_count := 0
 func configure(state_store: Node) -> void:
 	world_state_store = state_store
 	environment_library = WorldEnvironmentLibraryScript.new()
-	# Load the imported scene once; every bush reuses this PackedScene.
-	berry_bush_scene = load("res://blender/berry_bush.glb") as PackedScene
-	berry_bush_scene_load_count = 1 if berry_bush_scene != null else 0
-	if berry_bush_scene == null:
-		push_error("Could not load berry bush PackedScene from res://blender/berry_bush.glb.")
+	# GLB is read through Godot's GLTFDocument importer, then packed once.
+	# This preserves the existing raw-GLB loading path while avoiding a parse
+	# and scene-generation pass for every individual bush.
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var parse_error: Error = gltf_document.append_from_file("res://blender/berry_bush.glb", gltf_state)
+	if parse_error != OK:
+		push_error("Could not load berry bush model (GLTF error %d)." % parse_error)
+		return
+	var source_scene := gltf_document.generate_scene(gltf_state) as Node3D
+	if source_scene == null:
+		push_error("Berry bush GLB did not generate a Node3D scene.")
+		return
+	berry_bush_scene = PackedScene.new()
+	var pack_error := berry_bush_scene.pack(source_scene)
+	source_scene.free()
+	if pack_error != OK:
+		berry_bush_scene = null
+		push_error("Could not cache berry bush PackedScene (pack error %d)." % pack_error)
+		return
+	berry_bush_scene_load_count = 1
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:

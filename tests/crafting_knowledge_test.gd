@@ -36,7 +36,6 @@ func _initialize() -> void:
 	var spawned_profile: CharacterProfile = ProfileScript.new()
 	spawned_profile.character_id = "spawned_meeple"
 	world.call("initialize_meeple_crafting_knowledge", spawned_profile)
-	var spawned_known_ids: PackedStringArray = spawned_profile.known_recipes.keys()
 	_check(spawned_profile.known_recipes.has("primitive_campfire"), "world initialization grants innate campfire knowledge to each spawned Meeple profile", failures)
 	world.free()
 	var uninformed: CharacterProfile = ProfileScript.new()

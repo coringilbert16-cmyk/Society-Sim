@@ -36,10 +36,6 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_output_handlers_test.gd
       - name: Run crafting world output persistence tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_world_output_persistence_test.gd
-      - name: Run crafting output handler tests
-        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_output_handlers_test.gd
-      - name: Run crafting world output persistence tests
-        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_world_output_persistence_test.gd
       - name: Run berry bush integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
       - name: Run tree population integration tests

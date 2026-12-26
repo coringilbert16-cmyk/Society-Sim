@@ -62,7 +62,8 @@ func record_object_state(object: Node3D) -> void:
 		"position": object.position,
 		"rotation": object.rotation,
 		"break_stage": str(object.get_meta("break_stage", "")),
-		"berries_remaining": int(object.get("berries_remaining")) if object.has_method("harvest") else -1,
+		"berries_remaining": int(object.get("berries_remaining")) if object.has_method("harvest") and object.has_method("get_harvest_state") == false else -1,
+		"berry_bush_state": object.call("get_harvest_state") if object.has_method("get_harvest_state") else {},
 		"observation_data": object.get_meta("observation_data", {})
 	}
 	object_states[object_id] = state
@@ -95,8 +96,11 @@ func apply_object_state(object: Node3D, object_id: String) -> bool:
 	if not break_stage.is_empty():
 		object.set_meta("break_stage", break_stage)
 	var berries_remaining := int(state.get("berries_remaining", -1))
-	if berries_remaining >= 0 and object.has_method("harvest"):
+	if berries_remaining >= 0 and object.has_method("harvest") and object.has_method("set"):
 		object.set("berries_remaining", berries_remaining)
+	var berry_bush_state: Dictionary = state.get("berry_bush_state", {})
+	if not berry_bush_state.is_empty() and object.has_method("restore_harvest_state"):
+		object.call("restore_harvest_state", berry_bush_state)
 	object.set_meta("observation_data", state.get("observation_data", object.get_meta("observation_data", {})))
 	return true
 

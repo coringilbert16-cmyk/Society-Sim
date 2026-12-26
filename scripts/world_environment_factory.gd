@@ -30,22 +30,44 @@ func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 
 
 func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3D:
-	var bush := Node3D.new()
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var parse_error: Error = gltf_document.append_from_file("res://blender/berry_bush.glb", gltf_state)
+	if parse_error != OK:
+		push_error("Could not load berry bush model (GLTF error %d)." % parse_error)
+		return null
+	var bush := gltf_document.generate_scene(gltf_state) as Node3D
+	if bush == null:
+		push_error("Berry bush GLB did not generate a Node3D scene.")
+		return null
+
 	bush.set_script(BerryBushScript)
-	bush.set("berries_remaining", 9)
 	bush.name = object_id
 	bush.set_meta("object_type_id", "berry_bush")
 	bush.set_meta("discovery_instance_id", object_id)
-	bush.set_meta("observation_data", {"visible_form": "A leafy shrub bearing small red fruits", "visual_hints": ["leafy", "woody"]})
+	bush.set_meta("observation_data", {"visible_form": "A faceted leafy shrub bearing clusters of red berries", "visual_hints": ["leafy", "woody", "red fruit"]})
 	bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
 	bush.set_meta("break_stage", "intact")
 	bush.position = at
-	if not _restore_object_state(bush, object_id):
-		bush.free()
-		return null
+
+	var clusters := bush.find_children("BerryCluster_*", "MeshInstance3D", true, false)
+	for cluster_variant in clusters:
+		var cluster := cluster_variant as MeshInstance3D
+		if cluster == null:
+			continue
+		var cluster_id := "%s_%s" % [object_id, cluster.name]
+		cluster.set_meta("object_type_id", "berry")
+		cluster.set_meta("discovery_instance_id", cluster_id)
+		cluster.set_meta("observation_data", {"visible_form": "A ripe cluster of small red berries", "visual_hints": ["small", "red", "fruit_like"]})
+		cluster.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
+		cluster.set_meta("resource_material_id", "berries")
+		cluster.add_to_group("perceivable")
+
 	bush.add_to_group("perceivable")
 	parent.add_child(bush)
-	_add_voxel_bush(bush)
+	if not _restore_object_state(bush, object_id):
+		bush.queue_free()
+		return null
 	return bush
 
 
@@ -90,31 +112,6 @@ func _create_rock(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 	rock.add_to_group("perceivable")
 	parent.add_child(rock)
 	return rock
-
-
-func _add_voxel_bush(parent: Node3D) -> void:
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.mesh = environment_library.call("get_bush_mesh")
-	mesh_instance.material_override = environment_library.call("get_voxel_material")
-	parent.add_child(mesh_instance)
-	var berry_material: Material = environment_library.call("get_berry_material")
-	for berry_index in range(9):
-		var angle := float(berry_index) * TAU / 9.0
-		var berry := MeshInstance3D.new()
-		berry.name = "Berry_%02d" % (berry_index + 1)
-		berry.add_to_group("perceivable")
-		berry.set_meta("object_type_id", "berry")
-		berry.set_meta("discovery_instance_id", "%s_berry_%02d" % [str(parent.get_meta("discovery_instance_id")), berry_index + 1])
-		berry.set_meta("observation_data", {"visible_form": "A small red spherical fruit", "visual_hints": ["small", "red", "fruit_like"]})
-		berry.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
-		berry.set_meta("resource_material_id", "berries")
-		berry.mesh = environment_library.call("get_berry_mesh")
-		berry.material_override = berry_material
-		berry.position = Vector3(cos(angle) * 0.62, 0.48 + float(berry_index % 3) * 0.28, sin(angle) * 0.62)
-		if not _restore_object_state(berry, str(berry.get_meta("discovery_instance_id"))):
-			berry.free()
-			continue
-		parent.add_child(berry)
 
 
 func instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:

@@ -78,6 +78,43 @@ func request_crafting_job(recipe_id: String, context: Dictionary = {}) -> Dictio
 	return result
 
 
+
+func join_crafting_job(job_id: String, context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("join_crafting_job"):
+		return {"success": false, "error": "Crafting participation is unavailable in this world."}
+	var result: Dictionary = world.call("join_crafting_job", character_profile, job_id, context)
+	if bool(result.get("success", false)):
+		_record_activity("Joined crafting job")
+	return result
+
+
+func leave_crafting_job(job_id: String, reason: String = "Participant left") -> bool:
+	if world == null or character_profile == null or not world.has_method("leave_crafting_job"):
+		return false
+	var left := bool(world.call("leave_crafting_job", character_profile, job_id, reason))
+	if left:
+		_record_activity("Left crafting job")
+	return left
+
+
+func interrupt_crafting_job(job_id: String, reason: String = "Participant interrupted") -> bool:
+	if world == null or character_profile == null or not world.has_method("interrupt_crafting_job_participant"):
+		return false
+	var interrupted := bool(world.call("interrupt_crafting_job_participant", character_profile, job_id, reason))
+	if interrupted:
+		_record_activity("Interrupted crafting work")
+	return interrupted
+
+
+func resume_crafting_job_participation(job_id: String, context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("resume_crafting_job_participant"):
+		return {"success": false, "error": "Crafting participation is unavailable in this world."}
+	var result: Dictionary = world.call("resume_crafting_job_participant", character_profile, job_id, context)
+	if bool(result.get("success", false)):
+		_record_activity("Resumed crafting work")
+	return result
+
+
 func play_action_animation(action: String) -> void:
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)

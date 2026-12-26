@@ -101,7 +101,7 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 	bush.set_meta("object_type_id", "berry_bush")
 	bush.set_meta("discovery_instance_id", object_id)
 	bush.set_meta("observation_data", {"visible_form": "A faceted leafy shrub bearing clusters of red berries", "visual_hints": ["leafy", "woody", "red fruit"]})
-	bush.set_meta("break_yields", {"plant_fiber": 2, "sticks": 3})
+	bush.set_meta("break_yields", {"sticks": 3, "plant_fiber": 5})
 	bush.set_meta("break_stage", "intact")
 	bush.position = at
 	var clusters := bush.find_children("BerryCluster_*", "MeshInstance3D", true, false)

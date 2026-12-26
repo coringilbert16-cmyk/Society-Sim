@@ -19,6 +19,9 @@ const CraftingEligibilityEvaluatorScript = preload("res://scripts/crafting/craft
 const CraftingMethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
 const BasicTimedCraftingMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
 const CraftingJobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
+const CraftingOutputHandlerRegistryScript = preload("res://scripts/crafting/crafting_output_handler_registry.gd")
+const CraftingInventoryOutputHandlerScript = preload("res://scripts/crafting/crafting_inventory_output_handler.gd")
+const CraftingWorldObjectOutputHandlerScript = preload("res://scripts/crafting/crafting_world_object_output_handler.gd")
 const WORLD_SEED := 481516
 
 
@@ -32,6 +35,7 @@ var crafting_recipe_registry: RefCounted
 var crafting_knowledge: RefCounted
 var crafting_method_registry: RefCounted
 var crafting_job_manager: RefCounted
+var crafting_output_handler_registry: RefCounted
 var world_camera: Camera3D
 var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
@@ -92,8 +96,11 @@ func _setup_crafting() -> void:
 	crafting_method_registry = CraftingMethodRegistryScript.new()
 	var fire_making_method: RefCounted = BasicTimedCraftingMethodScript.new()
 	crafting_method_registry.call("register_method", fire_making_method)
+	crafting_output_handler_registry = CraftingOutputHandlerRegistryScript.new()
+	crafting_output_handler_registry.call("register_handler", CraftingInventoryOutputHandlerScript.new())
+	crafting_output_handler_registry.call("register_handler", CraftingWorldObjectOutputHandlerScript.new())
 	crafting_job_manager = CraftingJobManagerScript.new()
-	crafting_job_manager.call("configure", crafting_recipe_registry, CraftingEligibilityEvaluatorScript.new(), crafting_method_registry)
+	crafting_job_manager.call("configure", crafting_recipe_registry, CraftingEligibilityEvaluatorScript.new(), crafting_method_registry, crafting_output_handler_registry, self)
 
 
 ## Applies recipe definitions marked as universal starting knowledge to one individual.
@@ -113,7 +120,35 @@ func request_crafting_job(profile: CharacterProfile, recipe_id: String, context:
 	var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", recipe_id) as CraftingRecipe
 	if recipe == null:
 		return {"success": false, "error": "Unknown recipe ID: %s" % recipe_id}
-	return crafting_job_manager.call("start_job", profile, recipe, context)
+	var job_context := context.duplicate(true)
+	var placement: Dictionary = job_context.get("placement", {})
+	if not placement.has("position"):
+		placement["position"] = _get_profile_world_position(profile)
+	job_context["placement"] = placement
+	return crafting_job_manager.call("start_job", profile, recipe, job_context)
+
+
+func create_persistent_crafting_world_object(output_id: String, position: Vector3, configuration: Dictionary = {}) -> String:
+	if world_state_store == null or environment_factory == null:
+		return ""
+	var record: Dictionary = world_state_store.call("create_persistent_world_object", output_id, position, configuration)
+	if record.is_empty():
+		return ""
+	var object := create_environment_object(self, record)
+	if object == null:
+		world_state_store.call("remove_persistent_world_object", str(record.get("id", "")))
+		return ""
+	_track_cell_object(WorldHexGridScript.world_to_hex(position), object)
+	return str(record.get("id", ""))
+
+
+func _get_profile_world_position(profile: CharacterProfile) -> Vector3:
+	if profile == null or not is_inside_tree():
+		return Vector3.ZERO
+	for meeple in get_tree().get_nodes_in_group("meeple"):
+		if meeple is Node and meeple.get("character_profile") == profile:
+			return (meeple as Node3D).global_position
+	return Vector3.ZERO
 
 
 func get_crafting_job(job_id: String) -> CraftingJob:
@@ -510,6 +545,15 @@ func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[
 			)
 			if pickup != null:
 				live_objects.append(pickup)
+				restored_count += 1
+		var persistent_records: Array[Dictionary] = world_state_store.call("get_persistent_world_objects_for_chunk", chunk_coordinate)
+		for persistent_record in persistent_records:
+			var persistent_position: Vector3 = persistent_record.get("position", Vector3.ZERO)
+			if WorldHexGridScript.world_to_hex(persistent_position) != cell:
+				continue
+			var persistent_object := create_environment_object(self, persistent_record)
+			if persistent_object != null:
+				live_objects.append(persistent_object)
 				restored_count += 1
 	return restored_count
 

@@ -107,6 +107,45 @@ func initialize_meeple_crafting_knowledge(profile: CharacterProfile) -> void:
 			crafting_knowledge.call("grant_recipe", profile, recipe.recipe_id, recipe.initial_knowledge_source)
 
 
+func request_crafting_job(profile: CharacterProfile, recipe_id: String, context: Dictionary = {}) -> Dictionary:
+	if profile == null or crafting_job_manager == null or crafting_recipe_registry == null:
+		return {"success": false, "error": "Crafting services are not initialized."}
+	var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", recipe_id) as CraftingRecipe
+	if recipe == null:
+		return {"success": false, "error": "Unknown recipe ID: %s" % recipe_id}
+	return crafting_job_manager.call("start_job", profile, recipe, context)
+
+
+func get_crafting_job(job_id: String) -> CraftingJob:
+	if crafting_job_manager == null:
+		return null
+	return crafting_job_manager.call("get_job", job_id) as CraftingJob
+
+
+func join_crafting_job(profile: CharacterProfile, job_id: String, context: Dictionary = {}) -> Dictionary:
+	if profile == null or crafting_job_manager == null:
+		return {"success": false, "error": "Crafting job services are not initialized."}
+	return crafting_job_manager.call("join_job", job_id, profile, context)
+
+
+func leave_crafting_job(profile: CharacterProfile, job_id: String, reason: String = "Participant left") -> bool:
+	if profile == null or crafting_job_manager == null:
+		return false
+	return bool(crafting_job_manager.call("leave_job", job_id, profile.character_id, reason))
+
+
+func interrupt_crafting_job_participant(profile: CharacterProfile, job_id: String, reason: String = "Participant interrupted") -> bool:
+	if profile == null or crafting_job_manager == null:
+		return false
+	return bool(crafting_job_manager.call("interrupt_participant", job_id, profile.character_id, reason))
+
+
+func resume_crafting_job_participant(profile: CharacterProfile, job_id: String, context: Dictionary = {}) -> Dictionary:
+	if profile == null or crafting_job_manager == null:
+		return {"success": false, "error": "Crafting job services are not initialized."}
+	return crafting_job_manager.call("resume_participant", job_id, profile.character_id, context)
+
+
 func get_terrain_height(x: float, z: float) -> float:
 	return float(terrain_generator.call("sample_height", x, z))
 

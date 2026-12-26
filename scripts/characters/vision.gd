@@ -72,7 +72,9 @@ func _update_visible_objects() -> void:
 		var names := PackedStringArray()
 		for object in newly_visible:
 			names.append(object.name)
-		var observer_name: String = str(get_parent().name) if get_parent() != null else name
+		var observer_name: String = name
+		if get_parent() != null:
+			observer_name = str(get_parent().name)
 		print("Vision [", observer_name, "] sees: ", ", ".join(names))
 	visible_objects = newly_visible
 	scan_count += 1

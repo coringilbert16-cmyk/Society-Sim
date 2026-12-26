@@ -11,6 +11,7 @@ const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_sch
 const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
+const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
 const WORLD_SEED := 481516
 

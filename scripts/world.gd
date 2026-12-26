@@ -240,6 +240,9 @@ func _update_hex_visibility() -> void:
 	)
 	if transitions.is_empty():
 		return
+	for cell in transitions.get("vision_discovered", []):
+		var cell_state := str(interest_controller.call("get_cell_state", cell))
+		_set_hex_terrain(cell, cell_state != "active")
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):

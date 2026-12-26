@@ -39,6 +39,21 @@ func _create_campfire_visual() -> void:
 	if parse_error != OK:
 		push_error("Could not load campfire model (GLTF error %d)." % parse_error)
 		return
+	# Validate source GLTF quaternions before Godot converts them into Basis
+	# values during generate_scene(). A zero quaternion becomes a zero Basis,
+	# which fails before a post-instantiation transform repair can run.
+	for gltf_node in state.get_nodes():
+		if gltf_node.rotation.length_squared() < 0.000001:
+			push_warning("Campfire GLB contained a zero rotation quaternion on %s; using identity rotation." % gltf_node.name)
+			gltf_node.rotation = Quaternion.IDENTITY
+		else:
+			gltf_node.rotation = gltf_node.rotation.normalized()
+		if is_zero_approx(gltf_node.scale.x):
+			gltf_node.scale.x = 0.001
+		if is_zero_approx(gltf_node.scale.y):
+			gltf_node.scale.y = 0.001
+		if is_zero_approx(gltf_node.scale.z):
+			gltf_node.scale.z = 0.001
 	var visual := document.generate_scene(state) as Node3D
 	if visual == null:
 		push_error("Campfire GLB did not generate a Node3D scene.")

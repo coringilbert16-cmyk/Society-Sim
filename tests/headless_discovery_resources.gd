@@ -294,6 +294,7 @@ func _run_tests() -> void:
 	var cone_meeple := Node3D.new()
 	root.add_child(cone_meeple)
 	var cone_vision: Node3D = load("res://scripts/characters/vision.gd").new()
+	cone_vision.name = "Vision"
 	cone_vision.set("vision_range", 2.0)
 	cone_vision.set("vision_angle_degrees", 90.0)
 	cone_meeple.add_child(cone_vision)

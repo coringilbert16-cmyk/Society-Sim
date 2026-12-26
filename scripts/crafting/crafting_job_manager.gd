@@ -60,6 +60,16 @@ func _add_nearby_participants(job: CraftingJob, lead_profile: CharacterProfile, 
 	if job == null or lead_profile == null or recipe == null or world_context == null or not world_context.is_inside_tree():
 		return
 	var lead_position := Vector3.ZERO
+	var found_lead := false
+	for candidate in world_context.get_tree().get_nodes_in_group("meeple"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		if candidate.get("character_profile") == lead_profile:
+			lead_position = (candidate as Node3D).global_position
+			found_lead = true
+			break
+	if not found_lead:
+		return
 	for candidate in world_context.get_tree().get_nodes_in_group("meeple"):
 		if not candidate is Node3D or not is_instance_valid(candidate):
 			continue
@@ -68,7 +78,7 @@ func _add_nearby_participants(job: CraftingJob, lead_profile: CharacterProfile, 
 			continue
 		if not _profile_knows_recipe(candidate_profile, recipe):
 			continue
-		if (candidate as Node3D).global_position.distance_to(lead_position if lead_position != Vector3.ZERO else (world_context as Node3D).to_global(Vector3.ZERO)) > 12.0:
+		if (candidate as Node3D).global_position.distance_to(lead_position) > 12.0:
 			continue
 		var participant_id := _get_profile_id(candidate_profile)
 		if job.participant_ids.has(participant_id):
@@ -77,7 +87,6 @@ func _add_nearby_participants(job: CraftingJob, lead_profile: CharacterProfile, 
 		job.participant_states[participant_id] = "active"
 		job.contributions[participant_id] = 0.0
 		_profiles[participant_id] = candidate_profile
-
 
 func _create_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dictionary = {}) -> CraftingJob:
 	var profile_id := _get_profile_id(profile)

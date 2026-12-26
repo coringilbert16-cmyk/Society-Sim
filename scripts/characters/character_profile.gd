@@ -16,6 +16,7 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 
 ## Recipe knowledge is personal and kept separate from object/language knowledge.
 @export var known_recipes: Dictionary = {}
+@export var crafting_experiments: Array[Dictionary] = []
 @export var memories: Array[Dictionary] = []
 @export var relationships: Dictionary = {}
 

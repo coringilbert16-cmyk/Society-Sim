@@ -14,6 +14,7 @@ The first milestone establishes the recipe data model and registry. The second m
 - `CraftingRecipe`: stable ID, display information, ingredients, method ID, knowledge key, requirements, work duration, participation mode, output, placement/discovery metadata, and initial-knowledge metadata.
 - `CraftingRecipeRegistry`: validates and stores recipe resources by stable ID. It rejects invalid definitions and duplicate IDs.
 - `CraftingKnowledge`: records recipe knowledge on an individual profile, including acquisition source and timestamp. It keeps recipe knowledge separate from object/language knowledge.
+- `CraftingEligibilityEvaluator`: performs read-only checks for individual knowledge, ingredient availability, participation mode, method availability, recipe requirements, and placement conditions. It returns structured mandatory failures and optional warnings without consuming or reserving resources.
 - `CharacterProfile.known_recipes`: the persistent per-individual recipe-knowledge record map.
 
 Recipe assets live in `data/recipes/`. GDScript implementations live in `scripts/crafting/`.
@@ -57,4 +58,4 @@ The recipe registry is intentionally separate from individual knowledge: a regis
 
 ## Milestone boundary
 
-This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. Experimentation and social learning remain subsequent milestones, along with eligibility against live resources, crafting jobs, cooperative participation, output execution, and persistence of active jobs/world outputs.
+This initial implementation covers the recipe/ingredient/requirement/output definitions, validation, registry, primitive campfire data asset, and focused tests. The eligibility evaluator accepts a supplied material pool and context so solo inventory and future pooled/cooperative resources use the same checks. It never changes inventory. Experimentation and social learning remain subsequent milestones, along with crafting jobs, cooperative execution, output handling, and persistence of active jobs/world outputs.

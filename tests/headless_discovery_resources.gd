@@ -289,6 +289,20 @@ func _run_tests() -> void:
 	)
 
 
+	# Large backlogs accept new requests incrementally instead of rebuilding all buckets.
+	var backlog_queue = load("res://scripts/world_hex_generation_queue.gd").new()
+	for request_index in range(1000):
+		backlog_queue.request(Vector2i(request_index, 0), true)
+	var backlog_first: Dictionary = backlog_queue.pop_nearest([Vector2i.ZERO])
+	var backlog_rebuilds_before := int(backlog_queue.call("get_diagnostics").get("order_rebuild_count", 0))
+	for request_index in range(1000, 2000):
+		backlog_queue.request(Vector2i(request_index, 0), true)
+	var backlog_diagnostics: Dictionary = backlog_queue.call("get_diagnostics")
+	_check(backlog_first.get("cell", Vector2i(-1, -1)) == Vector2i.ZERO, "large streaming backlog begins with the nearest cell")
+	_check(int(backlog_diagnostics.get("pending", 0)) == 1999, "large streaming backlog retains all unprocessed and newly queued cells")
+	_check(int(backlog_diagnostics.get("order_rebuild_count", 0)) == backlog_rebuilds_before, "adding a thousand requests does not rebuild the existing distance buckets")
+
+
 	# The interest controller owns discovery reconciliation independently of rendering.
 	var interest_controller = load("res://scripts/world_interest_controller.gd").new()
 	var interest_meeple := Node3D.new()

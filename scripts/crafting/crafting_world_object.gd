@@ -25,3 +25,30 @@ func setup_from_record(record: Dictionary) -> void:
 	})
 	add_to_group("perceivable")
 	add_to_group("crafting_world_object")
+	if output_id == "campfire":
+		add_to_group("campfire")
+		_create_campfire_visual()
+
+
+func _create_campfire_visual() -> void:
+	const CAMPFIRE_MODEL_PATH := "res://blender/campfire/campfire.glb"
+	const CAMPFIRE_SCRIPT_PATH := "res://blender/campfire/campfire.gd"
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var parse_error := document.append_from_file(CAMPFIRE_MODEL_PATH, state)
+	if parse_error != OK:
+		push_error("Could not load campfire model (GLTF error %d)." % parse_error)
+		return
+	var visual := document.generate_scene(state) as Node3D
+	if visual == null:
+		push_error("Campfire GLB did not generate a Node3D scene.")
+		return
+	var fire_script := load(CAMPFIRE_SCRIPT_PATH) as Script
+	if fire_script == null:
+		push_error("Campfire animation script could not be loaded.")
+		visual.free()
+		return
+	visual.set_script(fire_script)
+	visual.set("lit", str(configuration.get("initial_state", "ignited")) == "ignited")
+	visual.name = "CampfireVisual"
+	add_child(visual)

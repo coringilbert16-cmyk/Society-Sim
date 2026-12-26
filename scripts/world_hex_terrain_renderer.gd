@@ -313,7 +313,8 @@ func _update_tree_illumination(sources: Array) -> void:
 				var entry: Dictionary = entry_variant
 				var material := entry.get("material") as StandardMaterial3D
 				if material != null:
-					material.albedo_color = entry.get("base_color", Color.WHITE) * brightness
+					var base_color: Color = entry.get("base_color", Color.WHITE)
+					material.albedo_color = Color(base_color.r * brightness, base_color.g * brightness, base_color.b * brightness, base_color.a)
 		tree_illumination_updates += 1
 
 

@@ -77,8 +77,8 @@ func _run_tests() -> void:
 	var model_counts: Dictionary = {}
 	var empty_cells := 0
 	var sample_cells: Array[Vector2i] = []
-	for q in range(-90, 91):
-		for r in range(-12, 13):
+	for q in range(-140, 141):
+		for r in range(-30, 31):
 			var cell := Vector2i(q, r)
 			var records: Array[Dictionary] = generation.generate_tree_records_for_hex(
 				481516, cell, Callable(self, "_flat_height")

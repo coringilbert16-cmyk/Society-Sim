@@ -122,7 +122,7 @@ func _sync_active_crafting_job() -> bool:
 
 
 func _update_fire_rest(delta: float) -> bool:
-	if character_state == null or movement_controller == null or not get_tree():
+	if character_state == null or movement_controller == null or get_tree() == null:
 		return false
 	var nearby_fire := false
 	for fire in get_tree().get_nodes_in_group("campfire"):
@@ -133,7 +133,7 @@ func _update_fire_rest(delta: float) -> bool:
 		var visual := fire.find_child("CampfireVisual", true, false)
 		if visual == null or not bool(visual.get("lit")):
 			continue
-			nearby_fire = true
+		nearby_fire = true
 		break
 	if nearby_fire and character_state.fatigue > 0.5:
 		if not resting_by_fire:

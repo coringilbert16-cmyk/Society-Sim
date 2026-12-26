@@ -5,6 +5,28 @@ const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 
 func _initialize() -> void:
 	var failures: Array[String] = []
+
+	# A singular GLTF source basis must be repaired through xform before
+	# GLTFNode.rotation/scale are read, because those properties decompose it.
+	var crafting_object: Node = load("res://scripts/crafting/crafting_world_object.gd").new()
+	var broken_gltf_node := GLTFNode.new()
+	broken_gltf_node.original_name = "BrokenCampfireNode"
+	broken_gltf_node.xform = Transform3D(
+		Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO),
+		Vector3(1.0, 2.0, 3.0)
+	)
+	crafting_object.call("_sanitize_gltf_node_transform", broken_gltf_node)
+	_check(
+		absf(broken_gltf_node.xform.basis.determinant()) > 0.99,
+		"campfire GLTF sanitizer repairs a zero source basis before decomposition",
+		failures
+	)
+	_check(
+		broken_gltf_node.xform.origin.is_equal_approx(Vector3(1.0, 2.0, 3.0)),
+		"campfire GLTF sanitizer preserves source node position",
+		failures
+	)
+	crafting_object.free()
 	var world: Node3D = load("res://scripts/world.gd").new()
 	world.call("_setup_crafting")
 	var registry: RefCounted = world.get("crafting_recipe_registry")

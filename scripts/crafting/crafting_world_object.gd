@@ -39,21 +39,12 @@ func _create_campfire_visual() -> void:
 	if parse_error != OK:
 		push_error("Could not load campfire model (GLTF error %d)." % parse_error)
 		return
-	# Validate source GLTF quaternions before Godot converts them into Basis
-	# values during generate_scene(). A zero quaternion becomes a zero Basis,
-	# which fails before a post-instantiation transform repair can run.
+	# GLTFNode.rotation and GLTFNode.scale are derived from xform. Reading
+	# either property on a singular source basis asks Godot to decompose a
+	# zero basis into a quaternion, which raises before generate_scene().
+	# Inspect and repair the raw transform first, without touching those getters.
 	for gltf_node in state.get_nodes():
-		if gltf_node.rotation.length_squared() < 0.000001:
-			push_warning("Campfire GLB contained a zero rotation quaternion on %s; using identity rotation." % gltf_node.name)
-			gltf_node.rotation = Quaternion.IDENTITY
-		else:
-			gltf_node.rotation = gltf_node.rotation.normalized()
-		if is_zero_approx(gltf_node.scale.x):
-			gltf_node.scale.x = 0.001
-		if is_zero_approx(gltf_node.scale.y):
-			gltf_node.scale.y = 0.001
-		if is_zero_approx(gltf_node.scale.z):
-			gltf_node.scale.z = 0.001
+		_sanitize_gltf_node_transform(gltf_node)
 	var visual := document.generate_scene(state) as Node3D
 	if visual == null:
 		push_error("Campfire GLB did not generate a Node3D scene.")
@@ -83,3 +74,11 @@ func _repair_degenerate_visual_transforms(visual: Node3D) -> void:
 			push_warning("Crafted world object contained a degenerate visual transform on %s; restored a valid basis." % node.name)
 			node_transform.basis = Basis.IDENTITY
 			node.transform = node_transform
+
+
+func _sanitize_gltf_node_transform(gltf_node: GLTFNode) -> void:
+	var node_transform: Transform3D = gltf_node.xform
+	if absf(node_transform.basis.determinant()) < 0.000001:
+		push_warning("Campfire GLB contained a degenerate source transform on %s; restored a valid basis." % gltf_node.original_name)
+		node_transform.basis = Basis.IDENTITY
+	gltf_node.xform = node_transform

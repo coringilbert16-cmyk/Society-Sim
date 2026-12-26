@@ -448,7 +448,8 @@ func get_diagnostics() -> Dictionary:
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
 		"base_brightness": BASE_BRIGHTNESS,
 		"vision_brightness": VISION_BRIGHTNESS,
-		"meeple_light_radius_m": MEEPLE_LIGHT_RADIUS,\n\t\t"tree_illumination_updates": tree_illumination_updates,
+		"meeple_light_radius_m": MEEPLE_LIGHT_RADIUS,
+		"tree_illumination_updates": tree_illumination_updates,
 	}
 
 

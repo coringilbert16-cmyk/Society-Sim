@@ -47,8 +47,10 @@ func _initialize() -> void:
 	_check(manager.interrupt_participant(job.job_id, second.character_id, "Second Meeple is unavailable"), "an individual participant can be interrupted", failures)
 	_check(job.state == "waiting_for_participants", "cooperative job pauses when an active participant becomes unavailable", failures)
 	_check(manager.get_reserved_materials(first).is_empty() and manager.get_reserved_materials(second).is_empty(), "participant interruption releases group reservations while paused", failures)
-	var participant_resumed: Dictionary = manager.resume_participant(job.job_id, second.character_id)
-	_check(bool(participant_resumed.get("success", false)) and job.state == "in_progress", "participant can rejoin and resume a paused cooperative job", failures)
+	_check(not bool(manager.try_start_waiting_job(job.job_id).get("success", true)), "cooperative job remains paused with only one active participant", failures)
+	_check(manager.leave_job(job.job_id, second.character_id, "Participant departed while paused"), "interrupted participant can leave a paused job", failures)
+	var participant_rejoined: Dictionary = manager.join_job(job.job_id, second)
+	_check(bool(participant_rejoined.get("success", false)) and bool(participant_rejoined.get("started", false)), "departed participant can rejoin and reactivate cooperative work", failures)
 
 	var progress: Dictionary = manager.advance_job(job.job_id, 5.0)
 	_check(bool(progress.get("success", false)), "cooperative work advances the shared job", failures)

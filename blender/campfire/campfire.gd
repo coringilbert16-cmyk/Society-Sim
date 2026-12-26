@@ -10,7 +10,9 @@ var _light: OmniLight3D
 var _time := 0.0
 
 func _ready() -> void:
-	_anim = find_children("*", "AnimationPlayer", true, false)[0]
+	var animation_players := find_children("*", "AnimationPlayer", true, false)
+	if not animation_players.is_empty():
+		_anim = animation_players[0] as AnimationPlayer
 	_light = OmniLight3D.new()
 	_light.position = Vector3(0, 0.45, 0)
 	_light.light_color = Color(1.0, 0.55, 0.2)
@@ -18,20 +20,32 @@ func _ready() -> void:
 	add_child(_light)
 	set_lit(lit)
 
+
 func _process(delta: float) -> void:
+	if not lit or _light == null:
+		return
 	_time += delta
 	_light.light_energy = light_energy * (1.0 + 0.12 * sin(_time * 11.0) + 0.08 * sin(_time * 23.0))
+
 
 func set_lit(value: bool) -> void:
 	lit = value
 	if not is_node_ready():
 		return
-	for group in ["Flames", "Embers", "Coals"]:
-		(find_child(group, true, false) as Node3D).visible = lit
-	_light.visible = lit
+	for group_name in ["Flames", "Embers", "Coals"]:
+		var group_node := find_child(group_name, true, false)
+		if group_node is Node3D:
+			(group_node as Node3D).visible = lit
+	if _light != null:
+		_light.visible = lit
 	set_process(lit)
+	if _anim == null:
+		return
 	if lit:
-		var clip := _anim.get_animation_list()[0]
+		var clips := _anim.get_animation_list()
+		if clips.is_empty():
+			return
+		var clip := clips[0]
 		_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		_anim.play(clip)
 	else:

@@ -16,7 +16,7 @@ quantity = 3
 
 [sub_resource type="Resource" id="CraftingIngredient_stones"]
 script = ExtResource("2_ingredient")
-material_id = "stones"
+material_id = "stone"
 quantity = 2
 
 [sub_resource type="Resource" id="CraftingOutputDefinition_campfire"]

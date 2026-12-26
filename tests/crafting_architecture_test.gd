@@ -19,7 +19,7 @@ func _initialize() -> void:
 		_check(campfire.get_ingredient_quantities() == {
 			"sticks": 5,
 			"plant_fiber": 3,
-			"stones": 2
+			"stone": 2
 		}, "primitive campfire declares exactly 5 sticks, 3 fibers, and 2 stones", failures)
 		_check(campfire.initially_known_by_all, "primitive campfire is marked as innate knowledge for all Meeples", failures)
 		_check(campfire.initial_knowledge_source == "innate", "primitive campfire knowledge source is innate", failures)

@@ -13,7 +13,7 @@ func _initialize() -> void:
 
 	var first: CharacterProfile = ProfileScript.new()
 	first.character_id = "world_crafting_meeple_a"
-	first.inventory = {"sticks": 3, "plant_fiber": 1, "stones": 2}
+	first.inventory = {"sticks": 3, "plant_fiber": 1, "stone": 2}
 	world.call("initialize_meeple_crafting_knowledge", first)
 	var second: CharacterProfile = ProfileScript.new()
 	second.character_id = "world_crafting_meeple_b"

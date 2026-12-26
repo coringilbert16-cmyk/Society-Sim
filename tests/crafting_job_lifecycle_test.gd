@@ -22,7 +22,7 @@ func _initialize() -> void:
 	manager.configure(recipe_registry, EvaluatorScript.new(), method_registry)
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "job_test_meeple"
-	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	KnowledgeScript.new().grant_recipe(profile, "primitive_campfire", "innate")
 	var recipe: CraftingRecipe = recipe_registry.get_recipe("primitive_campfire")
 
@@ -30,7 +30,7 @@ func _initialize() -> void:
 	_check(bool(started.get("success", false)), "eligible Meeple can start a data-defined crafting job", failures)
 	var job: CraftingJob = started.get("job") as CraftingJob
 	_check(job != null and job.state == "in_progress", "started job enters the in-progress state", failures)
-	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "starting a job reserves all required ingredients", failures)
+	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "starting a job reserves all required ingredients", failures)
 	var competing_start: Dictionary = manager.start_job(profile, recipe)
 	_check(not bool(competing_start.get("success", true)), "reserved ingredients cannot be allocated to a second concurrent job", failures)
 	_check(_has_issue(competing_start, "missing_ingredient"), "resource reservation conflict is returned as a structured eligibility failure", failures)
@@ -38,7 +38,7 @@ func _initialize() -> void:
 	var partial: Dictionary = manager.advance_job(job.job_id, 5.0)
 	_check(bool(partial.get("success", false)) and not bool(partial.get("completed", true)), "job records partial work without completing early", failures)
 	_check(is_equal_approx(job.progress_seconds, 5.0), "job progress advances by the method work rate", failures)
-	_check(profile.inventory == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "reserved materials remain in inventory until completion", failures)
+	_check(profile.inventory == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "reserved materials remain in inventory until completion", failures)
 	_check(manager.interrupt_job(job.job_id, "Meeple needs to rest"), "active job can be interrupted", failures)
 	_check(job.state == "interrupted", "interruption changes the job state", failures)
 	_check(manager.get_reserved_materials(profile).is_empty(), "interruption releases all resource reservations", failures)
@@ -46,13 +46,13 @@ func _initialize() -> void:
 	var other_job_start: Dictionary = manager.start_job(profile, recipe)
 	_check(bool(other_job_start.get("success", false)), "released materials can be reserved by another job", failures)
 	var other_job: CraftingJob = other_job_start.get("job") as CraftingJob
-	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "second job acquires the released materials", failures)
+	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "second job acquires the released materials", failures)
 	_check(manager.cancel_job(job.job_id, "Cancel interrupted job"), "interrupted job can be cancelled", failures)
-	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "cancelling an already-released job does not release another job's reservation", failures)
+	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "cancelling an already-released job does not release another job's reservation", failures)
 	_check(manager.cancel_job(other_job.job_id, "Test cancellation"), "in-progress job can be cancelled", failures)
 	_check(other_job.state == "cancelled", "cancellation enters a terminal cancelled state", failures)
 	_check(manager.get_reserved_materials(profile).is_empty(), "cancellation releases its own reservations", failures)
-	_check(profile.inventory == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "cancellation does not consume ingredients", failures)
+	_check(profile.inventory == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "cancellation does not consume ingredients", failures)
 
 	var resume_target_start: Dictionary = manager.start_job(profile, recipe)
 	var resume_target: CraftingJob = resume_target_start.get("job") as CraftingJob
@@ -61,11 +61,11 @@ func _initialize() -> void:
 	var resumed: Dictionary = manager.resume_job(resume_target.job_id)
 	_check(bool(resumed.get("success", false)), "interrupted job can resume when resources remain available", failures)
 	_check(resume_target.state == "in_progress", "resumed job returns to in-progress state", failures)
-	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "resumption reacquires the required reservations", failures)
+	_check(manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "resumption reacquires the required reservations", failures)
 	var completed: Dictionary = manager.advance_job(resume_target.job_id, 15.0)
 	_check(bool(completed.get("success", false)) and bool(completed.get("completed", false)), "job completes after its required work", failures)
 	_check(resume_target.state == "completed", "completed job enters the completed state", failures)
-	_check(resume_target.consumed_materials == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "completion records exactly which ingredients were consumed", failures)
+	_check(resume_target.consumed_materials == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "completion records exactly which ingredients were consumed", failures)
 	_check(profile.inventory.is_empty(), "ingredients are consumed exactly once on completion", failures)
 	_check(manager.get_reserved_materials(profile).is_empty(), "completion releases reservation records", failures)
 	_check(resume_target.output_definition != null and resume_target.output_definition.output_id == "campfire", "completed job carries its data-defined output for a separate handler", failures)
@@ -73,7 +73,7 @@ func _initialize() -> void:
 	_check(not manager.resume_job(resume_target.job_id).get("success", false), "completed jobs cannot be resumed", failures)
 	_check(not manager.cancel_job(resume_target.job_id), "completed jobs cannot be cancelled", failures)
 
-	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	var invalid_delta_start: Dictionary = manager.start_job(profile, recipe)
 	var invalid_delta_job: CraftingJob = invalid_delta_start.get("job") as CraftingJob
 	_check(not bool(manager.advance_job(invalid_delta_job.job_id, 0.0).get("success", true)), "non-positive work deltas are rejected", failures)

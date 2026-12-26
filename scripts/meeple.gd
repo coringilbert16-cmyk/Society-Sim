@@ -25,6 +25,12 @@ var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
 var last_processed_vision_scan: int = -1
+var active_crafting_job_id := ""
+var crafting_decision_clock := 0.0
+var resting_by_fire := false
+var last_fire_crafting_failure := ""
+const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
+const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -40,7 +46,12 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	character_profile.display_name = "Meeple %02d" % (id + 1)
 	if world_node != null and world_node.has_method("initialize_meeple_crafting_knowledge"):
 		world_node.call("initialize_meeple_crafting_knowledge", character_profile)
-	if not initial_traits.is_empty() and not character_profile.set_innate_traits(initial_traits):
+	var trait_rng := RandomNumberGenerator.new()
+	trait_rng.randomize()
+	var generated_traits: Dictionary = TraitGenerator.generate_trait_set(trait_rng)
+	for trait_id in initial_traits:
+		generated_traits[trait_id] = initial_traits[trait_id]
+	if not character_profile.set_innate_traits(generated_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()
 	set_meta("object_type_id", "meeple")
@@ -57,15 +68,136 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 
 func _process(delta: float) -> void:
 	character_state.advance_time(delta)
-	wander_clock -= delta
 	interaction_clock = maxf(0.0, interaction_clock - delta)
-	if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
-		_choose_new_target()
-
-	if movement_controller != null:
-		movement_controller.call("update_hopping_movement", delta, wander_target)
-
+	var crafting_in_progress := _sync_active_crafting_job()
+	if crafting_in_progress:
+		set_movement_enabled(false)
+	elif _update_fire_rest(delta):
+		pass
+	else:
+		wander_clock -= delta
+		if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
+			_choose_new_target()
+		if movement_controller != null:
+			movement_controller.call("update_hopping_movement", delta, wander_target)
 	_record_visible_discoveries()
+	_consider_fire_crafting(delta)
+
+
+func set_movement_enabled(enabled: bool) -> void:
+	if movement_controller != null:
+		movement_controller.call("set_movement_enabled", enabled)
+
+
+func stop_moving() -> void:
+	set_movement_enabled(false)
+	wander_target = global_position
+
+
+func resume_moving() -> void:
+	set_movement_enabled(true)
+	_choose_new_target()
+
+
+func _sync_active_crafting_job() -> bool:
+	if world == null or character_profile == null:
+		return false
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	if manager == null:
+		return false
+	var profile_id := character_profile.character_id
+	if not active_crafting_job_id.is_empty():
+		var current_job: CraftingJob = manager.call("get_job", active_crafting_job_id) as CraftingJob
+		if current_job != null and current_job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
+			return true
+		active_crafting_job_id = ""
+		set_movement_enabled(true)
+	for job_id in manager.call("get_active_job_ids"):
+		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+		if job == null or not job.participant_ids.has(profile_id):
+			continue
+		if job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
+			active_crafting_job_id = job.job_id
+			_record_activity("Making a fire")
+			return true
+	return false
+
+
+func _update_fire_rest(delta: float) -> bool:
+	if character_state == null or movement_controller == null or get_tree() == null:
+		return false
+	var nearby_fire := false
+	for fire in get_tree().get_nodes_in_group("campfire"):
+		if not is_instance_valid(fire) or not fire is Node3D:
+			continue
+		if global_position.distance_to((fire as Node3D).global_position) > 4.5:
+			continue
+		var visual := fire.find_child("CampfireVisual", true, false)
+		if visual == null or not bool(visual.get("lit")):
+			continue
+		nearby_fire = true
+		break
+	if nearby_fire and character_state.fatigue > 0.5:
+		if not resting_by_fire:
+			resting_by_fire = true
+			stop_moving()
+			_record_activity("Resting by the fire")
+		character_state.fatigue = maxf(0.0, character_state.fatigue - FIRE_FATIGUE_RECOVERY_PER_SECOND * delta)
+		if character_state.fatigue <= 0.5:
+			resting_by_fire = false
+			resume_moving()
+			return false
+		return true
+	if resting_by_fire:
+		resting_by_fire = false
+		resume_moving()
+	return false
+
+
+func _consider_fire_crafting(delta: float) -> void:
+	crafting_decision_clock -= delta
+	if crafting_decision_clock > 0.0 or world == null or character_profile == null:
+		return
+	crafting_decision_clock = 2.0
+	if not get_tree().get_nodes_in_group("campfire").is_empty():
+		return
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+	if manager == null or registry == null:
+		return
+	for job_id in manager.call("get_active_job_ids"):
+		var active_job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+		if active_job != null and active_job.recipe_id == "primitive_campfire":
+			return
+	var recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
+	if recipe == null or not character_profile.known_recipes.has(recipe.required_knowledge_id):
+		return
+	var pooled_materials: Dictionary = {}
+	for candidate in get_tree().get_nodes_in_group("meeple"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		if global_position.distance_to((candidate as Node3D).global_position) > FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES:
+			continue
+		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
+		if candidate_profile == null or not candidate_profile.known_recipes.has(recipe.required_knowledge_id):
+			continue
+		for material_id in candidate_profile.inventory:
+			pooled_materials[material_id] = int(pooled_materials.get(material_id, 0)) + int(candidate_profile.inventory[material_id])
+	for ingredient in recipe.ingredients:
+		if ingredient == null or int(pooled_materials.get(ingredient.material_id, 0)) < ingredient.quantity:
+			return
+	var result := request_crafting_job("primitive_campfire", {"auto_participate": true})
+	if bool(result.get("success", false)):
+		last_fire_crafting_failure = ""
+		var job: CraftingJob = result.get("job") as CraftingJob
+		if job != null:
+			active_crafting_job_id = job.job_id
+			stop_moving()
+	else:
+		var failure_reason := str(result.get("error", "Unknown crafting-start failure"))
+		if failure_reason != last_fire_crafting_failure:
+			last_fire_crafting_failure = failure_reason
+			push_warning("%s could not start primitive campfire: %s" % [character_profile.character_id, failure_reason])
 
 
 ## Starts a deliberate crafting request through the world-owned crafting subsystem.

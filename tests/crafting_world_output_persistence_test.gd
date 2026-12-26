@@ -20,7 +20,7 @@ func _initialize() -> void:
 
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "persistent_output_meeple"
-	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	world.call("initialize_meeple_crafting_knowledge", profile)
 	var placement := {"position": Vector3(2.0, 0.0, 3.0)}
 	var started: Dictionary = world.call("request_crafting_job", profile, "primitive_campfire", {"placement": placement})

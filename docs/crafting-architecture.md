@@ -2,7 +2,7 @@
 
 ## Scope
 
-Crafting is an independent, data-driven subsystem. Recipe definitions describe what is required and what is produced; registries make definitions available; dedicated knowledge, evaluation, execution, participation, output, and persistence services own their respective behaviors. The eight architecture milestones are implemented and covered by the headless test suite. The remaining boundary is integration with a future disk save/load orchestrator and behavior-planner choices that invoke the exposed Meeple APIs.
+Crafting is an independent, data-driven subsystem. Recipe definitions describe what is required and what is produced; registries make definitions available; dedicated knowledge, evaluation, execution, participation, output, and persistence services own their respective behaviors. The eight architecture milestones are implemented and covered by the headless test suite. The remaining boundary is integration with a future disk save/load orchestrator. The first autonomous fire-crafting loop is now connected to Meeple behavior.
 
 ## Current data model
 
@@ -66,10 +66,10 @@ The recipe registry is intentionally separate from individual knowledge: a regis
 
 The framework now covers all eight architecture milestones: data-driven recipes and method modules; individual knowledge and acquisition provenance; structured eligibility; safe job execution and reservations; solo/cooperative participation; inventory and persistent world-object outputs; behavior-facing experimentation and learning interfaces; and end-to-end/extensibility validation.
 
-The primitive campfire output is a persistent data-backed `CraftingWorldObject` node with stable identity and its configured `initial_state`. It is intentionally not yet a rendered fire or full fire simulation. Visuals, animation, fuel, heat, smoke, light, tending, and extinguishing remain separate fire-feature work.
+The primitive campfire output is a persistent data-backed `CraftingWorldObject` node with stable identity and its configured `initial_state`. It now instantiates the existing animated `blender/campfire/campfire.glb` and its flickering-light script. Nearby Meeples pool their inventories, stop to work together, and autonomously start the recipe when the required materials are available. A Meeple resting within 4.5 metres of a lit fire recovers fatigue at 0.15 points per second.
 
 Completed world objects are stored in `WorldStateStore` and restored with their streamed hex. Profile Resources retain recipe knowledge and experiment evidence. `CraftingJobManager` exposes versioned snapshot/restore methods that rebuild participant references and reservations; these methods are ready for a future save-game layer, but the project does not yet have a general disk save/load orchestrator to call them automatically.
 
-Meeple and world APIs expose crafting requests, participation, experimentation-interest scoring, experiment recording, observation, teaching, experience-based learning, and sharing. The behavior planner remains responsible for choosing when to invoke these actions. The subsystem does not add a player-facing crafting menu or force Meeples to experiment. The registry/handler/method extensibility test verifies that a new recipe and a new method can execute without modifying the generic job manager.
+Meeple and world APIs expose crafting requests, participation, experimentation-interest scoring, experiment recording, observation, teaching, experience-based learning, and sharing. The initial campfire is now autonomously pursued when the nearby society has enough pooled materials; other crafting and learning choices remain behavior-planner decisions. There is no player-facing crafting menu or forced experimentation. The registry/handler/method extensibility test verifies that a new recipe and a new method can execute without modifying the generic job manager.
 
 Only inventory-item and world-object output handlers are currently implemented. Structure, consumable, transformation, and environmental-effect handlers remain explicit extension points. Stone size, weight, and carrying restrictions remain out of scope.

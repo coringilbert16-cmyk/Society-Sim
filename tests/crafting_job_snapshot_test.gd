@@ -18,7 +18,7 @@ func _initialize() -> void:
 	methods.register_method(BasicMethodScript.new())
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "snapshot_meeple"
-	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	KnowledgeScript.new().grant_recipe(profile, "primitive_campfire", "innate")
 	var manager: CraftingJobManager = JobManagerScript.new()
 	manager.configure(recipes, EvaluatorScript.new(), methods)
@@ -38,7 +38,7 @@ func _initialize() -> void:
 	var restored_job: CraftingJob = restored_manager.get_job(original_job.job_id)
 	_check(restored_job != null and restored_job.state == "in_progress", "restored job preserves its active lifecycle state", failures)
 	_check(is_equal_approx(restored_job.progress_seconds, 5.0), "restored job preserves partial work progress", failures)
-	_check(restored_manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stones": 2}, "restored job rebuilds ingredient reservations", failures)
+	_check(restored_manager.get_reserved_materials(profile) == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "restored job rebuilds ingredient reservations", failures)
 	var competing: Dictionary = restored_manager.start_job(profile, recipes.get_recipe("primitive_campfire"))
 	_check(not bool(competing.get("success", true)), "restored reservations still prevent double allocation", failures)
 	var completed: Dictionary = restored_manager.advance_job(restored_job.job_id, 10.0)

@@ -13,6 +13,7 @@ var _jobs: Dictionary = {}
 var _profiles: Dictionary = {}
 var _reservations_by_profile: Dictionary = {}
 var _next_job_number: int = 1
+const AUTO_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 func configure(
@@ -44,6 +45,8 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 		return {"success": false, "error": "The registered crafting method cannot perform this recipe."}
 
 	var job := _create_job(profile, recipe, context)
+	if bool(context.get("auto_participate", false)):
+		_add_nearby_participants(job, profile, recipe)
 	if recipe.participation_mode == "cooperative":
 		job.transition_to("waiting_for_participants", "Waiting for another Meeple to join")
 		return {"success": true, "job": job, "waiting_for_participants": true}
@@ -53,6 +56,38 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 		return activation
 	return {"success": true, "job": job, "eligibility": activation.get("eligibility", {})}
 
+
+func _add_nearby_participants(job: CraftingJob, lead_profile: CharacterProfile, recipe: CraftingRecipe) -> void:
+	if job == null or lead_profile == null or recipe == null or world_context == null or not world_context.is_inside_tree():
+		return
+	var lead_position := Vector3.ZERO
+	var found_lead := false
+	for candidate in world_context.get_tree().get_nodes_in_group("meeple"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		if candidate.get("character_profile") == lead_profile:
+			lead_position = (candidate as Node3D).global_position
+			found_lead = true
+			break
+	if not found_lead:
+		return
+	for candidate in world_context.get_tree().get_nodes_in_group("meeple"):
+		if not candidate is Node3D or not is_instance_valid(candidate):
+			continue
+		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
+		if candidate_profile == null or candidate_profile == lead_profile:
+			continue
+		if not _profile_knows_recipe(candidate_profile, recipe):
+			continue
+		if (candidate as Node3D).global_position.distance_to(lead_position) > AUTO_PARTICIPATION_RADIUS_METRES:
+			continue
+		var participant_id := _get_profile_id(candidate_profile)
+		if job.participant_ids.has(participant_id):
+			continue
+		job.participant_ids.append(participant_id)
+		job.participant_states[participant_id] = "active"
+		job.contributions[participant_id] = 0.0
+		_profiles[participant_id] = candidate_profile
 
 func _create_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dictionary = {}) -> CraftingJob:
 	var profile_id := _get_profile_id(profile)

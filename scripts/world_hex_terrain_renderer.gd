@@ -32,6 +32,7 @@ var loaded_chunks: Dictionary = {}
 var chunk_lod_steps: Dictionary = {}
 var chunk_payload_bytes: Dictionary = {}
 var cell_states: Dictionary = {}
+var cells_by_chunk: Dictionary = {}
 var dirty_chunks: Dictionary = {}
 var chunk_versions: Dictionary = {}
 var active_chunk_version := 0
@@ -100,6 +101,7 @@ void vertex() {
 }
 void fragment() {
 	float brightness = base_brightness;
+	bool inside_vision = false;
 	for (int i = 0; i < 100; i++) {
 		if (i >= meeple_count) {
 			break;
@@ -116,6 +118,7 @@ void fragment() {
 			float facing_dot = dot(direction, normalize(offset));
 			if (facing_dot >= meeple_vision[i].w) {
 				brightness = max(brightness, vision_brightness);
+				inside_vision = true;
 				break;
 			}
 		}
@@ -144,7 +147,8 @@ void fragment() {
 			+ texture(rock_texture, uv_y).rgb * blend_weights.y
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
-	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * vertex_tint.a;
+	float discovery_visibility = 1.0 if inside_vision else vertex_tint.a;
+	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * discovery_visibility;
 	ROUGHNESS = 1.0;
 }
 """
@@ -168,6 +172,9 @@ func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 		return
 	cell_states[cell_id] = {"cell": cell, "remembered": remembered}
 	var chunk_key := _cell_chunk_key(cell)
+	if not cells_by_chunk.has(chunk_key):
+		cells_by_chunk[chunk_key] = {}
+	cells_by_chunk[chunk_key][cell_id] = cell
 	dirty_chunks[chunk_key] = true
 	chunk_versions[chunk_key] = int(chunk_versions.get(chunk_key, 0)) + 1
 
@@ -186,11 +193,9 @@ func _cell_chunk_key(cell: Vector2i) -> Vector2i:
 
 func _get_discovered_cells_for_chunk(key: Vector2i) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	for state_variant in cell_states.values():
-		var state: Dictionary = state_variant
-		var cell: Vector2i = state["cell"]
-		if _cell_chunk_key(cell) == key:
-			cells.append(cell)
+	var indexed_cells: Dictionary = cells_by_chunk.get(key, {})
+	for cell_variant in indexed_cells.values():
+		cells.append(cell_variant as Vector2i)
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.x < b.x or (a.x == b.x and a.y < b.y)
 	)
@@ -344,6 +349,7 @@ func get_diagnostics() -> Dictionary:
 		"renderer": "live_camera_centered_hex_chunks",
 		"loaded_chunks": loaded_chunks.size(),
 		"discovered_render_cells": cell_states.size(),
+		"indexed_discovery_chunks": cells_by_chunk.size(),
 		"dirty_discovery_chunks": dirty_chunks.size(),
 		"pending_chunks": pending_chunks.size(),
 		"active_chunk_build": chunk_build_active,

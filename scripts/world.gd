@@ -40,6 +40,7 @@ var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
 var starting_berry_bush_nodes: Array[Node3D] = []
+var starting_tree_nodes: Array[Node3D] = []
 var starting_tree_record_count := 0
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
@@ -316,6 +317,11 @@ func _activate_hex(cell: Vector2i) -> void:
 	var creation_started := Time.get_ticks_usec()
 	for record_variant in activation_records:
 		var record: Dictionary = record_variant
+		# Starting trees are instantiated once as world-resident nodes. Their
+		# persistent placement records remain in the cache but must not create
+		# duplicate instances when a hex becomes active.
+		if str(record.get("type", "")) == "tree":
+			continue
 		var object := create_environment_object(self, record)
 		if object != null:
 			live_objects.append(object)
@@ -373,10 +379,18 @@ func _create_initial_tree_records() -> void:
 		center,
 		Callable(self, "get_terrain_height")
 	)
-	environment_data_cache.call("register_persistent_records", records)
 	starting_tree_record_count = records.size()
-	print("STARTING_TREES registered=%d models=%d per_model=%d radius_m=%.1f center=%s" % [
+	for record in records:
+		var tree := create_environment_object(self, record)
+		if tree != null:
+			starting_tree_nodes.append(tree)
+	# Trees have their own permanent index owner, separate from active hexes.
+	# Ordinary hex deactivation can unindex its rocks and pickups without
+	# removing these trees from Meeple perception or the scene.
+	_cache_cell_perceivable_objects("__persistent_starting_trees__", starting_tree_nodes)
+	print("STARTING_TREES registered=%d live=%d models=%d per_model=%d radius_m=%.1f center=%s" % [
 		starting_tree_record_count,
+		starting_tree_nodes.size(),
 		WorldGenerationScript.TREE_MODEL_IDS.size(),
 		WorldGenerationScript.TREES_PER_MODEL,
 		WorldGenerationScript.STARTING_TREE_POPULATION_RADIUS_METRES,
@@ -432,6 +446,12 @@ func _remember_hex(cell: Vector2i) -> void:
 				for child in object.find_children("*", "Node3D", true, false):
 					if child is Node3D and child.has_meta("discovery_instance_id"):
 						persist_object_state(child)
+	# World-resident trees are not members of an active cell's disposable
+	# object list. Persist their mutable state when their owning hex deactivates,
+	# but deliberately leave their scene nodes alive and indexed.
+	for tree in starting_tree_nodes:
+		if is_instance_valid(tree) and WorldHexGridScript.world_to_hex(tree.global_position) == cell:
+			persist_object_state(tree)
 	_record_performance_sample("stream_state_persistence", Time.get_ticks_usec() - persistence_started)
 	var cleanup_started := Time.get_ticks_usec()
 	for object_variant in live_objects:

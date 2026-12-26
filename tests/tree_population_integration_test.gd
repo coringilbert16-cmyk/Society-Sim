@@ -58,7 +58,7 @@ func _run_tests() -> void:
 
 	var cache = load("res://scripts/world_environment_data_cache.gd").new()
 	cache.call("register_persistent_records", records)
-	var first_cell := load("res://scripts/world_hex_grid.gd").world_to_hex(records[0]["position"])
+	var first_cell: Vector2i = load("res://scripts/world_hex_grid.gd").world_to_hex(records[0]["position"])
 	var acquired: Dictionary = cache.acquire_cell(
 		first_cell, 481516, Callable(self, "_flat_height")
 	)

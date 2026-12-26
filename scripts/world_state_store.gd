@@ -5,6 +5,8 @@ extends Node
 var object_states: Dictionary = {}
 var removed_objects: Dictionary = {}
 var dynamic_objects: Dictionary = {}
+var persistent_world_objects: Dictionary = {}
+var next_crafting_object_id := 1
 var next_dynamic_id := 1
 
 
@@ -75,6 +77,7 @@ func mark_object_removed(object_id: String) -> void:
 	removed_objects[object_id] = true
 	object_states.erase(object_id)
 	dynamic_objects.erase(object_id)
+	persistent_world_objects.erase(object_id)
 
 
 func is_object_removed(object_id: String) -> bool:
@@ -147,4 +150,38 @@ func update_dynamic_object_position(object_id: String, position: Vector3) -> voi
 
 func remove_dynamic_object(object_id: String) -> void:
 	dynamic_objects.erase(object_id)
+	removed_objects[object_id] = true
+
+
+func create_persistent_world_object(output_id: String, position: Vector3, configuration: Dictionary) -> Dictionary:
+	if output_id.strip_edges().is_empty():
+		return {}
+	var object_id := "craft_world_object_%08d" % next_crafting_object_id
+	next_crafting_object_id += 1
+	var record := {
+		"id": object_id,
+		"type": "crafting_world_object",
+		"output_id": output_id,
+		"position": position,
+		"configuration": configuration.duplicate(true)
+	}
+	persistent_world_objects[object_id] = record.duplicate(true)
+	return record
+
+
+func get_persistent_world_objects_for_chunk(chunk_coordinate: Vector2i) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for object_id in persistent_world_objects:
+		var record: Dictionary = persistent_world_objects[object_id]
+		var position: Vector3 = record.get("position", Vector3.ZERO)
+		if floori(position.x / 16.0) == chunk_coordinate.x and floori(position.z / 16.0) == chunk_coordinate.y:
+			result.append(record.duplicate(true))
+	return result
+
+
+func remove_persistent_world_object(object_id: String) -> void:
+	if object_id.is_empty():
+		return
+	persistent_world_objects.erase(object_id)
+	object_states.erase(object_id)
 	removed_objects[object_id] = true

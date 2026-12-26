@@ -13,8 +13,10 @@ const TREE_MODEL_IDS: Array[String] = [
 	"oak", "pine", "poplar", "small_oak", "spruce", "willow"
 ]
 const TREES_PER_MODEL := 20
-const STARTING_TREE_INNER_RADIUS_METRES := 3.0
-const STARTING_TREE_POPULATION_RADIUS_METRES := 24.0
+const STARTING_TREE_INNER_RADIUS_METRES := 33.0
+const STARTING_TREE_POPULATION_RADIUS_METRES := 53.0
+const STARTING_TREE_CLUSTER_RADIUS_METRES := 5.5
+const STARTING_TREE_CLUSTER_RING_RADIUS_METRES := 42.0
 const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 
 
@@ -39,24 +41,27 @@ static func generate_starting_tree_records(
 	height_function: Callable
 ) -> Array[Dictionary]:
 	var records: Array[Dictionary] = []
-	var accepted_positions: Array[Vector2] = []
 	for model_index in range(TREE_MODEL_IDS.size()):
 		var model_id := TREE_MODEL_IDS[model_index]
 		var rng := RandomNumberGenerator.new()
 		rng.seed = _chunk_seed(world_seed, Vector2i(0, 0), model_index + 101)
+		# Each model owns a separate, evenly spaced cluster around the starting area.
+		# Small deterministic offsets keep the layout organic without blending groups.
+		var cluster_angle := TAU * float(model_index) / float(TREE_MODEL_IDS.size())
+		cluster_angle += rng.randf_range(-0.10, 0.10)
+		var cluster_distance := STARTING_TREE_CLUSTER_RING_RADIUS_METRES + rng.randf_range(-2.0, 2.0)
+		var cluster_center := Vector2(center.x, center.z) + Vector2(cos(cluster_angle), sin(cluster_angle)) * cluster_distance
+		var accepted_positions: Array[Vector2] = []
 		for local_index in range(TREES_PER_MODEL):
-			var position := Vector2.ZERO
+			var position := cluster_center
 			var accepted := false
-			for attempt in range(48):
+			for attempt in range(64):
 				var angle := rng.randf_range(0.0, TAU)
-				var radius := sqrt(rng.randf_range(
-					STARTING_TREE_INNER_RADIUS_METRES * STARTING_TREE_INNER_RADIUS_METRES,
-					STARTING_TREE_POPULATION_RADIUS_METRES * STARTING_TREE_POPULATION_RADIUS_METRES
-				))
-				position = Vector2(center.x, center.z) + Vector2(cos(angle), sin(angle)) * radius
+				var radius := STARTING_TREE_CLUSTER_RADIUS_METRES * sqrt(rng.randf())
+				position = cluster_center + Vector2(cos(angle), sin(angle)) * radius
 				accepted = true
 				for other_position in accepted_positions:
-					if position.distance_squared_to(other_position) < 1.6 * 1.6:
+					if position.distance_squared_to(other_position) < 1.35 * 1.35:
 						accepted = false
 						break
 				if accepted:
@@ -71,7 +76,6 @@ static func generate_starting_tree_records(
 				"rotation": rng.randf_range(0.0, TAU)
 			})
 	return records
-
 
 static func generate_starting_berry_bush_records(
 	center: Vector3,

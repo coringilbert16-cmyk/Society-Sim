@@ -36,7 +36,7 @@ func _initialize() -> void:
 
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "extensible_crafter"
-	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stones": 2}
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	KnowledgeScript.new().grant_recipe(profile, custom_recipe.recipe_id, "teaching", "crafting_teacher")
 	var started: Dictionary = manager.start_job(profile, custom_recipe)
 	_check(bool(started.get("success", false)), "executor starts a recipe using the new method ID", failures)
@@ -44,7 +44,7 @@ func _initialize() -> void:
 	var completed: Dictionary = manager.advance_job(job.job_id, 5.0)
 	_check(bool(completed.get("success", false)) and bool(completed.get("completed", false)), "custom method work rate completes the job without executor changes", failures)
 	_check(profile.inventory.get("precision_tool", 0) == 1, "custom recipe routes its output through the registered inventory handler", failures)
-	_check(profile.inventory.get("sticks", 0) == 0 and profile.inventory.get("plant_fiber", 0) == 0 and profile.inventory.get("stones", 0) == 0, "custom recipe uses standard shared ingredient accounting", failures)
+	_check(profile.inventory.get("sticks", 0) == 0 and profile.inventory.get("plant_fiber", 0) == 0 and profile.inventory.get("stone", 0) == 0, "custom recipe uses standard shared ingredient accounting", failures)
 
 	if failures.is_empty():
 		print("CRAFTING EXTENSIBILITY TESTS PASSED")

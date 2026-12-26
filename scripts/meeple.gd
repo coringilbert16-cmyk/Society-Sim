@@ -68,6 +68,16 @@ func _process(delta: float) -> void:
 	_record_visible_discoveries()
 
 
+## Starts a deliberate crafting request through the world-owned crafting subsystem.
+func request_crafting_job(recipe_id: String, context: Dictionary = {}) -> Dictionary:
+	if world == null or character_profile == null or not world.has_method("request_crafting_job"):
+		return {"success": false, "error": "Crafting is unavailable in this world."}
+	var result: Dictionary = world.call("request_crafting_job", character_profile, recipe_id, context)
+	if bool(result.get("success", false)):
+		_record_activity("Started crafting " + recipe_id.replace("_", " "))
+	return result
+
+
 func play_action_animation(action: String) -> void:
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)

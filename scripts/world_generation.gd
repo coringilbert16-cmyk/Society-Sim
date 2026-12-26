@@ -12,6 +12,14 @@ const STARTING_CLEARING_RADIUS_METRES := 24.0
 const STARTING_CLEARING_TRANSITION_METRES := 18.0
 const BERRY_BUSH_BLOCK_SIZE_HEXES := 10
 const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
+const ROCK_CLASS_IDS: Array[String] = ["small", "medium", "large", "huge"]
+const ROCK_CLASS_WEIGHTS := {"small": 100.0, "medium": 25.0, "large": 5.0, "huge": 0.5}
+const ROCK_MASS_RANGES := {
+	"small": Vector2(0.5, 3.0),
+	"medium": Vector2(10.0, 20.0),
+	"large": Vector2(75.0, 90.0),
+	"huge": Vector2(400.0, 600.0)
+}
 
 
 static func generate_environment_records(
@@ -25,7 +33,7 @@ static func generate_environment_records(
 	var min_z := origin.y
 	var max_x := min_x + CHUNK_SIZE
 	var max_z := min_z + CHUNK_SIZE
-	_append_records(records, world_seed, chunk_coord, 2, "rock", ROCK_DENSITY, min_x, max_x, min_z, max_z, height_function)
+	_append_rock_records(records, world_seed, chunk_coord, ROCK_DENSITY, min_x, max_x, min_z, max_z, height_function)
 	return records
 
 
@@ -140,6 +148,55 @@ static func _starting_area_density_multiplier(position: Vector2) -> float:
 		return 1.0
 	var t := (distance - STARTING_CLEARING_RADIUS_METRES) / STARTING_CLEARING_TRANSITION_METRES
 	return t * t * (3.0 - 2.0 * t)
+
+
+## Rocks use weighted size classes while retaining deterministic chunk ownership.
+## A separate seeded stream selects class, model variant, placement, and orientation.
+static func _append_rock_records(
+	records: Array[Dictionary],
+	world_seed: int,
+	chunk_coord: Vector2i,
+	density: float,
+	min_x: float,
+	max_x: float,
+	min_z: float,
+	max_z: float,
+	height_function: Callable
+) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _chunk_seed(world_seed, chunk_coord, 2)
+	var expected_count := (max_x - min_x) * (max_z - min_z) * density
+	var count := floori(expected_count)
+	if rng.randf() < expected_count - float(count):
+		count += 1
+	var total_weight := 0.0
+	for class_id in ROCK_CLASS_IDS:
+		total_weight += float(ROCK_CLASS_WEIGHTS[class_id])
+	for local_index in range(count):
+		var roll := rng.randf() * total_weight
+		var rock_class := "small"
+		for candidate_class in ROCK_CLASS_IDS:
+			roll -= float(ROCK_CLASS_WEIGHTS[candidate_class])
+			if roll < 0.0:
+				rock_class = candidate_class
+				break
+		var mass_range: Vector2 = ROCK_MASS_RANGES[rock_class]
+		var mass_kg := rng.randf_range(mass_range.x, mass_range.y)
+		var model_variant := rng.randi_range(1, 10)
+		var x := rng.randf_range(min_x, max_x)
+		var z := rng.randf_range(min_z, max_z)
+		records.append({
+			"id": "rock_%d_%d_%02d" % [chunk_coord.x, chunk_coord.y, local_index],
+			"type": "rock",
+			"rock_class": rock_class,
+			"rock_model": "rock_%02d_%s" % [model_variant, rock_class],
+			"mass_kg": mass_kg,
+			"required_combined_force": mass_kg / 15.0,
+			"inventory_eligible": rock_class == "small",
+			"position": Vector3(x, float(height_function.call(x, z)), z),
+			"scale": rng.randf_range(0.9, 1.1),
+			"rotation": rng.randf_range(0.0, TAU)
+		})
 
 
 static func _append_records(

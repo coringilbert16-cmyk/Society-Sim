@@ -11,7 +11,8 @@ var configuration: Dictionary = {}
 func setup_from_record(record: Dictionary) -> void:
 	var object_id := str(record.get("id", ""))
 	output_id = str(record.get("output_id", ""))
-	configuration = (record.get("configuration", {}) as Dictionary).duplicate(true)
+	var stored_configuration: Variant = record.get("configuration", {})
+	configuration = stored_configuration.duplicate(true) if stored_configuration is Dictionary else {}
 	name = object_id
 	position = record.get("position", Vector3.ZERO)
 	set_meta("object_type_id", output_id)

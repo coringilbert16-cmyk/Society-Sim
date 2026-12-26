@@ -165,7 +165,11 @@ func _create_meeples() -> void:
 		# components exist as soon as the world sees the node enter the tree.
 		var meeple := MeepleScript.new() as Node3D
 		meeple.name = "Meeple_%02d" % (i + 1)
-		var spawn := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-50.0, 50.0))
+		# Keep the initial society together so the starting food ring is
+		# reachable from the group's shared discovery footprint.
+		var spawn_angle := TAU * float(i) / float(maxi(1, initial_meeple_count))
+		var spawn_radius := 0.85 + rng.randf_range(-0.08, 0.08)
+		var spawn := Vector3(cos(spawn_angle) * spawn_radius, 0.0, sin(spawn_angle) * spawn_radius)
 		spawn.y = get_terrain_height(spawn.x, spawn.z)
 		var initial_traits: Dictionary = {}
 		if i < meeple_trait_profiles.size():

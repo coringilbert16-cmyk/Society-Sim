@@ -82,7 +82,7 @@ func _repair_degenerate_animation_scales() -> void:
 				var key_value: Variant = animation.track_get_key_value(track_index, key_index)
 				if not key_value is Vector3:
 					continue
-			var safe_scale: Vector3 = key_value
+				var safe_scale: Vector3 = key_value
 				if is_zero_approx(safe_scale.x):
 					safe_scale.x = 0.001
 				if is_zero_approx(safe_scale.y):

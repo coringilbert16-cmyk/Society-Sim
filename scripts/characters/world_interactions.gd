@@ -97,8 +97,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id())),
 		"resources": released
 	})
-	if not harvested_cluster:
-		object.queue_free()
+	object.queue_free()
 	return true
 
 
@@ -178,5 +177,6 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 		"poisonous": poisonous,
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 	})
-	object.queue_free()
+	if not harvested_cluster:
+		object.queue_free()
 	return true

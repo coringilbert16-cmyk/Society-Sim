@@ -516,6 +516,7 @@ func _update_runtime_diagnostic_overlay() -> void:
 	if world_camera != null and is_instance_valid(world_camera):
 		camera_state = "current=%s pos=%s" % [str(world_camera.current), str(world_camera.global_position)]
 	var renderer_data: Dictionary = diagnostics.get("terrain_rendering", {})
+	var world_data: Dictionary = get_hex_visibility_diagnostics()
 	var timing_data: Dictionary = diagnostics.get("timings", {})
 	var visibility_data: Dictionary = timing_data.get("visibility_reconciliation", {})
 	var streaming_data: Dictionary = timing_data.get("streaming_work", {})
@@ -530,7 +531,7 @@ func _update_runtime_diagnostic_overlay() -> void:
 		int(diagnostics.get("vision_scans", 0)),
 		int(diagnostics.get("vision_candidate_checks", 0)),
 		float(diagnostics.get("slowest_vision_scan_usec", 0)) / 1000.0,
-		int(diagnostics.get("active_environment_chunk_references", 0)),
+		int(world_data.get("live_environment_objects", 0)),
 		int(diagnostics.get("cached_environment_chunks", 0)),
 		int(diagnostics.get("active_environment_chunk_references", 0)),
 		int(diagnostics.get("active_terrain_batches", 0)),

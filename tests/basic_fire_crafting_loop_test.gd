@@ -29,7 +29,7 @@ func _run_test() -> void:
 	world.call("initialize_meeple_crafting_knowledge", second_profile)
 
 	var first := _create_test_meeple(world, first_profile, Vector3.ZERO)
-	var second := _create_test_meeple(world, second_profile, Vector3(2.0, 0.0, 0.0))
+	var second := _create_test_meeple(world, second_profile, Vector3(18.0, 0.0, 0.0))
 	first.call("_consider_fire_crafting", 2.1)
 
 	var manager: RefCounted = world.get("crafting_job_manager")
@@ -40,8 +40,12 @@ func _run_test() -> void:
 	_check(job != null and job.participant_ids.size() == 2, "both nearby Meeples participate in the shared campfire", failures)
 
 	if job != null:
-		var results: Array[Dictionary] = manager.call("advance_all", 15.0)
-		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the shared job completes after its required work", failures)
+		var partial_results: Array[Dictionary] = manager.call("advance_all", 1.0)
+		_check(not partial_results.is_empty() and not bool(partial_results[0].get("completed", true)), "campfire construction remains in progress after one second", failures)
+		_check(job.state == "in_progress" and is_equal_approx(job.progress_seconds, 2.0), "construction progress accumulates over elapsed time instead of completing instantly", failures)
+		_check(get_tree().get_nodes_in_group("campfire").is_empty(), "no lit campfire appears before construction finishes", failures)
+		var results: Array[Dictionary] = manager.call("advance_all", 7.0)
+		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the shared job completes only after several seconds of work", failures)
 		_check(job.state == "completed", "campfire crafting reaches the completed state", failures)
 		_check(first_profile.inventory.is_empty() and second_profile.inventory.is_empty(), "the pooled recipe materials are consumed only on completion", failures)
 		var output_id := str(job.output_result.get("world_object_id", ""))

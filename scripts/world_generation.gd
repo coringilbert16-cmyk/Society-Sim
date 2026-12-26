@@ -9,7 +9,6 @@ const SEED_MODULUS := 2147483647
 
 # Preserve approximate starting-area densities, but apply them uniformly
 # instead of restricting each resource type to a geographic X band.
-const BUSH_DENSITY := 90.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 const TREE_DENSITY := 110.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 const ROCK_DENSITY := 70.0 / (12.0 * 8.0 * CHUNK_SIZE * CHUNK_SIZE)
 
@@ -26,9 +25,31 @@ static func generate_environment_records(
 	var max_x := min_x + CHUNK_SIZE
 	var max_z := min_z + CHUNK_SIZE
 
-	_append_records(records, world_seed, chunk_coord, 0, "berry_bush", BUSH_DENSITY, min_x, max_x, min_z, max_z, height_function)
 	_append_records(records, world_seed, chunk_coord, 1, "tree", TREE_DENSITY, min_x, max_x, min_z, max_z, height_function)
 	_append_records(records, world_seed, chunk_coord, 2, "rock", ROCK_DENSITY, min_x, max_x, min_z, max_z, height_function)
+	return records
+
+
+const STARTING_BERRY_BUSH_COUNT := 10
+const STARTING_BERRY_BUSH_RING_RADIUS_METRES := 1.8
+
+
+static func generate_starting_berry_bush_records(
+	center: Vector3,
+	height_function: Callable
+) -> Array[Dictionary]:
+	var records: Array[Dictionary] = []
+	for index in range(STARTING_BERRY_BUSH_COUNT):
+		var angle := TAU * float(index) / float(STARTING_BERRY_BUSH_COUNT)
+		var x := center.x + cos(angle) * STARTING_BERRY_BUSH_RING_RADIUS_METRES
+		var z := center.z + sin(angle) * STARTING_BERRY_BUSH_RING_RADIUS_METRES
+		records.append({
+			"id": "berry_bush_start_%02d" % index,
+			"type": "berry_bush",
+			"position": Vector3(x, float(height_function.call(x, z)), z),
+			"scale": 1.0,
+			"rotation": 0.0
+		})
 	return records
 
 

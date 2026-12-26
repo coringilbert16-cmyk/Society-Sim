@@ -55,7 +55,9 @@ func _update_visible_objects() -> void:
 	var newly_visible: Array[Node3D] = []
 	last_candidate_count = 0
 	var observer := get_parent()
-	var world_node: Node = observer.get_parent() if observer != null else null
+	var world_node: Node = null
+	if observer != null:
+		world_node = observer.get_parent()
 	if world_node != null and world_node.has_method("get_active_perceivable_objects_near"):
 		var candidates: Array[Node3D] = world_node.call(
 			"get_active_perceivable_objects_near", global_position, vision_range

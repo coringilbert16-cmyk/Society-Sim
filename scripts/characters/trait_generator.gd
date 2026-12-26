@@ -1,8 +1,23 @@
 class_name TraitGenerator
 extends RefCounted
 
-## Validates supplied innate values. Population generation and correlations
-## remain intentionally undefined.
+## Generates varied but bounded innate traits and validates supplied values.
+
+static func generate_trait_set(rng: RandomNumberGenerator = null) -> Dictionary:
+	var source := rng
+	if source == null:
+		source = RandomNumberGenerator.new()
+		source.randomize()
+	var traits: Dictionary = {}
+	for trait_id in TraitCatalog.get_trait_ids():
+		if trait_id == "speed":
+			traits[trait_id] = snappedf(source.randf_range(1.0, 2.0), 0.01)
+		else:
+			# Triangular distribution keeps most values near the middle while
+			# allowing genuinely distinct individuals across the 0-100 scale.
+			traits[trait_id] = roundi((source.randf() + source.randf()) * 50.0)
+	return traits
+
 
 static func validate_trait_set(traits: Dictionary) -> Array[String]:
 	var problems: Array[String] = []

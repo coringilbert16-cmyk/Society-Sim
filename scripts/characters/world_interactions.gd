@@ -77,17 +77,18 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 			if world != null and world.has_method("spawn_resource_pickup"):
 				world.call("spawn_resource_pickup", str(material), _node_world_position(object) + offset)
 
-	# Existing berries are real resource objects too; release them rather than
-	# replacing them with inventory quantities or duplicating them.
-	for child in object.get_children():
-		if child is Node3D and str(child.get_meta("object_type_id", "")) == "berry":
-			child.set_meta("resource_material_id", "berries")
-			var berry_world_position := _node_world_position(child)
-			child.reparent(world, false)
-			if world is Node3D:
-				var world_node := world as Node3D
-				child.position = world_node.to_local(berry_world_position) if world_node.is_inside_tree() else berry_world_position
-			child.add_to_group("perceivable")
+	# Legacy berry objects are separate resource nodes. The current Blender bush
+	# uses harvestable mesh clusters, which must remain attached to its controller.
+	if not object.has_method("get_harvest_state"):
+		for child in object.get_children():
+			if child is Node3D and str(child.get_meta("object_type_id", "")) == "berry":
+				child.set_meta("resource_material_id", "berries")
+				var berry_world_position := _node_world_position(child)
+				child.reparent(world, false)
+				if world is Node3D:
+					var world_node := world as Node3D
+					child.position = world_node.to_local(berry_world_position) if world_node.is_inside_tree() else berry_world_position
+				child.add_to_group("perceivable")
 
 	if released.is_empty() and object.get_child_count() == 0:
 		return false
@@ -96,7 +97,8 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 		"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id())),
 		"resources": released
 	})
-	object.queue_free()
+	if not harvested_cluster:
+		object.queue_free()
 	return true
 
 
@@ -142,6 +144,13 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 		})
 		return false
 
+	var source_bush := object.get_parent()
+	var harvested_cluster := false
+	if source_bush != null and source_bush.has_method("harvest_cluster"):
+		harvested_cluster = bool(source_bush.call("harvest_cluster", object))
+		if not harvested_cluster:
+			return false
+
 	var effect: Dictionary = object.get_meta("consumption_effect", {})
 	var nutrition := maxf(0.0, float(effect.get("nutrition", 0.0)))
 	var damage := maxf(0.0, float(effect.get("damage", 0.0)))
@@ -158,10 +167,10 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 	elif nutrition > 0.0:
 		outcome = "nourishing"
 
-	object.set_meta("consumed", true)
-	var source_bush := object.get_parent()
-	if source_bush != null and source_bush.has_method("harvest"):
-		source_bush.call("harvest", 1)
+	if not harvested_cluster:
+		object.set_meta("consumed", true)
+		if source_bush != null and source_bush.has_method("harvest"):
+			source_bush.call("harvest", 1)
 	_record_discovery_evidence(profile, type_id, "eating", {
 		"outcome": outcome,
 		"nutrition": nutrition,

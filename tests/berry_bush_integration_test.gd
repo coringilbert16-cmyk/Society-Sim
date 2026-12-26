@@ -65,9 +65,11 @@ func _run_tests() -> void:
 	root.add_child(cache_state_store)
 	var factory = load("res://scripts/world_environment_factory.gd").new()
 	factory.call("configure", cache_state_store)
+	var factory_parent := Node3D.new()
+	root.add_child(factory_parent)
 	var factory_bushes: Array[Node3D] = []
 	for record in ring:
-		var created := factory.call("create_environment_object", root, record) as Node3D
+		var created := factory.call("create_environment_object", factory_parent, record) as Node3D
 		if created != null:
 			factory_bushes.append(created)
 	_check(factory_bushes.size() == 10, "the factory instantiates all ten starting bushes")

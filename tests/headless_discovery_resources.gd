@@ -269,9 +269,8 @@ func _run_tests() -> void:
 	hex_queue.request(origin_cell, true)
 	var newly_requested := origin_cell + Vector2i(1, 0)
 	hex_queue.request(newly_requested, true)
-	var centers_at_new: Array[Vector2i] = [newly_requested]
-	var invalidated_request: Dictionary = hex_queue.pop_nearest(centers_at_new)
-	_check(invalidated_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests invalidate cached queue ordering")
+	var incremental_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
+	_check(incremental_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests are inserted into the cached nearest-distance buckets")
 
 	var built_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
 	hex_queue.request(origin_cell, true)
@@ -282,7 +281,27 @@ func _run_tests() -> void:
 		"repeating an identical pending request does not invalidate the cached distance buckets"
 	)
 	hex_queue.request(origin_cell, false)
-	_check(bool(hex_queue.call("get_diagnostics").get("order_dirty", false)), "changing a pending cell's desired state invalidates its distance bucket")
+	var updated_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
+	_check(
+		not bool(updated_order_diagnostics.get("order_dirty", true))
+		and int(updated_order_diagnostics.get("order_rebuild_count", 0)) == int(built_order_diagnostics.get("order_rebuild_count", -1)),
+		"changing a pending cell's desired state updates it without rebuilding distance buckets"
+	)
+
+
+	# Large backlogs accept new requests incrementally instead of rebuilding all buckets.
+	var backlog_queue = load("res://scripts/world_hex_generation_queue.gd").new()
+	for request_index in range(1000):
+		backlog_queue.request(Vector2i(request_index, 0), true)
+	var backlog_centers: Array[Vector2i] = [Vector2i.ZERO]
+	var backlog_first: Dictionary = backlog_queue.pop_nearest(backlog_centers)
+	var backlog_rebuilds_before := int(backlog_queue.call("get_diagnostics").get("order_rebuild_count", 0))
+	for request_index in range(1000, 2000):
+		backlog_queue.request(Vector2i(request_index, 0), true)
+	var backlog_diagnostics: Dictionary = backlog_queue.call("get_diagnostics")
+	_check(backlog_first.get("cell", Vector2i(-1, -1)) == Vector2i.ZERO, "large streaming backlog begins with the nearest cell")
+	_check(int(backlog_diagnostics.get("pending", 0)) == 1999, "large streaming backlog retains all unprocessed and newly queued cells")
+	_check(int(backlog_diagnostics.get("order_rebuild_count", 0)) == backlog_rebuilds_before, "adding a thousand requests does not rebuild the existing distance buckets")
 
 
 	# The interest controller owns discovery reconciliation independently of rendering.
@@ -540,6 +559,27 @@ func _run_tests() -> void:
 	var renderer_base_colors: PackedColorArray = renderer_base_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	_check(not renderer_base_colors.is_empty() and absf(renderer_base_colors[0].a - 0.42) < 0.005, "live terrain base geometry stays dim and relies on dynamic Meeple illumination")
 	_check(not active_colors.is_empty() and not remembered_colors.is_empty() and active_colors[0].r == remembered_colors[0].r and active_colors[0].g == remembered_colors[0].g, "remembered shading preserves terrain texture classification")
+
+	# Campfire GLB transforms are repaired before its animation begins.
+	var crafted_fire := Node3D.new()
+	crafted_fire.set_script(load("res://scripts/crafting/crafting_world_object.gd"))
+	root.add_child(crafted_fire)
+	crafted_fire.call("setup_from_record", {
+		"id": "campfire_transform_test",
+		"output_id": "campfire",
+		"position": Vector3.ZERO,
+		"configuration": {"initial_state": "ignited"}
+	})
+	var campfire_visual := crafted_fire.get_node_or_null("CampfireVisual") as Node3D
+	_check(campfire_visual != null, "crafted campfire attaches its animated GLB visual")
+	var campfire_transforms_valid := campfire_visual != null and absf(campfire_visual.transform.basis.determinant()) > 0.000001
+	if campfire_visual != null:
+		for candidate in campfire_visual.find_children("*", "Node3D", true, false):
+			var visual_node := candidate as Node3D
+			if visual_node != null and absf(visual_node.transform.basis.determinant()) <= 0.000001:
+				campfire_transforms_valid = false
+	_check(campfire_transforms_valid, "campfire visual hierarchy contains no degenerate Node3D transforms")
+	crafted_fire.free()
 
 	world.free()
 	if failures.is_empty():

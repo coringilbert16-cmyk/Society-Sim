@@ -28,18 +28,26 @@ func _run_tests() -> void:
 	var inventory_flags_valid := true
 	var handling_thresholds_valid := true
 	var deterministic_sample: Array[Dictionary] = []
-	for x in range(-40, 40):
-		for z in range(-40, 40):
-			var chunk := Vector2i(x, z)
-			var records: Array[Dictionary] = generation.generate_environment_records(
-				481516, chunk, Callable(self, "_flat_height")
+	# Sample one seeded candidate hex from each 10x10 block. This covers a
+	# broad region without repeatedly generating the same empty block cells.
+	for x in range(-50, 50):
+		for z in range(-50, 50):
+			var block := Vector2i(x, z)
+			var candidate_rng := RandomNumberGenerator.new()
+			candidate_rng.seed = generation._chunk_seed(481516, block, 1401)
+			var candidate_cell := block * generation.BERRY_BUSH_BLOCK_SIZE_HEXES + Vector2i(
+				candidate_rng.randi_range(0, generation.BERRY_BUSH_BLOCK_SIZE_HEXES - 1),
+				candidate_rng.randi_range(0, generation.BERRY_BUSH_BLOCK_SIZE_HEXES - 1)
 			)
-			var repeated: Array[Dictionary] = generation.generate_environment_records(
-				481516, chunk, Callable(self, "_flat_height")
+			var records: Array[Dictionary] = generation.generate_rock_records_for_hex(
+				481516, candidate_cell, Callable(self, "_flat_height")
+			)
+			var repeated: Array[Dictionary] = generation.generate_rock_records_for_hex(
+				481516, candidate_cell, Callable(self, "_flat_height")
 			)
 			if x == 7 and z == -11:
 				deterministic_sample = records
-				_check(records == repeated, "rock records are deterministic for a world seed and chunk")
+				_check(records == repeated, "rock records are deterministic for a world seed and hex")
 			for record in records:
 				var rock_class := str(record.get("rock_class", ""))
 				_check(class_counts.has(rock_class), "every generated rock belongs to a supported size class")
@@ -53,7 +61,7 @@ func _run_tests() -> void:
 				model_classes_valid = model_classes_valid and str(record.get("rock_model", "")).ends_with("_" + rock_class)
 				inventory_flags_valid = inventory_flags_valid and bool(record.get("inventory_eligible", false)) == (rock_class == "small")
 				handling_thresholds_valid = handling_thresholds_valid and is_equal_approx(float(record.get("required_combined_force", 0.0)), mass / 15.0)
-	_check(total > 1000, "the sampled world contains a substantial deterministic rock population")
+	_check(total > 100, "the sampled world contains a substantial deterministic rock population")
 	_check(mass_ranges_valid, "all generated rock masses match their size-class ranges")
 	_check(model_classes_valid, "all generated model variants match their size classes")
 	_check(inventory_flags_valid, "only small rocks are marked inventory eligible")
@@ -63,7 +71,6 @@ func _run_tests() -> void:
 	_check(class_counts["large"] > class_counts["huge"] * 2, "large rocks are substantially more common than huge rocks")
 	for class_id in generation.ROCK_CLASS_IDS:
 		_check(class_counts[class_id] > 0, "the sampled world includes the " + class_id + " rock class")
-
 	var state_store: Node = load("res://scripts/world_state_store.gd").new()
 	root.add_child(state_store)
 	var factory = load("res://scripts/world_environment_factory.gd").new()

@@ -42,6 +42,8 @@ var cell_object_nodes: Dictionary = {}
 var starting_berry_bush_nodes: Array[Node3D] = []
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
+var runtime_diagnostic_clock := 0.0
+const RUNTIME_DIAGNOSTIC_INTERVAL := 2.0
 
 
 func _ready() -> void:
@@ -499,23 +501,45 @@ func _create_runtime_diagnostic_overlay() -> void:
 func _update_runtime_diagnostic_overlay() -> void:
 	if diagnostic_label == null or not is_instance_valid(diagnostic_label):
 		return
-	var live := get_tree().get_nodes_in_group("meeple")
+	runtime_diagnostic_clock -= get_process_delta_time()
+	if runtime_diagnostic_clock > 0.0:
+		return
+	runtime_diagnostic_clock = RUNTIME_DIAGNOSTIC_INTERVAL
+
+	var diagnostics := get_performance_diagnostics()
+	var live_meeples := get_tree().get_nodes_in_group("meeple")
+	var perceivable_nodes := get_tree().get_nodes_in_group("perceivable")
 	var first_position := "none"
-	if not live.is_empty() and is_instance_valid(live[0]) and live[0] is Node3D:
-		first_position = str((live[0] as Node3D).global_position)
+	if not live_meeples.is_empty() and is_instance_valid(live_meeples[0]) and live_meeples[0] is Node3D:
+		first_position = str((live_meeples[0] as Node3D).global_position)
 	var camera_state := "missing"
 	if world_camera != null and is_instance_valid(world_camera):
 		camera_state = "current=%s pos=%s" % [str(world_camera.current), str(world_camera.global_position)]
-	var renderer_state := "missing"
-	if terrain_renderer != null and is_instance_valid(terrain_renderer):
-		var data: Dictionary = terrain_renderer.call("get_diagnostics")
-		renderer_state = "locators=%d chunks=%d" % [
-			int(data.get("meeple_locator_count", 0)),
-			int(data.get("loaded_chunks", 0))
-		]
-	diagnostic_label.text = "RUNTIME DIAGNOSTICS\nMeeples: %d / configured: %d\nFirst Meeple: %s\nCamera: %s\nRenderer: %s" % [
-		live.size(), initial_meeple_count, first_position, camera_state, renderer_state
+	var renderer_data: Dictionary = diagnostics.get("terrain_rendering", {})
+	var timing_data: Dictionary = diagnostics.get("timings", {})
+	var visibility_data: Dictionary = timing_data.get("visibility_reconciliation", {})
+	var streaming_data: Dictionary = timing_data.get("streaming_work", {})
+	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f" % [
+		Time.get_ticks_msec() / 1000.0,
+		Engine.get_frames_per_second(),
+		get_tree().get_node_count(),
+		live_meeples.size(),
+		perceivable_nodes.size(),
+		int(diagnostics.get("active_perceivable_objects", 0)),
+		int(diagnostics.get("perceivable_spatial_buckets", 0)),
+		int(diagnostics.get("vision_scans", 0)),
+		int(diagnostics.get("vision_candidate_checks", 0)),
+		float(diagnostics.get("slowest_vision_scan_usec", 0)) / 1000.0,
+		int(diagnostics.get("active_environment_chunk_references", 0)),
+		int(diagnostics.get("cached_environment_chunks", 0)),
+		int(diagnostics.get("active_environment_chunk_references", 0)),
+		int(diagnostics.get("active_terrain_batches", 0)),
+		int(renderer_data.get("loaded_chunks", 0)),
+		float(visibility_data.get("last_usec", 0)) / 1000.0,
+		float(streaming_data.get("last_usec", 0)) / 1000.0
 	]
+	diagnostic_label.text = "%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, first_position, camera_state]
+	print(snapshot)
 
 
 func _get_indexed_perceivable_object_count() -> int:

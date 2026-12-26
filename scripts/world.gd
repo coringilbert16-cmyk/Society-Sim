@@ -38,6 +38,7 @@ var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
+var initial_berry_bush_records_by_cell: Dictionary = {}
 var performance_metrics: Dictionary = {}
 var diagnostic_label: Label
 
@@ -59,6 +60,7 @@ func _ready() -> void:
 	add_child(world_knowledge)
 	_setup_lighting()
 	_create_meeples()
+	_create_initial_berry_bush_records()
 	_setup_camera()
 	_create_terrain_renderer()
 	_create_runtime_diagnostic_overlay()
@@ -299,14 +301,42 @@ func _activate_hex(cell: Vector2i) -> void:
 		"acquire_cell", cell, WORLD_SEED, Callable(self, "get_terrain_height")
 	)
 	var chunk_coordinates: Array[Vector2i] = data_result["chunk_coordinates"]
+	var activation_records: Array = data_result.get("records", []).duplicate()
+	var starting_bush_records: Array = initial_berry_bush_records_by_cell.get(cell_id, [])
+	activation_records.append_array(starting_bush_records)
 
-	for record_variant in data_result.get("records", []):
+	for record_variant in activation_records:
 		var record: Dictionary = record_variant
 		var object := create_environment_object(self, record)
 		if object != null:
 			live_objects.append(object)
 	_restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
 	_cache_cell_perceivable_objects(cell_id, live_objects)
+
+
+func _create_initial_berry_bush_records() -> void:
+	var center := Vector3.ZERO
+	var meeple_count := 0
+	for candidate in get_tree().get_nodes_in_group("meeple"):
+		if candidate is Node3D and is_instance_valid(candidate):
+			center += (candidate as Node3D).global_position
+			meeple_count += 1
+	if meeple_count > 0:
+		center /= float(meeple_count)
+
+	var records: Array[Dictionary] = WorldGenerationScript.generate_starting_berry_bush_records(
+		center,
+		Callable(self, "get_terrain_height")
+	)
+	for record in records:
+		var cell := WorldHexGridScript.world_to_hex(record["position"])
+		var cell_id := WorldHexGridScript.cell_id(cell)
+		if not initial_berry_bush_records_by_cell.has(cell_id):
+			initial_berry_bush_records_by_cell[cell_id] = []
+		initial_berry_bush_records_by_cell[cell_id].append(record)
+	print("STARTING_BERRY_BUSHES count=%d ring_center=%s radius_m=%.2f" % [
+		records.size(), str(center), WorldGenerationScript.STARTING_BERRY_BUSH_RING_RADIUS_METRES
+	])
 
 
 func get_environment_cache_diagnostics() -> Dictionary:
@@ -346,9 +376,12 @@ func _remember_hex(cell: Vector2i) -> void:
 			register_dynamic_object(object)
 		else:
 			persist_object_state(object)
-			for child in object.find_children("*", "Node3D", true, false):
-				if child is Node3D and child.has_meta("discovery_instance_id"):
-					persist_object_state(child)
+			# Berry cluster visibility and regrowth timing are stored together on
+			# the bush controller; do not persist its mesh children separately.
+			if not object.has_method("get_harvest_state"):
+				for child in object.find_children("*", "Node3D", true, false):
+					if child is Node3D and child.has_meta("discovery_instance_id"):
+						persist_object_state(child)
 		object.queue_free()
 	cell_object_nodes.erase(cell_id)
 	_unindex_cell_perceivable_objects(cell_id)

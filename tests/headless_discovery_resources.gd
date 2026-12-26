@@ -495,6 +495,11 @@ func _run_tests() -> void:
 	_check(revealed_chunk_cells.size() == 2 and revealed_chunk_cells.has(visible_cell) and revealed_chunk_cells.has(remembered_cell), "terrain chunk contains active and remembered discovered hexes")
 	_check(not revealed_chunk_cells.has(unknown_cell), "unknown hexes are excluded from renderable terrain")
 	_check(not bool(fog_renderer.call("is_cell_remembered", visible_cell)) and bool(fog_renderer.call("is_cell_remembered", remembered_cell)), "renderer distinguishes active terrain from remembered terrain")
+	fog_renderer.get("dirty_chunks").clear()
+	fog_renderer.call("set_cell_state", visible_cell, true)
+	_check(bool(fog_renderer.call("is_cell_remembered", visible_cell)) and fog_renderer.get("dirty_chunks").is_empty(), "Active-to-Remembered changes update state without dirtying terrain geometry")
+	fog_renderer.call("set_cell_state", visible_cell, false)
+	_check(not bool(fog_renderer.call("is_cell_remembered", visible_cell)) and fog_renderer.get("dirty_chunks").is_empty(), "Remembered-to-Active changes update state without dirtying terrain geometry")
 	var distant_chunk_cell := Vector2i(48, 0)
 	fog_renderer.call("set_cell_state", distant_chunk_cell, true)
 	var origin_chunk_cells: Array[Vector2i] = fog_renderer.call("_get_discovered_cells_for_chunk", Vector2i.ZERO)
@@ -515,8 +520,14 @@ func _run_tests() -> void:
 	)
 	var active_colors: PackedColorArray = active_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var remembered_colors: PackedColorArray = remembered_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-	_check(not active_colors.is_empty() and is_equal_approx(active_colors[0].a, 1.0), "active terrain retains full brightness")
-	_check(not remembered_colors.is_empty() and absf(remembered_colors[0].a - 0.42) < 0.005, "remembered terrain is rendered with a darker tint")
+	_check(not active_colors.is_empty() and is_equal_approx(active_colors[0].a, 1.0), "generic terrain mesh builder preserves its active-state option")
+	_check(not remembered_colors.is_empty() and absf(remembered_colors[0].a - 0.42) < 0.005, "generic terrain mesh builder preserves its remembered-state option")
+	var renderer_base_mesh: ArrayMesh = mesh_builder.build_chunk(
+		test_cells, Callable(self, "_test_terrain_height"), 1,
+		Callable(self, "_test_remembered_state")
+	)
+	var renderer_base_colors: PackedColorArray = renderer_base_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	_check(not renderer_base_colors.is_empty() and absf(renderer_base_colors[0].a - 0.42) < 0.005, "live terrain base geometry stays dim and relies on dynamic Meeple illumination")
 	_check(not active_colors.is_empty() and not remembered_colors.is_empty() and active_colors[0].r == remembered_colors[0].r and active_colors[0].g == remembered_colors[0].g, "remembered shading preserves terrain texture classification")
 
 	world.free()

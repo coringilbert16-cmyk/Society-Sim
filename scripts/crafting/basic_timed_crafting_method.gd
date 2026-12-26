@@ -15,5 +15,5 @@ func can_perform(profile: CharacterProfile, recipe: CraftingRecipe, context: Dic
 	return super.can_perform(profile, recipe, context) and base_work_rate > 0.0
 
 
-func get_work_rate(_participant_count: int = 1, _context: Dictionary = {}) -> float:
+func get_work_rate(participant_count: int = 1, _context: Dictionary = {}) -> float:
 	return maxf(0.0, base_work_rate) * float(maxi(1, participant_count))

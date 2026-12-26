@@ -6,7 +6,7 @@ extends Resource
 const ALLOWED_TRANSITIONS := {
 	"proposed": ["waiting_for_resources", "waiting_for_participants", "ready", "cancelled", "failed"],
 	"waiting_for_resources": ["waiting_for_participants", "ready", "cancelled", "failed"],
-	"waiting_for_participants": ["ready", "cancelled", "failed"],
+	"waiting_for_participants": ["waiting_for_resources", "ready", "cancelled", "failed"],
 	"ready": ["in_progress", "cancelled", "failed"],
 	"in_progress": ["interrupted", "waiting_for_participants", "completed", "cancelled", "failed"],
 	"interrupted": ["ready", "waiting_for_participants", "cancelled", "failed"],

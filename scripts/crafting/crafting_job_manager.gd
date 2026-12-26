@@ -1,8 +1,8 @@
 class_name CraftingJobManager
 extends RefCounted
 
-## Owns job state, resource reservations, work progress, and completion accounting.
-## Output creation is deliberately delegated to a later output-handler milestone.
+## Owns job state, participant coordination, resource reservations, work progress,
+## and completion accounting. Output creation belongs to output handlers.
 
 var recipe_registry: RefCounted
 var eligibility_evaluator: RefCounted
@@ -22,19 +22,29 @@ func configure(recipes: RefCounted, evaluator: RefCounted, methods: RefCounted) 
 func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dictionary = {}) -> Dictionary:
 	if profile == null or recipe == null:
 		return {"success": false, "error": "A profile and recipe are required."}
-	if eligibility_evaluator == null or method_registry == null or recipe_registry == null:
+	if recipe_registry == null or eligibility_evaluator == null or method_registry == null:
 		return {"success": false, "error": "Crafting job services are not configured."}
-	var method_ids: PackedStringArray = method_registry.call("get_method_ids")
-	var evaluation_context := context.duplicate(true)
-	evaluation_context["available_materials"] = _get_unreserved_inventory(profile)
-	evaluation_context["supported_method_ids"] = method_ids
-	var eligibility: Dictionary = eligibility_evaluator.call("evaluate", profile, recipe, evaluation_context)
-	if not bool(eligibility.get("eligible", false)):
-		return {"success": false, "error": "Crafting job is not eligible to start.", "eligibility": eligibility}
+	var validation_errors := recipe.validate_definition()
+	if not validation_errors.is_empty():
+		return {"success": false, "error": "Recipe definition is invalid.", "validation_errors": validation_errors}
+	if not _profile_knows_recipe(profile, recipe):
+		return {"success": false, "error": "This individual does not know the required recipe."}
 	var method: CraftingMethod = method_registry.call("get_method", recipe.method_id) as CraftingMethod
 	if method == null or not method.can_perform(profile, recipe, context):
-		return {"success": false, "error": "The registered crafting method cannot perform this recipe.", "eligibility": eligibility}
+		return {"success": false, "error": "The registered crafting method cannot perform this recipe."}
 
+	var job := _create_job(profile, recipe)
+	if recipe.participation_mode == "cooperative":
+		job.transition_to("waiting_for_participants", "Waiting for another Meeple to join")
+		return {"success": true, "job": job, "waiting_for_participants": true}
+	var activation: Dictionary = _activate_job(job, context)
+	if not bool(activation.get("success", false)):
+		_jobs.erase(job.job_id)
+		return activation
+	return {"success": true, "job": job, "eligibility": activation.get("eligibility", {})}
+
+
+func _create_job(profile: CharacterProfile, recipe: CraftingRecipe) -> CraftingJob:
 	var profile_id := _get_profile_id(profile)
 	var job := CraftingJob.new()
 	job.job_id = "craft_job_%08d" % _next_job_number
@@ -43,19 +53,134 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 	job.profile_id = profile_id
 	job.method_id = recipe.method_id
 	job.required_duration_seconds = recipe.work_duration_seconds
-	job.reserved_materials = recipe.get_ingredient_quantities()
-	job.participant_ids.append(profile.character_id)
-	job.contributions[profile.character_id] = 0.0
 	job.output_definition = recipe.output.duplicate(true) as CraftingOutputDefinition
+	job.participant_ids.append(profile_id)
+	job.participant_states[profile_id] = "active"
+	job.contributions[profile_id] = 0.0
 	job.created_at_unix = int(Time.get_unix_time_from_system())
 	job.updated_at_unix = job.created_at_unix
 	job.history.append({"state": "proposed", "reason": "", "recorded_at_unix": job.created_at_unix})
-	if not job.transition_to("ready") or not job.transition_to("in_progress"):
-		return {"success": false, "error": "Could not initialize crafting job state."}
 	_jobs[job.job_id] = job
 	_profiles[profile_id] = profile
+	return job
+
+
+func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
+	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
+	var active_ids := _get_active_participant_ids(job)
+	if recipe == null:
+		return {"success": false, "error": "Recipe is unavailable."}
+	if recipe.participation_mode == "cooperative" and active_ids.size() < 2:
+		return {"success": false, "error": "This recipe needs at least two active participants."}
+	if active_ids.is_empty():
+		return {"success": false, "error": "At least one active participant is required."}
+	var lead_profile: CharacterProfile = _profiles.get(active_ids[0]) as CharacterProfile
+	if lead_profile == null:
+		return {"success": false, "error": "A participant profile is unavailable."}
+	for participant_id in active_ids:
+		var participant: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
+		if not _profile_knows_recipe(participant, recipe):
+			return {"success": false, "error": "Every participant must know the required recipe."}
+
+	var available_pool := _build_group_material_pool(active_ids)
+	var evaluation_context := context.duplicate(true)
+	evaluation_context["available_materials"] = available_pool
+	evaluation_context["participant_count"] = active_ids.size()
+	evaluation_context["supported_method_ids"] = method_registry.call("get_method_ids")
+	var eligibility: Dictionary = eligibility_evaluator.call("evaluate", lead_profile, recipe, evaluation_context)
+	if not bool(eligibility.get("eligible", false)):
+		if job.state == "waiting_for_participants":
+			job.transition_to("waiting_for_resources", "Waiting for required materials or conditions")
+		return {"success": false, "error": "Crafting job is not eligible to start.", "eligibility": eligibility}
+	var method: CraftingMethod = method_registry.call("get_method", recipe.method_id) as CraftingMethod
+	if method == null or not method.can_perform(lead_profile, recipe, context):
+		return {"success": false, "error": "The registered crafting method cannot perform this recipe.", "eligibility": eligibility}
+
+	var allocations := _allocate_materials(active_ids, recipe)
+	if allocations.is_empty() and not recipe.get_ingredient_quantities().is_empty():
+		return {"success": false, "error": "Could not allocate the required materials across participants.", "eligibility": eligibility}
+	job.reserved_materials = recipe.get_ingredient_quantities()
+	job.reserved_materials_by_participant = allocations
 	_reserve_job_materials(job)
+	if job.state == "proposed" or job.state in ["waiting_for_participants", "waiting_for_resources", "interrupted"]:
+		if not job.transition_to("ready"):
+			_release_job_materials(job)
+			return {"success": false, "error": "Invalid transition to ready."}
+	if not job.transition_to("in_progress"):
+		_release_job_materials(job)
+		return {"success": false, "error": "Invalid transition to in-progress."}
 	return {"success": true, "job": job, "eligibility": eligibility}
+
+
+func try_start_waiting_job(job_id: String, context: Dictionary = {}) -> Dictionary:
+	var job: CraftingJob = get_job(job_id)
+	if job == null or job.state not in ["waiting_for_participants", "waiting_for_resources"]:
+		return {"success": false, "error": "Job is not waiting to start."}
+	return _activate_job(job, context)
+
+
+func join_job(job_id: String, profile: CharacterProfile, context: Dictionary = {}) -> Dictionary:
+	var job: CraftingJob = get_job(job_id)
+	if job == null or profile == null:
+		return {"success": false, "error": "A valid job and participant profile are required."}
+	if job.state not in ["waiting_for_participants", "waiting_for_resources", "in_progress"]:
+		return {"success": false, "error": "This job is not accepting participants."}
+	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
+	if recipe == null or recipe.participation_mode == "solo":
+		return {"success": false, "error": "This recipe does not permit additional participants."}
+	var profile_id := _get_profile_id(profile)
+	if job.participant_ids.has(profile_id):
+		return {"success": false, "error": "This individual is already part of the job."}
+	if not _profile_knows_recipe(profile, recipe):
+		return {"success": false, "error": "This individual does not know the required recipe."}
+	_profiles[profile_id] = profile
+	job.participant_ids.append(profile_id)
+	job.participant_states[profile_id] = "active"
+	job.contributions[profile_id] = 0.0
+	if job.state == "in_progress":
+		return {"success": true, "job": job, "started": true}
+	var activation: Dictionary = _activate_job(job, context)
+	return {
+		"success": true,
+		"job": job,
+		"started": bool(activation.get("success", false)),
+		"activation": activation
+	}
+
+
+func leave_job(job_id: String, profile_id: String, reason: String = "Participant left") -> bool:
+	var job: CraftingJob = get_job(job_id)
+	if job == null or not job.participant_ids.has(profile_id):
+		return false
+	job.participant_ids.erase(profile_id)
+	job.participant_states[profile_id] = "departed"
+	_reconcile_participants(job, reason)
+	return true
+
+
+func interrupt_participant(job_id: String, profile_id: String, reason: String = "Participant interrupted") -> bool:
+	var job: CraftingJob = get_job(job_id)
+	if job == null or not job.participant_ids.has(profile_id):
+		return false
+	if str(job.participant_states.get(profile_id, "")) != "active":
+		return false
+	job.participant_states[profile_id] = "interrupted"
+	_reconcile_participants(job, reason)
+	return true
+
+
+func resume_participant(job_id: String, profile_id: String, context: Dictionary = {}) -> Dictionary:
+	var job: CraftingJob = get_job(job_id)
+	if job == null or not job.participant_ids.has(profile_id):
+		return {"success": false, "error": "Participant is not part of this job."}
+	if str(job.participant_states.get(profile_id, "")) != "interrupted":
+		return {"success": false, "error": "Participant is not interrupted."}
+	job.participant_states[profile_id] = "active"
+	if job.state in ["waiting_for_participants", "waiting_for_resources"]:
+		return try_start_waiting_job(job_id, context)
+	if job.state == "interrupted":
+		return resume_job(job_id, context)
+	return {"success": true, "job": job}
 
 
 func advance_job(job_id: String, delta: float, context: Dictionary = {}) -> Dictionary:
@@ -64,22 +189,27 @@ func advance_job(job_id: String, delta: float, context: Dictionary = {}) -> Dict
 		return {"success": false, "completed": false, "error": "Job is not in progress."}
 	if delta <= 0.0:
 		return {"success": false, "completed": false, "error": "Work delta must be positive."}
-	var profile: CharacterProfile = _profiles.get(job.profile_id) as CharacterProfile
+	var active_ids := _get_active_participant_ids(job)
+	if active_ids.is_empty():
+		interrupt_job(job_id, "No active participants remain")
+		return {"success": false, "completed": false, "error": "No active participants remain.", "job": job}
 	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
 	var method: CraftingMethod = method_registry.call("get_method", job.method_id) as CraftingMethod
-	if profile == null or recipe == null or method == null:
-		_fail_job(job, "A required profile, recipe, or method is no longer available.")
+	if recipe == null or method == null:
+		_fail_job(job, "A required recipe or method is no longer available.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
-	var rate := method.get_work_rate(job.participant_ids.size(), context)
+	var rate := method.get_work_rate(active_ids.size(), context)
 	if rate <= 0.0:
 		_fail_job(job, "The crafting method returned a non-positive work rate.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
 	var work_done := delta * rate
 	job.progress_seconds = minf(job.required_duration_seconds, job.progress_seconds + work_done)
-	job.record_contribution(job.profile_id, work_done)
+	var contribution_per_participant := work_done / float(active_ids.size())
+	for participant_id in active_ids:
+		job.record_contribution(participant_id, contribution_per_participant)
 	if job.progress_seconds + 0.0001 < job.required_duration_seconds:
 		return {"success": true, "completed": false, "job": job}
-	return _complete_job(job, profile, recipe)
+	return _complete_job(job, recipe)
 
 
 func advance_all(delta: float) -> Array[Dictionary]:
@@ -107,21 +237,7 @@ func resume_job(job_id: String, context: Dictionary = {}) -> Dictionary:
 	var job: CraftingJob = get_job(job_id)
 	if job == null or job.state != "interrupted":
 		return {"success": false, "error": "Only an interrupted job can be resumed."}
-	var profile: CharacterProfile = _profiles.get(job.profile_id) as CharacterProfile
-	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
-	if profile == null or recipe == null:
-		return {"success": false, "error": "The profile or recipe is unavailable."}
-	var evaluation_context := context.duplicate(true)
-	evaluation_context["available_materials"] = _get_unreserved_inventory(profile)
-	evaluation_context["supported_method_ids"] = method_registry.call("get_method_ids")
-	var eligibility: Dictionary = eligibility_evaluator.call("evaluate", profile, recipe, evaluation_context)
-	if not bool(eligibility.get("eligible", false)):
-		return {"success": false, "error": "Job cannot resume with current resources or requirements.", "eligibility": eligibility}
-	_reserve_job_materials(job)
-	if not job.transition_to("in_progress", "Resumed"):
-		_release_job_materials(job)
-		return {"success": false, "error": "Invalid job state transition."}
-	return {"success": true, "job": job, "eligibility": eligibility}
+	return _activate_job(job, context)
 
 
 func cancel_job(job_id: String, reason: String = "Cancelled") -> bool:
@@ -153,6 +269,64 @@ func get_reserved_materials(profile: CharacterProfile) -> Dictionary:
 	return reserved.duplicate(true)
 
 
+func _profile_knows_recipe(profile: CharacterProfile, recipe: CraftingRecipe) -> bool:
+	return profile != null and recipe != null and (
+		recipe.required_knowledge_id.strip_edges().is_empty()
+		or profile.known_recipes.has(recipe.required_knowledge_id)
+	)
+
+
+func _get_active_participant_ids(job: CraftingJob) -> Array[String]:
+	var result: Array[String] = []
+	for participant_id in job.participant_ids:
+		if str(job.participant_states.get(participant_id, "")) == "active":
+			result.append(participant_id)
+	return result
+
+
+func _build_group_material_pool(participant_ids: Array[String]) -> Dictionary:
+	var pool: Dictionary = {}
+	for participant_id in participant_ids:
+		var profile: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
+		if profile == null:
+			continue
+		var available := _get_unreserved_inventory(profile)
+		for material_id in available:
+			pool[material_id] = int(pool.get(material_id, 0)) + maxi(0, int(available[material_id]))
+	return pool
+
+
+func _allocate_materials(participant_ids: Array[String], recipe: CraftingRecipe) -> Dictionary:
+	var allocations: Dictionary = {}
+	var available_by_participant: Dictionary = {}
+	for participant_id in participant_ids:
+		var profile: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
+		if profile == null:
+			continue
+		allocations[participant_id] = {}
+		available_by_participant[participant_id] = _get_unreserved_inventory(profile)
+	for ingredient in recipe.ingredients:
+		if ingredient == null:
+			continue
+		var remaining := ingredient.quantity
+		for participant_id in participant_ids:
+			if remaining <= 0:
+				break
+			if not available_by_participant.has(participant_id):
+				continue
+			var available: Dictionary = available_by_participant[participant_id]
+			var allocated := mini(remaining, maxi(0, int(available.get(ingredient.material_id, 0))))
+			if allocated <= 0:
+				continue
+			var participant_allocation: Dictionary = allocations[participant_id]
+			participant_allocation[ingredient.material_id] = allocated
+			allocations[participant_id] = participant_allocation
+			remaining -= allocated
+		if remaining > 0:
+			return {}
+	return allocations
+
+
 func _get_profile_id(profile: CharacterProfile) -> String:
 	if not profile.character_id.strip_edges().is_empty():
 		return profile.character_id
@@ -174,20 +348,6 @@ func _reserve_materials(profile_id: String, materials: Dictionary) -> void:
 	_reservations_by_profile[profile_id] = reserved
 
 
-func _reserve_job_materials(job: CraftingJob) -> void:
-	if job == null or job.resources_reserved:
-		return
-	_reserve_materials(job.profile_id, job.reserved_materials)
-	job.resources_reserved = true
-
-
-func _release_job_materials(job: CraftingJob) -> void:
-	if job == null or not job.resources_reserved:
-		return
-	_release_materials(job.profile_id, job.reserved_materials)
-	job.resources_reserved = false
-
-
 func _release_materials(profile_id: String, materials: Dictionary) -> void:
 	if not _reservations_by_profile.has(profile_id):
 		return
@@ -204,20 +364,69 @@ func _release_materials(profile_id: String, materials: Dictionary) -> void:
 		_reservations_by_profile[profile_id] = reserved
 
 
-func _complete_job(job: CraftingJob, profile: CharacterProfile, recipe: CraftingRecipe) -> Dictionary:
-	for material_id in job.reserved_materials:
-		var required := int(job.reserved_materials[material_id])
-		var available := int(profile.inventory.get(material_id, 0))
-		if available < required:
-			_fail_job(job, "Reserved material '%s' is no longer available." % material_id)
+func _reserve_job_materials(job: CraftingJob) -> void:
+	if job == null or job.resources_reserved:
+		return
+	for participant_id in job.reserved_materials_by_participant:
+		_reserve_materials(str(participant_id), job.reserved_materials_by_participant[participant_id])
+	job.resources_reserved = true
+
+
+func _release_job_materials(job: CraftingJob) -> void:
+	if job == null or not job.resources_reserved:
+		return
+	for participant_id in job.reserved_materials_by_participant:
+		_release_materials(str(participant_id), job.reserved_materials_by_participant[participant_id])
+	job.resources_reserved = false
+
+
+func _clear_job_allocations(job: CraftingJob) -> void:
+	job.reserved_materials.clear()
+	job.reserved_materials_by_participant.clear()
+
+
+func _reconcile_participants(job: CraftingJob, reason: String) -> void:
+	if job.state != "in_progress":
+		if job.participant_ids.is_empty() and job.state in ["waiting_for_participants", "waiting_for_resources"]:
+			job.transition_to("cancelled", reason)
+		return
+	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
+	var active_count := _get_active_participant_ids(job).size()
+	if recipe != null and recipe.participation_mode == "cooperative" and active_count < 2:
+		_release_job_materials(job)
+		_clear_job_allocations(job)
+		job.transition_to("waiting_for_participants", reason)
+	elif active_count == 0:
+		_release_job_materials(job)
+		job.transition_to("interrupted", reason)
+
+
+func _complete_job(job: CraftingJob, recipe: CraftingRecipe) -> Dictionary:
+	var consumed_by_participant: Dictionary = {}
+	var consumed_total: Dictionary = {}
+	for participant_id in job.reserved_materials_by_participant:
+		var profile: CharacterProfile = _profiles.get(str(participant_id)) as CharacterProfile
+		if profile == null:
+			_fail_job(job, "A participant profile is no longer available.")
 			return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
-	for material_id in job.reserved_materials:
-		var remaining := int(profile.inventory.get(material_id, 0)) - int(job.reserved_materials[material_id])
-		if remaining > 0:
-			profile.inventory[material_id] = remaining
-		else:
-			profile.inventory.erase(material_id)
-	job.consumed_materials = job.reserved_materials.duplicate(true)
+		var allocation: Dictionary = job.reserved_materials_by_participant[participant_id]
+		for material_id in allocation:
+			if int(profile.inventory.get(material_id, 0)) < int(allocation[material_id]):
+				_fail_job(job, "Reserved material '%s' is no longer available." % material_id)
+				return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
+	for participant_id in job.reserved_materials_by_participant:
+		var profile: CharacterProfile = _profiles[str(participant_id)] as CharacterProfile
+		var allocation: Dictionary = job.reserved_materials_by_participant[participant_id]
+		for material_id in allocation:
+			var remaining := int(profile.inventory.get(material_id, 0)) - int(allocation[material_id])
+			if remaining > 0:
+				profile.inventory[material_id] = remaining
+			else:
+				profile.inventory.erase(material_id)
+			consumed_total[material_id] = int(consumed_total.get(material_id, 0)) + int(allocation[material_id])
+		consumed_by_participant[str(participant_id)] = allocation.duplicate(true)
+	job.consumed_materials = consumed_total
+	job.consumed_materials_by_participant = consumed_by_participant
 	_release_job_materials(job)
 	if not job.transition_to("completed", "Required work completed"):
 		_fail_job(job, "Could not transition completed job to its terminal state.")

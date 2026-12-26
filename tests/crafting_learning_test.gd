@@ -140,7 +140,8 @@ func _initialize() -> void:
 	failed_experience_profile.add_experience_record(failed_experience)
 	_check(not bool(learning.learn_from_experience(failed_experience_profile, "primitive_campfire", failed_experience.experience_id).get("success", true)), "failed experience cannot grant recipe knowledge", failures)
 
-	_check(not bool(learning.teach_recipe(observer, ProfileScript.new(), "primitive_campfire").get("success", true)), "individual without recipe knowledge cannot teach it", failures)
+	var unknown_teacher: CharacterProfile = ProfileScript.new()
+	_check(not bool(learning.teach_recipe(unknown_teacher, ProfileScript.new(), "primitive_campfire").get("success", true)), "individual without recipe knowledge cannot teach it", failures)
 	var copied_profile: CharacterProfile = curious.duplicate(true) as CharacterProfile
 	_check(copied_profile.crafting_experiments.size() == 1 and copied_profile.known_recipes.has("experimental_fiber_lashing"), "experiment records and discovered knowledge persist with the profile resource", failures)
 

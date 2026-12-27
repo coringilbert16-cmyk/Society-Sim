@@ -129,9 +129,24 @@ func sync_inventory(force: bool = false) -> void:
 	for item_id in held_items.keys():
 		if int(profile.inventory.get(item_id, 0)) <= 0:
 			detach_item(str(item_id))
+	var preferred_item := profile.last_crafted_item_id
+	if not preferred_item.is_empty() and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
+		_make_room_for_item(preferred_item)
+		attach_item(preferred_item)
 	for item_id in PRIORITY_ORDER:
 		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id) and not held_items.has(item_id):
 			attach_item(item_id)
+
+
+func _make_room_for_item(item_id: String) -> void:
+	var desired_hand := str(ITEM_CONFIGS[item_id].get("hand", "right"))
+	var conflicts: Array[String] = []
+	for held_id in held_items:
+		var held_hand := str(held_items[held_id].get("hand", ""))
+		if desired_hand == "both" or held_hand == "both" or held_hand == desired_hand:
+			conflicts.append(str(held_id))
+	for held_id in conflicts:
+		detach_item(held_id)
 
 
 func _build_inventory_signature() -> String:

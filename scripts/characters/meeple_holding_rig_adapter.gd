@@ -131,7 +131,8 @@ func _apply_combined_pose() -> void:
 			left_animation = animation_id
 			base_animation = animation_id
 		if held_hand in ["right", "both"]:
-			right_animation = animation_id
+			var right_hand_variant := animation_id + "_left"
+			right_animation = right_hand_variant if _animation_player.has_animation(right_hand_variant) else animation_id
 			if base_animation == "empty_handed":
 				base_animation = animation_id
 	var merged := _merge_animations(base_animation, left_animation, right_animation)

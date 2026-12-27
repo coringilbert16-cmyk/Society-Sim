@@ -66,6 +66,7 @@ func _record_visible_discoveries() -> void:
 	if _attempt_experiment(target, registry):
 		interaction_clock = 2.0
 
+
 func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 	var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 	if object.has_meta("resource_material_id"):

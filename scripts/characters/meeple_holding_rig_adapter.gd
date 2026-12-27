@@ -11,21 +11,36 @@ var _right_attachment: BoneAttachment3D
 var _held: Dictionary = {}
 
 func _ready() -> void:
-	_skeleton = _find_skeleton(self)
-	_animation_player = _find_animation_player(self)
+	_ensure_initialized()
+
+
+func _ensure_initialized() -> bool:
+	# The visual factory attaches this script to a runtime-generated GLTF root.
+	# Resolve the rig lazily as well as in _ready so first-use attachment does
+	# not depend on the generated scene's exact tree-entry lifecycle.
+	if _skeleton == null or not is_instance_valid(_skeleton):
+		_skeleton = _find_skeleton(self)
+	if _animation_player == null or not is_instance_valid(_animation_player):
+		_animation_player = _find_animation_player(self)
 	if _skeleton == null or _animation_player == null:
-		push_error("Meeple holding rig is missing its Skeleton3D or AnimationPlayer.")
-		return
-	_left_attachment = _make_attachment("Hand_L")
-	_right_attachment = _make_attachment("Hand_R")
+		return false
+	if _left_attachment == null or not is_instance_valid(_left_attachment):
+		_left_attachment = _make_attachment("Hand_L")
+	if _right_attachment == null or not is_instance_valid(_right_attachment):
+		_right_attachment = _make_attachment("Hand_R")
+	if _left_attachment == null or _right_attachment == null:
+		return false
 	_set_visible_hands(false, false)
-	_apply_combined_pose()
+	return true
 
 func can_hold(item_id: String) -> bool:
 	return HOLDS.has(_animation_id(item_id))
 
 func hold_item(item: Node3D, item_id: String, hand: String, item_scale: float = 1.0) -> bool:
 	var animation_id := _animation_id(item_id)
+	if not _ensure_initialized():
+		push_error("Meeple holding rig could not initialize its hand attachments.")
+		return false
 	if item == null or not HOLDS.has(animation_id) or _held.has(item_id) or hand not in ["left", "right", "both"]:
 		return false
 	for occupied in _held.values():

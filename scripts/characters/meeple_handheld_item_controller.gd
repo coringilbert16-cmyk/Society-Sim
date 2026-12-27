@@ -1,5 +1,5 @@
 extends Node
-## Presents one inventory-owned item at a time in the Meeple's hand sockets.
+## Presents inventory-owned items in the Meeple's left and right hand sockets.
 ## The visual never owns or mutates inventory quantities; the profile remains authoritative.
 
 const ITEM_CONFIGS := {
@@ -7,7 +7,7 @@ const ITEM_CONFIGS := {
 	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.12, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.30, "priority": 95},
 	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.32, "priority": 90},
 	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.28, "priority": 85},
-	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.30, "priority": 80},
+	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 80},
 	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 70},
 	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.24, "priority": 65},
 	"rope": {"model_path": "res://blender/rope_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.22, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 60},
@@ -30,6 +30,9 @@ var left_attachment: BoneAttachment3D
 var right_attachment: BoneAttachment3D
 var left_socket: Node3D
 var right_socket: Node3D
+## item ID -> {visual: Node3D, hand: String}
+var held_items: Dictionary = {}
+## Compatibility/primary-item accessors used by action and drop APIs.
 var held_visual: Node3D
 var held_item_id := ""
 var held_hand := ""
@@ -97,11 +100,23 @@ func get_socket(hand: String) -> Node3D:
 
 
 func get_occupied_hands() -> PackedStringArray:
-	if held_hand == "both":
-		return PackedStringArray(["left", "right"])
-	if held_hand in ["left", "right"]:
-		return PackedStringArray([held_hand])
-	return PackedStringArray()
+	var occupied := PackedStringArray()
+	for item_id in held_items:
+		var hand := str(held_items[item_id].get("hand", ""))
+		if hand in ["left", "both"] and not occupied.has("left"):
+			occupied.append("left")
+		if hand in ["right", "both"] and not occupied.has("right"):
+			occupied.append("right")
+	occupied.sort()
+	return occupied
+
+
+func get_held_item_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for item_id in held_items:
+		ids.append(str(item_id))
+	ids.sort()
+	return ids
 
 
 func sync_inventory(force: bool = false) -> void:
@@ -111,13 +126,12 @@ func sync_inventory(force: bool = false) -> void:
 	if not force and signature == _inventory_signature:
 		return
 	_inventory_signature = signature
-	if not held_item_id.is_empty() and int(profile.inventory.get(held_item_id, 0)) > 0:
-		return
-	detach_item()
+	for item_id in held_items.keys():
+		if int(profile.inventory.get(item_id, 0)) <= 0:
+			detach_item(str(item_id))
 	for item_id in PRIORITY_ORDER:
-		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id):
+		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id) and not held_items.has(item_id):
 			attach_item(item_id)
-			return
 
 
 func _build_inventory_signature() -> String:
@@ -129,14 +143,26 @@ func _build_inventory_signature() -> String:
 	return ";".join(parts)
 
 
+func _hand_is_available(hand: String) -> bool:
+	var occupied := get_occupied_hands()
+	if hand == "both":
+		return occupied.is_empty()
+	if hand == "left" or hand == "right":
+		return not occupied.has(hand)
+	return false
+
+
 func attach_item(item_id: String) -> bool:
 	if profile == null or int(profile.inventory.get(item_id, 0)) <= 0 or not ITEM_CONFIGS.has(item_id):
 		return false
-	if held_item_id == item_id and held_visual != null and is_instance_valid(held_visual):
+	if held_items.has(item_id):
 		return true
 	var configuration: Dictionary = ITEM_CONFIGS[item_id]
-	var hand := str(configuration.get("primary_hand", configuration.get("hand", "right")))
-	var socket := get_socket(hand)
+	var hand := str(configuration.get("hand", "right"))
+	if not _hand_is_available(hand):
+		return false
+	var primary_hand := str(configuration.get("primary_hand", "right" if hand == "both" else hand))
+	var socket := get_socket(primary_hand)
 	if socket == null:
 		return false
 	var model_path := str(configuration.get("model_path", ""))
@@ -151,56 +177,81 @@ func attach_item(item_id: String) -> bool:
 	if model == null:
 		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)
 		return false
-	detach_item()
 	model.name = "HeldItem_" + item_id
 	model.position = configuration.get("position", Vector3.ZERO)
 	model.rotation_degrees = configuration.get("rotation_degrees", Vector3.ZERO)
 	model.scale = Vector3.ONE * float(configuration.get("scale", 1.0))
 	model.set_meta("held_item_id", item_id)
 	socket.add_child(model)
-	held_visual = model
-	held_item_id = item_id
-	held_hand = str(configuration.get("hand", hand))
-	is_using = false
+	held_items[item_id] = {"visual": model, "hand": hand}
+	_refresh_primary_item()
 	return true
 
 
-func detach_item() -> void:
-	if held_visual != null and is_instance_valid(held_visual):
-		held_visual.queue_free()
-	held_visual = null
+func detach_item(item_id: String = "") -> void:
+	if item_id.is_empty():
+		for held_id in held_items.keys():
+			var record: Dictionary = held_items[held_id]
+			var visual: Node3D = record.get("visual") as Node3D
+			if visual != null and is_instance_valid(visual):
+				visual.queue_free()
+		held_items.clear()
+	else:
+		if not held_items.has(item_id):
+			return
+		var record: Dictionary = held_items[item_id]
+		var visual: Node3D = record.get("visual") as Node3D
+		if visual != null and is_instance_valid(visual):
+			visual.queue_free()
+		held_items.erase(item_id)
+	_refresh_primary_item()
+
+
+func _refresh_primary_item() -> void:
 	held_item_id = ""
+	held_visual = null
 	held_hand = ""
+	for item_id in PRIORITY_ORDER:
+		if not held_items.has(item_id):
+			continue
+		var record: Dictionary = held_items[item_id]
+		held_item_id = item_id
+		held_visual = record.get("visual") as Node3D
+		held_hand = str(record.get("hand", ""))
+		break
 	is_using = false
 
 
-func begin_use() -> Dictionary:
-	if held_item_id.is_empty() or held_visual == null or not is_instance_valid(held_visual) or is_using:
+func begin_use(item_id: String = "") -> Dictionary:
+	var target_id := item_id if not item_id.is_empty() else held_item_id
+	if not held_items.has(target_id) or is_using:
 		return {"success": false, "error": "No available held item."}
 	is_using = true
-	return {"success": true, "item_id": held_item_id}
+	return {"success": true, "item_id": target_id}
 
 
 func end_use() -> void:
 	is_using = false
 
 
-func drop_held_item() -> bool:
-	if profile == null or world == null or meeple == null or held_item_id.is_empty():
+func drop_held_item(item_id: String = "") -> bool:
+	if profile == null or world == null or meeple == null:
 		return false
-	if int(profile.inventory.get(held_item_id, 0)) <= 0 or not world.has_method("spawn_resource_pickup"):
+	var target_id := item_id if not item_id.is_empty() else held_item_id
+	if not held_items.has(target_id) or int(profile.inventory.get(target_id, 0)) <= 0:
 		return false
-	var item_id := held_item_id
+	if not world.has_method("spawn_resource_pickup"):
+		return false
 	var drop_position := meeple.global_position + (-meeple.global_transform.basis.z * 0.85) + Vector3.UP * 0.25
-	var dropped: Node3D = world.call("spawn_resource_pickup", item_id, drop_position) as Node3D
+	var dropped: Node3D = world.call("spawn_resource_pickup", target_id, drop_position) as Node3D
 	if dropped == null:
 		return false
-	var remaining := int(profile.inventory.get(item_id, 0)) - 1
+	var remaining := int(profile.inventory.get(target_id, 0)) - 1
 	if remaining > 0:
-		profile.inventory[item_id] = remaining
+		profile.inventory[target_id] = remaining
 	else:
-		profile.inventory.erase(item_id)
-	detach_item()
+		profile.inventory.erase(target_id)
+	detach_item(target_id)
 	_inventory_signature = _build_inventory_signature()
 	sync_inventory(true)
 	return true

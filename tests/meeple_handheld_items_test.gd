@@ -57,6 +57,26 @@ func _run() -> void:
 	var world := FakeWorld.new()
 	world.name = "FakeWorld"
 	get_root().add_child(world)
+
+	# Verify the production handheld controller delegates to the authored adapter.
+	if rig_visual != null:
+		var rig_profile: CharacterProfile = ProfileScript.new()
+		rig_profile.character_id = "holding_rig_controller_test"
+		rig_profile.inventory = {"torch": 1}
+		rig_profile.last_crafted_item_id = "torch"
+		var rig_controller: Node = ControllerScript.new()
+		root.add_child(rig_controller)
+		rig_controller.call("setup", rig_visual, rig_profile, world, root)
+		await process_frame
+		_check(rig_controller.get("holding_rig") == rig_visual, "handheld controller detects the authored adapter", failures)
+		var rig_held_visual := rig_controller.get("held_visual") as Node3D
+		_check(rig_held_visual != null and rig_held_visual.get_parent() != null and rig_held_visual.get_parent().name == "Hand_RItemAttachment", "controller attaches crafted items to the animated right hand", failures)
+		var rig_torch_players := rig_held_visual.find_children("*", "AnimationPlayer", true, false) if rig_held_visual != null else []
+		_check(not rig_torch_players.is_empty(), "authored-rig torch exposes its animation player", failures)
+		if not rig_torch_players.is_empty():
+			_check((rig_torch_players[0] as AnimationPlayer).is_playing(), "torch animation starts while attached through the adapter", failures)
+		rig_controller.call("detach_item")
+
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "handheld_test"
 	profile.inventory = {"stone_axe": 1, "stone_spear": 1, "rope": 2, "torch": 1}

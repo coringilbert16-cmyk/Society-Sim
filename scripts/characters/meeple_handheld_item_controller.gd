@@ -3,10 +3,10 @@ extends Node
 ## The visual never owns or mutates inventory quantities; the profile remains authoritative.
 
 const ITEM_CONFIGS := {
-	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.04, -0.24, 0.08), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
-	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(-0.10, -0.20, 0.10), "rotation_degrees": Vector3(0.0, 0.0, 45.0), "scale": 0.78, "priority": 95},
-	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.04, -0.22, 0.08), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
-	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "left", "position": Vector3(-0.04, -0.16, 0.08), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
+	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.04, 0.12), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
+	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.18, 0.02, 0.22), "rotation_degrees": Vector3(0.0, 0.0, 45.0), "scale": 0.78, "priority": 95},
+	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.04, 0.12), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
+	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "left", "position": Vector3(0.0, -0.04, 0.12), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
 	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 80, "play_animation": true, "loop_animation": true},
 	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "left", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 70},
 	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.62, "priority": 65},
@@ -62,11 +62,11 @@ func _create_hand_sockets() -> void:
 		return
 	left_socket = Node3D.new()
 	left_socket.name = "LeftHandSocket"
-	left_socket.position = Vector3(0.0, -0.42, 0.02)
+	left_socket.position = Vector3(-0.38, -0.20, 0.10)
 	left_attachment.add_child(left_socket)
 	right_socket = Node3D.new()
 	right_socket.name = "RightHandSocket"
-	right_socket.position = Vector3(0.0, -0.42, 0.02)
+	right_socket.position = Vector3(0.38, -0.20, 0.10)
 	right_attachment.add_child(right_socket)
 
 
@@ -188,6 +188,7 @@ func attach_item(item_id: String) -> bool:
 	if document.append_from_file(model_path, state) != OK:
 		push_warning("Meeple handheld item model could not be loaded: %s" % model_path)
 		return false
+	_repair_degenerate_gltf_source_transforms(state, model_path)
 	var model := document.generate_scene(state) as Node3D
 	if model == null:
 		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)
@@ -304,6 +305,17 @@ func drop_held_item(item_id: String = "") -> bool:
 	_inventory_signature = _build_inventory_signature()
 	sync_inventory(true)
 	return true
+
+
+func _repair_degenerate_gltf_source_transforms(state: GLTFState, model_path: String) -> void:
+	# GLTFDocument.generate_scene() converts source transforms to quaternions.
+	# A zero-length source basis therefore must be repaired before generation.
+	for gltf_node in state.get_nodes():
+		var source_transform: Transform3D = gltf_node.xform
+		if absf(source_transform.basis.determinant()) < 0.000001:
+			push_warning("Meeple handheld GLB contained a degenerate source transform in %s; restored a valid basis." % model_path)
+			source_transform.basis = Basis.IDENTITY
+			gltf_node.xform = source_transform
 
 
 func _repair_degenerate_visual_transforms(visual: Node3D) -> void:

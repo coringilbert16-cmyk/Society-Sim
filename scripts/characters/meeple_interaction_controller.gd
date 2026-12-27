@@ -55,8 +55,8 @@ func _record_visible_discoveries() -> void:
 	var target := _find_experiment_target(visible_objects)
 	if target == null:
 		return
-	if meeple.global_position.distance_to(target.meeple.global_position) > 2.2:
-		wander_target = target.meeple.global_position
+	if meeple.global_position.distance_to(target.global_position) > 2.2:
+		meeple.set("wander_target", target.global_position)
 		meeple.set("wander_clock", 3.0)
 		var observation: Dictionary = target.get_meta("observation_data", {})
 		meeple.call("_record_activity", "Investigating " + str(observation.get("visible_form", "an unfamiliar object")))
@@ -106,8 +106,6 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 	return false
 
 
-## Converts the 0–100 Strength rating to the prototype's existing force units.
-
 func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 	var nearest: Node3D
 	var nearest_distance := INF
@@ -123,7 +121,7 @@ func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
 		var breaking_key := instance_id + ":breaking:" + str(object.get_meta("break_stage", "intact"))
 		if attempted_interactions.has(eating_key) and attempted_interactions.has(breaking_key):
 			continue
-		var distance := meeple.global_position.distance_to(object.meeple.global_position)
+		var distance := meeple.global_position.distance_to(object.global_position)
 		if distance < nearest_distance:
 			nearest = object
 			nearest_distance = distance

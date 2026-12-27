@@ -190,7 +190,7 @@ func _merge_animations(base_id: String, left_id: String, right_id: String) -> An
 func _copy_mirrored_right_arm_tracks(source: Animation, destination: Animation) -> void:
 	for track_index in range(source.get_track_count()):
 		var path_text := str(source.track_get_path(track_index))
-		if not any([path_text.contains("Shoulder_R"), path_text.contains("Elbow_R"), path_text.contains("Hand_R")]):
+		if not (path_text.contains("Shoulder_R") or path_text.contains("Elbow_R") or path_text.contains("Hand_R")):
 			continue
 		var new_track := destination.add_track(source.track_get_type(track_index))
 		var mirrored_path := path_text.replace("Shoulder_R", "Shoulder_L").replace("Elbow_R", "Elbow_L").replace("Hand_R", "Hand_L")

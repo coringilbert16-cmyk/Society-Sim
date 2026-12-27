@@ -182,7 +182,7 @@ func attach_item(item_id: String) -> bool:
 		return false
 	var primary_hand := str(configuration.get("primary_hand", "right" if hand == "both" else hand))
 	var socket := get_socket(primary_hand)
-	if socket == null:
+	if holding_rig == null and socket == null:
 		return false
 	var model_path := str(configuration.get("model_path", ""))
 	if model_path.is_empty():

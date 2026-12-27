@@ -8,6 +8,7 @@ const MeepleMovementControllerScript = preload("res://scripts/characters/meeple_
 const MeepleVisualFactoryScript = preload("res://scripts/characters/meeple_visual_factory.gd")
 const MeepleInteractionControllerScript = preload("res://scripts/characters/meeple_interaction_controller.gd")
 const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
+const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -28,12 +29,10 @@ var movement_controller: Node
 var interaction_controller: Node
 var handheld_item_controller: Node
 var handheld_item_sync_clock := 0.0
+var crafting_behavior_controller: Node
 var active_crafting_job_id := ""
-var crafting_decision_clock := 0.0
 var resting_by_fire := false
-var last_fire_crafting_failure := ""
 const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
-const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -65,6 +64,10 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	handheld_item_controller.name = "MeepleHandheldItemController"
 	add_child(handheld_item_controller)
 	handheld_item_controller.call("setup", meeple_visual, character_profile, world, self)
+	crafting_behavior_controller = MeepleCraftingBehaviorControllerScript.new()
+	crafting_behavior_controller.name = "MeepleCraftingBehaviorController"
+	add_child(crafting_behavior_controller)
+	crafting_behavior_controller.call("setup", self, world, character_profile, character_state)
 	_create_click_target()
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
@@ -97,7 +100,8 @@ func _process(delta: float) -> void:
 		handheld_item_sync_clock = 0.25
 		if handheld_item_controller != null:
 			handheld_item_controller.call("sync_inventory")
-	_consider_fire_crafting(delta)
+	if crafting_behavior_controller != null:
+		crafting_behavior_controller.call("update", delta)
 
 
 func set_movement_enabled(enabled: bool) -> void:
@@ -134,7 +138,9 @@ func _sync_active_crafting_job() -> bool:
 			continue
 		if job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
 			active_crafting_job_id = job.job_id
-			_record_activity("Making a fire")
+			var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+			var recipe: CraftingRecipe = registry.call("get_recipe", job.recipe_id) as CraftingRecipe if registry != null else null
+			_record_activity("Crafting " + (recipe.display_name if recipe != null else job.recipe_id.replace("_", " ")))
 			return true
 	return false
 
@@ -168,52 +174,6 @@ func _update_fire_rest(delta: float) -> bool:
 		resting_by_fire = false
 		resume_moving()
 	return false
-
-
-func _consider_fire_crafting(delta: float) -> void:
-	crafting_decision_clock -= delta
-	if crafting_decision_clock > 0.0 or world == null or character_profile == null:
-		return
-	crafting_decision_clock = 2.0
-	if not get_tree().get_nodes_in_group("campfire").is_empty():
-		return
-	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
-	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
-	if manager == null or registry == null:
-		return
-	for job_id in manager.call("get_active_job_ids"):
-		var active_job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
-		if active_job != null and active_job.recipe_id == "primitive_campfire":
-			return
-	var recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
-	if recipe == null or not character_profile.known_recipes.has(recipe.required_knowledge_id):
-		return
-	var pooled_materials: Dictionary = {}
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if global_position.distance_to((candidate as Node3D).global_position) > FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES:
-			continue
-		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
-		if candidate_profile == null or not candidate_profile.known_recipes.has(recipe.required_knowledge_id):
-			continue
-		for material_id in candidate_profile.inventory:
-			pooled_materials[material_id] = int(pooled_materials.get(material_id, 0)) + int(candidate_profile.inventory[material_id])
-	for ingredient in recipe.ingredients:
-		if ingredient == null or int(pooled_materials.get(ingredient.material_id, 0)) < ingredient.quantity:
-			return
-	var result := request_crafting_job("primitive_campfire", {"auto_participate": true})
-	if bool(result.get("success", false)):
-		last_fire_crafting_failure = ""
-		var job: CraftingJob = result.get("job") as CraftingJob
-		if job != null:
-			active_crafting_job_id = job.job_id
-			stop_moving()
-	else:
-		var failure_reason := str(result.get("error", "Unknown crafting-start failure"))
-		if failure_reason != last_fire_crafting_failure:
-			last_fire_crafting_failure = failure_reason
-			push_warning("%s could not start primitive campfire: %s" % [character_profile.character_id, failure_reason])
 
 
 ## Starts a deliberate crafting request through the world-owned crafting subsystem.

@@ -68,6 +68,9 @@ func _initialize() -> void:
 			_check(recipe.output.category == spec["category"], "%s has the correct item category" % recipe_id, failures)
 		var expected_model_paths := {
 			"stone_hammer": "res://blender/stone_hammer.glb",
+			"stone_axe": "res://blender/stone_axe.glb",
+			"stone_spear": "res://blender/stone_spear.glb",
+			"rope": "res://blender/rope_bundle.glb",
 			"stone_knife": "res://blender/stone_cleaver.glb",
 			"torch": "res://blender/torch.glb",
 			"woven_basket": "res://blender/woven_basket.glb",

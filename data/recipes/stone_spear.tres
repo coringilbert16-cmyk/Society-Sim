@@ -34,7 +34,7 @@ output_type = "inventory_item"
 output_id = "stone_spear"
 quantity = 1
 category = "weapon"
-configuration = {}
+configuration = {"model_path":"res://blender/stone_spear.glb"}
 
 [resource]
 script = ExtResource("1_recipe")

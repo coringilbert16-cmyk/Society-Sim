@@ -127,7 +127,6 @@ func remember_hex(cell: Vector2i) -> void:
 	# persistent object for deletion. Validate the Variant before casting, and
 	# prune stale entries so later lifecycle passes do not revisit freed objects.
 	for tree_id_variant in persistent_tree_nodes_by_id.keys():
-		var tree_id := str(tree_id_variant)
 		var tree_variant: Variant = persistent_tree_nodes_by_id.get(tree_id_variant)
 		if not is_instance_valid(tree_variant):
 			persistent_tree_nodes_by_id.erase(tree_id_variant)
@@ -139,7 +138,6 @@ func remember_hex(cell: Vector2i) -> void:
 		if HEX_GRID.world_to_hex(tree.global_position) == cell:
 			persist_object_state_callback.call(tree)
 	for rock_id_variant in persistent_rock_nodes_by_id.keys():
-		var rock_id := str(rock_id_variant)
 		var rock_variant: Variant = persistent_rock_nodes_by_id.get(rock_id_variant)
 		if not is_instance_valid(rock_variant):
 			persistent_rock_nodes_by_id.erase(rock_id_variant)

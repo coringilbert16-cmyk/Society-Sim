@@ -13,6 +13,11 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
+	var diagnostic_overlay := world.get_node_or_null("WorldRuntimeDiagnosticOverlay")
+	if diagnostic_overlay == null or diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay/RuntimeDiagnosticText") is not Label:
+		_fail("The world did not create its dedicated runtime diagnostics overlay.")
+		return
+
 	var meeples := get_nodes_in_group("meeple")
 	if meeples.size() != 5:
 		_fail("Expected 5 Meeples in the live main scene; found %d." % meeples.size())

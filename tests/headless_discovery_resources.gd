@@ -335,6 +335,14 @@ func _run_tests() -> void:
 	cone_meeple.rotation.y = PI
 	var rotated_cone_transitions: Dictionary = cone_controller.call("reconcile_meeples", [cone_meeple], 0)
 	_check(cone_controller.call("get_cell_state", cone_behind) == "remembered" and rotated_cone_transitions.get("vision_discovered", []).size() > 0, "vision discovery updates when a Meeple turns without changing hex")
+	var stage_counts: Dictionary = rotated_cone_transitions.get("visibility_stage_counts", {})
+	var stage_timings: Dictionary = rotated_cone_transitions.get("visibility_stages_usec", {})
+	_check(int(stage_counts.get("vision_cells_visited", 0)) > 0 and stage_counts.has("registry_discovery_writes"), "visibility reconciliation reports visited cells and registry write counts")
+	_check(stage_timings.has("vision_footprint_build") and stage_timings.has("vision_cell_processing") and stage_timings.has("active_registry_reconcile"), "visibility reconciliation reports separate footprint, cell-processing, and active-registry timings")
+	cone_meeple.rotation.y = 0.0
+	var repeated_cone_transitions: Dictionary = cone_controller.call("reconcile_meeples", [cone_meeple], 0)
+	var repeated_stage_counts: Dictionary = repeated_cone_transitions.get("visibility_stage_counts", {})
+	_check(int(repeated_stage_counts.get("newly_vision_discovered", -1)) == 0 and int(repeated_stage_counts.get("registry_discovery_writes", -1)) == 0, "returning to a previously explored vision cone performs no duplicate discovery writes")
 	cone_meeple.free()
 
 	# The streaming scheduler applies both a time budget and a hard request cap.

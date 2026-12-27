@@ -78,6 +78,7 @@ func _attempt_experiment(object: Node3D, registry: Node) -> bool:
 		var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
 		var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
 		if gathered > 0:
+			meeple.call("refresh_held_item")
 			meeple.call("play_action_animation", "gather")
 			meeple.call("_record_activity", "Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 			return true

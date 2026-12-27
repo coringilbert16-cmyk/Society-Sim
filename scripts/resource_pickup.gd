@@ -22,6 +22,15 @@ func _ready() -> void:
 			model_path = STICK_MODEL_PATHS[randi_range(0, STICK_MODEL_PATHS.size() - 1)]
 		"plant_fiber":
 			model_path = LOOSE_FIBER_MODEL_PATH
+		"stone_axe": model_path = "res://blender/stone_axe.glb"
+		"stone_hammer": model_path = "res://blender/stone_hammer.glb"
+		"stone_knife": model_path = "res://blender/stone_cleaver.glb"
+		"stone_spear": model_path = "res://blender/stone_spear.glb"
+		"torch": model_path = "res://blender/torch.glb"
+		"woven_basket": model_path = "res://blender/woven_basket.glb"
+		"sleeping_pad": model_path = "res://blender/sleeping_pad.glb"
+		"rope": model_path = "res://blender/rope_bundle.glb"
+		"stone", "stones": model_path = "res://blender/rocks/small/rock_01_small.glb"
 	if not model_path.is_empty() and _add_gltf_model(model_path):
 		return
 	_add_fallback_visual(material_id)

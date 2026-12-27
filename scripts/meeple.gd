@@ -7,6 +7,7 @@ const MeepleActionAnimationScript = preload("res://scripts/characters/meeple_act
 const MeepleMovementControllerScript = preload("res://scripts/characters/meeple_movement_controller.gd")
 const MeepleVisualFactoryScript = preload("res://scripts/characters/meeple_visual_factory.gd")
 const MeepleInteractionControllerScript = preload("res://scripts/characters/meeple_interaction_controller.gd")
+const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -25,6 +26,8 @@ var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
 var interaction_controller: Node
+var handheld_item_controller: Node
+var handheld_item_sync_clock := 0.0
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
@@ -58,6 +61,10 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
+	handheld_item_controller = MeepleHandheldItemControllerScript.new()
+	handheld_item_controller.name = "MeepleHandheldItemController"
+	add_child(handheld_item_controller)
+	handheld_item_controller.call("setup", meeple_visual, character_profile, world, self)
 	_create_click_target()
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
@@ -85,6 +92,11 @@ func _process(delta: float) -> void:
 			movement_controller.call("update_hopping_movement", delta, wander_target)
 	if interaction_controller != null:
 		interaction_controller.call("update", delta)
+	handheld_item_sync_clock -= delta
+	if handheld_item_sync_clock <= 0.0:
+		handheld_item_sync_clock = 0.25
+		if handheld_item_controller != null:
+			handheld_item_controller.call("sync_inventory")
 	_consider_fire_crafting(delta)
 
 
@@ -272,6 +284,31 @@ func record_crafting_experiment(ingredients: Dictionary, method_id: String, evid
 func play_action_animation(action: String) -> void:
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)
+
+
+func refresh_held_item() -> void:
+	if handheld_item_controller != null:
+		handheld_item_controller.call("sync_inventory", true)
+
+
+func use_held_item(action: String) -> Dictionary:
+	if handheld_item_controller == null:
+		return {"success": false, "error": "Held-item controller is unavailable."}
+	var result: Dictionary = handheld_item_controller.call("begin_use")
+	if bool(result.get("success", false)):
+		play_action_animation(action)
+	return result
+
+
+func finish_using_held_item() -> void:
+	if handheld_item_controller != null:
+		handheld_item_controller.call("end_use")
+
+
+func drop_held_item() -> bool:
+	if handheld_item_controller == null:
+		return false
+	return bool(handheld_item_controller.call("drop_held_item"))
 
 
 func _get_physical_strength() -> float:

@@ -120,7 +120,19 @@ func _run() -> void:
 			_fail("The heap omitted a queued cell.")
 			return
 
-	print("PASS: world hex generation queue priority, fairness, and coalescing tests")
+	var final_diagnostics: Dictionary = queue.call("get_diagnostics")
+	var processed_total := int(final_diagnostics.get("total_requests_processed_activations", 0)) + int(final_diagnostics.get("total_requests_processed_deactivations", 0))
+	if processed_total != int(final_diagnostics.get("total_requests_added", -1)):
+		_fail("Cumulative processed queue counters did not balance newly added requests.")
+		return
+	if int(final_diagnostics.get("total_requests_retargeted", 0)) <= 0:
+		_fail("Cumulative queue diagnostics did not record coalesced state changes.")
+		return
+	if int(final_diagnostics.get("maximum_pending_count", 0)) < 1000:
+		_fail("Cumulative queue diagnostics did not retain the maximum backlog.")
+		return
+
+	print("PASS: world hex generation queue priority, fairness, coalescing, and cumulative diagnostics tests")
 	quit(0)
 
 

@@ -144,6 +144,9 @@ func sync_inventory(force: bool = false) -> void:
 
 func _make_room_for_item(item_id: String) -> void:
 	var desired_hand := str(ITEM_CONFIGS[item_id].get("hand", "right"))
+	# Two-handed carrying is temporarily disabled until the authored rig can pose both arms reliably.
+	if desired_hand == "both":
+		return
 	var conflicts: Array[String] = []
 	for held_id in held_items:
 		var held_hand := str(held_items[held_id].get("hand", ""))
@@ -178,6 +181,10 @@ func attach_item(item_id: String) -> bool:
 		return true
 	var configuration: Dictionary = ITEM_CONFIGS[item_id]
 	var hand := str(configuration.get("hand", "right"))
+	# Do not display two-handed items until both-hand posing and grip placement are corrected.
+	# Keep the inventory item intact; it simply remains unequipped for now.
+	if hand == "both":
+		return false
 	if not _hand_is_available(hand):
 		return false
 	var primary_hand := str(configuration.get("primary_hand", "right" if hand == "both" else hand))

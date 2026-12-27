@@ -33,3 +33,5 @@ method_id = "wrapping_ignition"
 required_knowledge_id = "torch"
 participation_mode = "either"
 output = SubResource("CraftingOutput")
+initially_known_by_all = true
+initial_knowledge_source = "innate"

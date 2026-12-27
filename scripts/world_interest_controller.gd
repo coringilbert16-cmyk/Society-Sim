@@ -81,7 +81,7 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		footprints[owner_id] = active_footprint
 
 		var previous_vision_footprint: Dictionary = last_meeple_vision_footprints.get(owner_id, {})
-		var vision_footprint_unchanged := (
+		var vision_footprint_unchanged: bool = (
 			last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id]
 			and last_meeple_vision_footprints.has(owner_id)
 		)

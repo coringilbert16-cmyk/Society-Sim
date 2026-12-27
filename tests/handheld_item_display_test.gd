@@ -122,6 +122,8 @@ func _spawn_display_meeples() -> void:
 		add_child(meeple)
 		var spawn := Vector3((float(index) - 2.0) * MEEPLE_SPACING, 0.0, 0.0)
 		meeple.call("setup", display_world, spawn, index)
+		# The model faces local -Z; turn it toward the display camera at +Z.
+		meeple.rotation.y = PI
 
 		var profile: CharacterProfile = meeple.get("character_profile") as CharacterProfile
 		var starting_inventory: Dictionary = layout["inventory"]
@@ -129,7 +131,10 @@ func _spawn_display_meeples() -> void:
 		profile.last_crafted_item_id = ""
 		meeple.call("refresh_held_item")
 		meeple.call("stop_moving")
+		# Freeze the Meeple simulation after setup while leaving child visuals
+		# (including the torch AnimationPlayer) active.
 		meeple.set_process(false)
+		meeple.set_physics_process(false)
 
 		var controller := meeple.get("handheld_item_controller") as Node
 		var actual_items: PackedStringArray = controller.call("get_held_item_ids")
@@ -137,10 +142,16 @@ func _spawn_display_meeples() -> void:
 		var expected_items := PackedStringArray(layout["expected_items"])
 		expected_items.sort()
 		var occupied_hands: PackedStringArray = controller.call("get_occupied_hands")
-		if actual_items != expected_items or occupied_hands != PackedStringArray(["left", "right"]):
+		var visible_item_meshes := 0
+		for held_record in controller.get("held_items").values():
+			var held_visual := held_record.get("visual") as Node3D
+			if held_visual == null or not held_visual.is_visible_in_tree():
+				continue
+			visible_item_meshes += held_visual.find_children("*", "MeshInstance3D", true, false).size()
+		if actual_items != expected_items or occupied_hands != PackedStringArray(["left", "right"]) or visible_item_meshes == 0:
 			all_slots_filled = false
 			push_error("%s hand setup mismatch. Items=%s hands=%s" % [
-				layout["name"], str(actual_items), str(occupied_hands)
+				"%s items=%s hands=%s visible_meshes=%d" % [layout["name"], str(actual_items), str(occupied_hands), visible_item_meshes]
 			])
 
 		var label := Label3D.new()

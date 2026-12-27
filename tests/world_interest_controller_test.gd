@@ -123,8 +123,23 @@ func _test_vision_footprint_matches_reference(controller: RefCounted) -> bool:
 					var expected := _reference_vision_footprint(
 						position, facing, vision_range, vision_angle
 					)
-					if not _assert(_same_cell_set(actual, expected),
-						"optimized cone matches reference geometry at range %.1f angle %.1f" % [vision_range, vision_angle]):
+					if not _same_cell_set(actual, expected):
+						var actual_ids := {}
+						for cell in actual:
+							actual_ids[str(cell)] = true
+						var expected_ids := {}
+						for cell in expected:
+							expected_ids[str(cell)] = true
+						var missing: Array[String] = []
+						var extra: Array[String] = []
+						for cell in expected:
+							if not actual_ids.has(str(cell)):
+								missing.append(str(cell))
+						for cell in actual:
+							if not expected_ids.has(str(cell)):
+								extra.append(str(cell))
+						push_error("Cone mismatch position=%s facing=%s range=%.2f angle=%.2f missing=%s extra=%s" % [position, facing, vision_range, vision_angle, missing, extra])
+						_assert(false, "optimized cone matches reference geometry")
 						return false
 	return true
 

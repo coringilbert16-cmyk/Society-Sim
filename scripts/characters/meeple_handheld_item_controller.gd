@@ -3,12 +3,12 @@ extends Node
 ## The visual never owns or mutates inventory quantities; the profile remains authoritative.
 
 const ITEM_CONFIGS := {
-	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
-	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.12, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.78, "priority": 95},
-	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
-	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
+	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.04, 0.12), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
+	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.18, 0.02, 0.22), "rotation_degrees": Vector3(0.0, 0.0, 45.0), "scale": 0.78, "priority": 95},
+	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.04, 0.12), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
+	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "left", "position": Vector3(0.0, -0.04, 0.12), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
 	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 80, "play_animation": true, "loop_animation": true},
-	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 70},
+	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "left", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 70},
 	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.62, "priority": 65},
 	"rope": {"model_path": "res://blender/rope_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.22, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.75, "priority": 60},
 	"sticks": {"model_path": "res://blender/Sticks/stick_01.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 20},
@@ -188,15 +188,7 @@ func attach_item(item_id: String) -> bool:
 	if document.append_from_file(model_path, state) != OK:
 		push_warning("Meeple handheld item model could not be loaded: %s" % model_path)
 		return false
-	# Repair degenerate transforms in the parsed GLTF document before scene
-	# generation. generate_scene() itself converts source transforms to
-	# quaternions, so repairing the generated Node3D hierarchy is too late.
-	for gltf_node in state.get_nodes():
-		var source_transform: Transform3D = gltf_node.xform
-		if absf(source_transform.basis.determinant()) < 0.000001:
-			push_warning("Meeple handheld GLB contained a degenerate source transform on %s; restored a valid basis." % gltf_node.original_name)
-			source_transform.basis = Basis.IDENTITY
-		gltf_node.xform = source_transform
+	_repair_degenerate_gltf_source_transforms(state, model_path)
 	var model := document.generate_scene(state) as Node3D
 	if model == null:
 		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)
@@ -223,6 +215,7 @@ func attach_item(item_id: String) -> bool:
 	_configure_item_animation(model, configuration)
 	held_items[item_id] = {"visual": model, "hand": hand}
 	_refresh_primary_item()
+	_update_arm_pose()
 	return true
 
 
@@ -263,6 +256,30 @@ func detach_item(item_id: String = "") -> void:
 			visual.queue_free()
 		held_items.erase(item_id)
 	_refresh_primary_item()
+	_update_arm_pose()
+
+
+func _update_arm_pose() -> void:
+	if meeple == null:
+		return
+	var articulation: Node = meeple.get("meeple_articulation") as Node
+	if articulation == null:
+		return
+	var left_held := false
+	var right_held := false
+	for record in held_items.values():
+		var hand := str(record.get("hand", ""))
+		left_held = left_held or hand in ["left", "both"]
+		right_held = right_held or hand in ["right", "both"]
+	# With no elbow joints, angle the whole arm diagonally outward and down.
+	# This approximates the reference grip: hands clear the torso instead of
+	# extending horizontally in a T-pose. Handheld items follow the arm angle.
+	const HELD_ARM_OUTWARD_DEGREES := 45.0
+	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 0.0, HELD_ARM_OUTWARD_DEGREES if left_held else 0.0, 0.0)
+	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 0.0, HELD_ARM_OUTWARD_DEGREES if right_held else 0.0, 0.0)
+	# Apply immediately: display/test scenes may pause Meeple processing after setup,
+	# which would otherwise prevent MeepleArticulation._process() from applying bones.
+	articulation.call("_apply")
 
 
 func _refresh_primary_item() -> void:
@@ -313,6 +330,17 @@ func drop_held_item(item_id: String = "") -> bool:
 	_inventory_signature = _build_inventory_signature()
 	sync_inventory(true)
 	return true
+
+
+func _repair_degenerate_gltf_source_transforms(state: GLTFState, model_path: String) -> void:
+	# GLTFDocument.generate_scene() converts source transforms to quaternions.
+	# A zero-length source basis therefore must be repaired before generation.
+	for gltf_node in state.get_nodes():
+		var source_transform: Transform3D = gltf_node.xform
+		if absf(source_transform.basis.determinant()) < 0.000001:
+			push_warning("Meeple handheld GLB contained a degenerate source transform in %s; restored a valid basis." % model_path)
+			source_transform.basis = Basis.IDENTITY
+			gltf_node.xform = source_transform
 
 
 func _repair_degenerate_visual_transforms(visual: Node3D) -> void:

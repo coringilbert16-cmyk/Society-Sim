@@ -26,6 +26,7 @@ var state: CharacterState
 var decision_clock := 0.0
 var last_plan: Dictionary = {}
 var last_failure := ""
+var pursuing_material := false
 
 
 func setup(meeple_node: Node3D, world_node: Node3D, character_profile: CharacterProfile, character_state: CharacterState) -> void:
@@ -40,7 +41,11 @@ func update(delta: float) -> void:
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
 	decision_clock = DECISION_INTERVAL_SECONDS
-	if _is_busy() or _has_critical_need():
+	if _is_busy():
+		pursuing_material = false
+		return
+	if _has_critical_need():
+		pursuing_material = false
 		return
 	var plan := evaluate_next_action()
 	last_plan = plan.duplicate(true)
@@ -186,6 +191,7 @@ func _has_critical_need() -> bool:
 
 func _start_crafting(recipe_id: String) -> void:
 	if recipe_id.is_empty() or _recipe_is_active(recipe_id):
+		pursuing_material = false
 		return
 	if not meeple.has_method("request_crafting_job"):
 		return
@@ -225,14 +231,17 @@ func _pursue_material(material_id: String) -> void:
 		return
 	var target := _find_material_source(material_id)
 	if target == null:
+		pursuing_material = false
 		return
 	var distance := meeple.global_position.distance_to(target.global_position)
 	if distance > INTERACTION_DISTANCE_METRES:
+		pursuing_material = true
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
 		meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
 		meeple.call("_record_activity", "Gathering " + material_id.replace("_", " "))
 		return
+	pursuing_material = false
 	meeple.call("stop_moving")
 	var knowledge: Node = world.get("world_knowledge") as Node
 	if knowledge == null:

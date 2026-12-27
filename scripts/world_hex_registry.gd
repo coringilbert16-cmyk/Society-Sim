@@ -11,7 +11,7 @@ var active_owners: Dictionary = {}
 ## footprints maps stable Meeple IDs to Array[Vector2i] cells currently owned.
 ## Returns state transitions so the presentation layer can create, dim, or
 ## deactivate only the cells whose state actually changed.
-func reconcile_active_footprints(footprints: Dictionary) -> Dictionary:
+func reconcile_active_footprints(footprints: Dictionary, include_active_cells: bool = true) -> Dictionary:
 	var next_owners: Dictionary = {}
 	for owner_id_variant in footprints:
 		var owner_id := str(owner_id_variant)
@@ -40,11 +40,15 @@ func reconcile_active_footprints(footprints: Dictionary) -> Dictionary:
 	activated.sort_custom(_cell_order)
 	deactivated.sort_custom(_cell_order)
 	active_owners = next_owners
-	return {
+	var transitions := {
 		"activated": activated,
-		"deactivated": deactivated,
-		"active_cells": get_active_cells()
+		"deactivated": deactivated
 	}
+	# The live world consumes only state transitions. Avoid sorting and copying
+	# the entire active-cell set on every movement-driven reconciliation.
+	if include_active_cells:
+		transitions["active_cells"] = get_active_cells()
+	return transitions
 
 
 func _cell_order(a: Vector2i, b: Vector2i) -> bool:

@@ -137,6 +137,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var initial_state := CharacterState.new()
+	_check(is_equal_approx(initial_state.hunger, 50.0), "new Meeple state starts at 50 hunger", failures)
 	var world := FakeWorld.new()
 	root.add_child(world)
 	world.configure()

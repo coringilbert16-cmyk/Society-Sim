@@ -87,6 +87,14 @@ func _run() -> void:
 	if not _assert(persistent_tree != null and is_instance_valid(persistent_tree), "first-discovered tree is created as a persistent world object"):
 		return
 	var tree_id := str(persistent_tree.get_meta("discovery_instance_id", ""))
+	var campfire_id := str(world.call("create_persistent_crafting_world_object", "campfire", original_position + Vector3(0.04, 0.0, 0.0), {"initial_state": "ignited"}))
+	var campfire: Node3D
+	for candidate in get_nodes_in_group("crafting_world_object"):
+		if candidate is Node3D and str(candidate.get_meta("discovery_instance_id", "")) == campfire_id:
+			campfire = candidate as Node3D
+			break
+	if not _assert(not campfire_id.is_empty() and campfire != null and is_instance_valid(campfire), "crafted campfire is created as a persistent world object"):
+		return
 
 	# Simulate external deletion while stale references remain in the persistent
 	# registries. Deactivation must validate before casting and prune both entries.
@@ -122,6 +130,8 @@ func _run() -> void:
 	if not _assert(not is_instance_valid(pickup), "deactivation disposes the active-cell pickup after persistence"):
 		return
 	if not _assert(is_instance_valid(persistent_tree), "deactivation retains the persistent tree node"):
+		return
+	if not _assert(is_instance_valid(campfire), "deactivation retains the same crafted campfire node"):
 		return
 	var visible_after_deactivation: Array = vision.get("visible_objects")
 	if not _assert(visible_after_deactivation.is_empty(), "deactivation clears Meeple vision references before cleanup"):
@@ -168,6 +178,14 @@ func _run() -> void:
 	if not _assert(restored_pickup.global_position.distance_to(moved_position) < 0.001, "reactivation restores the persisted pickup position"):
 		return
 	if not _assert(is_instance_valid(persistent_tree), "reactivation reuses the same persistent tree node"):
+		return
+	if not _assert(is_instance_valid(campfire), "reactivation reuses the same crafted campfire node"):
+		return
+	var matching_campfires := 0
+	for candidate in get_nodes_in_group("crafting_world_object"):
+		if candidate is Node3D and str(candidate.get_meta("discovery_instance_id", "")) == campfire_id:
+			matching_campfires += 1
+	if not _assert(matching_campfires == 1, "reactivation does not duplicate the crafted campfire"):
 		return
 	if not _assert(not bool(renderer.call("is_cell_remembered", cell)), "reactivation returns the terrain cell to active state"):
 		return

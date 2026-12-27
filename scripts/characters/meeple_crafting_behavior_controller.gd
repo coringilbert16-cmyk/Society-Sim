@@ -43,7 +43,7 @@ func update(delta: float) -> void:
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
 	decision_clock = DECISION_INTERVAL_SECONDS
-	if bool(meeple.get("is_pursuing_need")):
+	if meeple.get("is_pursuing_need") == true:
 		pursuing_material = false
 		return
 	if _is_busy():

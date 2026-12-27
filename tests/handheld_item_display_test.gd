@@ -25,15 +25,15 @@ const DISPLAY_LAYOUT: Array[Dictionary] = [
 	},
 	{
 		"name": "Meeple 4",
-		"inventory": {"stone_spear": 1},
-		"expected_items": ["stone_spear"],
-		"label": "Both hands: Stone Spear"
+		"inventory": {"stone_axe": 1, "stone_knife": 1},
+		"expected_items": ["stone_axe", "stone_knife"],
+		"label": "Left: Stone Knife     Right: Stone Axe"
 	},
 	{
 		"name": "Meeple 5",
-		"inventory": {"sleeping_pad": 1},
-		"expected_items": ["sleeping_pad"],
-		"label": "Both hands: Sleeping Pad"
+		"inventory": {"rope": 1, "sticks": 1},
+		"expected_items": ["rope", "sticks"],
+		"label": "Left: Rope     Right: Stick Bundle"
 	}
 ]
 

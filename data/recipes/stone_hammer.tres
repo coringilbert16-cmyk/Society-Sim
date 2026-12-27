@@ -38,3 +38,5 @@ method_id = "binding"
 required_knowledge_id = "stone_hammer"
 participation_mode = "either"
 output = SubResource("CraftingOutput")
+initially_known_by_all = true
+initial_knowledge_source = "innate"

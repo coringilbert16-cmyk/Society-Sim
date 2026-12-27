@@ -1,0 +1,97 @@
+extends SceneTree
+
+const ControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
+const ProfileScript = preload("res://scripts/characters/character_profile.gd")
+
+
+class FakeWorld:
+	extends Node3D
+
+	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
+		var pickup := Node3D.new()
+		pickup.set_meta("resource_material_id", material_id)
+		pickup.position = at
+		add_child(pickup)
+		return pickup
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var failures: Array[String] = []
+	var root := Node3D.new()
+	root.name = "TestMeeple"
+	get_root().add_child(root)
+	var visual := Node3D.new()
+	visual.name = "MeepleVisual"
+	root.add_child(visual)
+	var skeleton := Skeleton3D.new()
+	skeleton.name = "Skeleton3D"
+	visual.add_child(skeleton)
+	skeleton.add_bone("Shoulder_L")
+	skeleton.add_bone("Shoulder_R")
+	await process_frame
+
+	var world := FakeWorld.new()
+	world.name = "FakeWorld"
+	get_root().add_child(world)
+	var profile: CharacterProfile = ProfileScript.new()
+	profile.character_id = "handheld_test"
+	profile.inventory = {"stone_axe": 1, "stone_spear": 1, "rope": 2, "torch": 1}
+	var controller: Node = ControllerScript.new()
+	root.add_child(controller)
+	controller.call("setup", visual, profile, world, root)
+	await process_frame
+	_check(controller.get("left_socket") != null, "left shoulder socket is created", failures)
+	_check(controller.get("right_socket") != null, "right shoulder socket is created", failures)
+	_check(str(controller.get("held_item_id")) == "stone_axe", "highest-priority inventory item is primary", failures)
+	_check(controller.get("held_items").size() == 2, "inventory fills both independent hand slots when possible", failures)
+	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two one-handed items occupy both hands", failures)
+	var inventory_before: Dictionary = profile.inventory.duplicate(true)
+	controller.call("detach_item")
+	_check(profile.inventory == inventory_before, "detaching visuals does not mutate inventory", failures)
+	_check(str(controller.get("held_item_id")).is_empty(), "detachment clears held visual state", failures)
+	_check(not bool(controller.call("attach_item", "missing_item")), "unknown item IDs fail safely", failures)
+	_check(profile.inventory == inventory_before, "failed attachment leaves inventory unchanged", failures)
+	_check(bool(controller.call("attach_item", "stone_spear")), "two-handed item attaches when both hands are free", failures)
+	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two-handed item reserves both sockets", failures)
+	_check(not bool(controller.call("attach_item", "rope")), "a second item cannot occupy a reserved two-handed grip", failures)
+	controller.call("detach_item")
+	_check(bool(controller.call("attach_item", "rope")), "left-hand item attaches to left socket", failures)
+	_check(controller.get("held_visual").get_parent() == controller.get("left_socket"), "left-hand model is parented to left socket", failures)
+	_check(bool(controller.call("begin_use").get("success", false)), "held item can enter its separate use state", failures)
+	controller.call("end_use")
+	_check(not bool(controller.get("is_using")), "held item exits its use state", failures)
+	_check(bool(controller.call("drop_held_item")), "dropping creates a world pickup", failures)
+	_check(int(profile.inventory.get("rope", 0)) == 1, "dropping decrements exactly one inventory unit", failures)
+	_check(str(controller.get("held_item_id")) == "stone_axe", "controller selects remaining items after dropping", failures)
+	controller.call("detach_item")
+	_check(bool(controller.call("attach_item", "torch")), "animated torch model attaches to the hand", failures)
+	var torch_visual: Node3D = controller.get("held_visual") as Node3D
+	var animation_players: Array[Node] = torch_visual.find_children("*", "AnimationPlayer", true, false)
+	_check(not animation_players.is_empty(), "torch model exposes its embedded AnimationPlayer", failures)
+	if not animation_players.is_empty():
+		var torch_player := animation_players[0] as AnimationPlayer
+		var animation_names := torch_player.get_animation_list()
+		_check(torch_player.is_playing(), "held torch animation starts automatically", failures)
+		if not animation_names.is_empty():
+			var torch_animation := torch_player.get_animation(str(animation_names[0]))
+			_check(torch_animation.loop_mode == Animation.LOOP_LINEAR, "held torch animation loops", failures)
+	controller.call("detach_item")
+	_check(profile.inventory == {"stone_axe": 1, "stone_spear": 1, "rope": 1, "torch": 1}, "final detachment leaves inventory quantities unchanged", failures)
+	root.queue_free()
+	world.queue_free()
+	await process_frame
+	if failures.is_empty():
+		print("MEEPLE_HANDHELD_ITEMS_TEST_PASS")
+	else:
+		for failure in failures:
+			push_error(failure)
+	quit(1 if not failures.is_empty() else 0)
+
+
+func _check(condition: bool, description: String, failures: Array[String]) -> void:
+	if not condition:
+		failures.append(description)

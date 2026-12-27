@@ -53,8 +53,6 @@ var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var cell_object_nodes: Dictionary = {}
-var starting_berry_bush_nodes: Array[Node3D] = []
-var starting_tree_nodes: Array[Node3D] = []
 var persistent_tree_nodes_by_id: Dictionary = {}
 var persistent_berry_bush_nodes_by_id: Dictionary = {}
 var persistent_rock_nodes_by_id: Dictionary = {}
@@ -548,7 +546,6 @@ func _get_or_create_persistent_berry_bush(record: Dictionary) -> Node3D:
 	var bush := create_environment_object(self, record)
 	if bush == null:
 		return null
-	starting_berry_bush_nodes.append(bush)
 	persistent_berry_bush_nodes_by_id[object_id] = bush
 	if perception_index != null:
 		perception_index.call("track_cell_object", "__persistent_berry_bushes__", bush)
@@ -624,7 +621,6 @@ func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
 	var tree := create_environment_object(self, record)
 	if tree == null:
 		return null
-	starting_tree_nodes.append(tree)
 	persistent_tree_nodes_by_id[object_id] = tree
 	# Index each tree once under a permanent owner, never under its streamed hex.
 	if perception_index != null:
@@ -714,7 +710,8 @@ func _remember_hex(cell: Vector2i) -> void:
 	# World-resident trees are not members of an active cell's disposable
 	# object list. Persist their mutable state when their owning hex deactivates,
 	# but deliberately leave their scene nodes alive and indexed.
-	for tree in starting_tree_nodes:
+	for tree_variant in persistent_tree_nodes_by_id.values():
+		var tree := tree_variant as Node3D
 		if is_instance_valid(tree) and WorldHexGridScript.world_to_hex(tree.global_position) == cell:
 			persist_object_state(tree)
 	for rock in persistent_rock_nodes_by_id.values():

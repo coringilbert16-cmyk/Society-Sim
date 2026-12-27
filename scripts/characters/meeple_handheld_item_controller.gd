@@ -62,11 +62,11 @@ func _create_hand_sockets() -> void:
 		return
 	left_socket = Node3D.new()
 	left_socket.name = "LeftHandSocket"
-	left_socket.position = Vector3(-0.38, -0.20, 0.10)
+	left_socket.position = Vector3(0.0, -0.42, 0.02)
 	left_attachment.add_child(left_socket)
 	right_socket = Node3D.new()
 	right_socket.name = "RightHandSocket"
-	right_socket.position = Vector3(0.38, -0.20, 0.10)
+	right_socket.position = Vector3(0.0, -0.42, 0.02)
 	right_attachment.add_child(right_socket)
 
 
@@ -215,6 +215,7 @@ func attach_item(item_id: String) -> bool:
 	_configure_item_animation(model, configuration)
 	held_items[item_id] = {"visual": model, "hand": hand}
 	_refresh_primary_item()
+	_update_arm_pose()
 	return true
 
 
@@ -255,6 +256,25 @@ func detach_item(item_id: String = "") -> void:
 			visual.queue_free()
 		held_items.erase(item_id)
 	_refresh_primary_item()
+	_update_arm_pose()
+
+
+func _update_arm_pose() -> void:
+	if meeple == null:
+		return
+	var articulation: Node = meeple.get("meeple_articulation") as Node
+	if articulation == null:
+		return
+	var left_held := false
+	var right_held := false
+	for record in held_items.values():
+		var hand := str(record.get("hand", ""))
+		left_held = left_held or hand in ["left", "both"]
+		right_held = right_held or hand in ["right", "both"]
+	# Extend the arm(s) forward from the shoulder so the held object is visibly
+	# carried away from the torso. The socket remains at the end of the arm.
+	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 82.0 if left_held else 0.0, 18.0 if left_held else 0.0, 0.0)
+	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 82.0 if right_held else 0.0, 18.0 if right_held else 0.0, 0.0)
 
 
 func _refresh_primary_item() -> void:

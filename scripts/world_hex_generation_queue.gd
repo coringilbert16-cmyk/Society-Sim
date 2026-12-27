@@ -238,6 +238,8 @@ func _rebuild_heap_for_state(active: bool) -> Array[Dictionary]:
 	for id_variant in pending:
 		var id := str(id_variant)
 		var request_data: Dictionary = pending[id]
+		if _new_request_id_set.has(id):
+			continue
 		if bool(request_data.get("active", false)) != active:
 			continue
 		_next_sequence += 1

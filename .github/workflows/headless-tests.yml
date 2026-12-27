@@ -59,7 +59,7 @@ jobs:
       - name: Run Meeple handheld item tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_handheld_items_test.gd
       - name: Run handheld item display scene smoke test
-        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --quit-after 5
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . res://scenes/handheld_item_display_test.tscn --quit-after 5
       - name: Run berry bush integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
       - name: Run tree population integration tests

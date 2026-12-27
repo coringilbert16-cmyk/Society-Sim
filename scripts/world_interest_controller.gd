@@ -100,7 +100,7 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 			var next_vision_footprint: Dictionary = {}
 			for cell in cone_cells:
 				vision_cells_considered += 1
-				var cell_id := WorldHexGridScript.cell_id(cell)
+				var cell_id := cell
 				next_vision_footprint[cell_id] = cell
 				# Only cells newly entering this owner's cone can add new shared
 				# discoveries. Cells retained from its previous cone need no work.
@@ -171,36 +171,39 @@ func _get_vision_footprint(
 	var max_distance := vision_range + WorldHexGridScript.HEX_WIDTH_METRES * 0.65
 	var max_distance_squared := max_distance * max_distance
 	var minimum_dot := cos(deg_to_rad(clampf(vision_angle_degrees * 0.5 + 5.0, 0.0, 180.0)))
+	var minimum_dot_squared := minimum_dot * minimum_dot
 	var x_step := WorldHexGridScript.HEX_X_STEP_METRES
 	var z_step := WorldHexGridScript.HEX_Z_STEP_METRES
 	var center_offset := WorldHexGridScript.cell_center(center) - origin
+	var half_z_step := z_step * 0.5
 
-	# Enumerate only axial columns whose world-space X coordinate can intersect
-	# the vision circle. For each column, derive the exact integer row interval
-	# intersecting that circle instead of scanning a much larger hexagon.
-	# Expand the derived bounds by one cell to avoid dropping a boundary
-	# candidate from floating-point rounding; the original distance check below
-	# remains authoritative, so this cannot add cells outside the old footprint.
+	# Restrict enumeration to axial columns intersecting the vision circle.
+	# Work in squared distances and unnormalized dot products: this preserves
+	# the same circular/cone boundary without a square root and vector
+	# normalization for every candidate cell.
 	var minimum_column_offset := int(ceil((-max_distance - center_offset.x) / x_step)) - 1
 	var maximum_column_offset := int(floor((max_distance - center_offset.x) / x_step)) + 1
 	for dq in range(minimum_column_offset, maximum_column_offset + 1):
 		var offset_x := center_offset.x + float(dq) * x_step
+		var row_center_offset := center_offset.y + float(dq) * half_z_step
 		var remaining_z_squared := max_distance_squared - offset_x * offset_x
 		var z_extent := sqrt(maxf(remaining_z_squared, 0.0))
-		var row_center_offset := center_offset.y / z_step + float(dq) * 0.5
-		var minimum_dr := int(ceil(-z_extent / z_step - row_center_offset)) - 1
-		var maximum_dr := int(floor(z_extent / z_step - row_center_offset)) + 1
+		var minimum_dr := int(ceil((-z_extent - row_center_offset) / z_step)) - 1
+		var maximum_dr := int(floor((z_extent - row_center_offset) / z_step)) + 1
 		for dr in range(minimum_dr, maximum_dr + 1):
-			var cell := center + Vector2i(dq, dr)
-			var offset := WorldHexGridScript.cell_center(cell) - origin
-			var distance := offset.length()
-			if distance > max_distance:
+			var offset_z := row_center_offset + float(dr) * z_step
+			var distance_squared := offset_x * offset_x + offset_z * offset_z
+			if distance_squared > max_distance_squared:
 				continue
-			if distance > 0.001 and forward.dot(offset / distance) < minimum_dot:
-				continue
-			result.append(cell)
+			if distance_squared > 0.000001:
+				var dot_product := forward.x * offset_x + forward.y * offset_z
+				if minimum_dot >= 0.0:
+					if dot_product < 0.0 or dot_product * dot_product < minimum_dot_squared * distance_squared:
+						continue
+				elif dot_product < 0.0 and dot_product * dot_product > minimum_dot_squared * distance_squared:
+					continue
+			result.append(center + Vector2i(dq, dr))
 	return result
-
 
 func get_cell_state(cell: Vector2i) -> String:
 	return str(registry.call("get_cell_state", cell))

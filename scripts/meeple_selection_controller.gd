@@ -8,16 +8,21 @@ var hud_layer: CanvasLayer
 var hud_panel: PanelContainer
 var hud_title: Label
 var hud_content: Label
+var camera_controller: Node
 var active_hud_tab: String = "health"
 
 
 func setup(world_node: Node3D, camera: Camera3D) -> void:
 	world = world_node
 	world_camera = camera
+	camera_controller = world.get_node_or_null("WorldCameraController")
 	_setup_selection_hud()
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_close_all_huds()
+		return
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT:
@@ -58,16 +63,20 @@ func _set_selected_meeple(meeple: Node3D) -> void:
 	selected_meeple = meeple
 	if selected_meeple == null:
 		hud_panel.visible = false
+		if camera_controller != null and camera_controller.has_method("clear_follow_target"):
+			camera_controller.call("clear_follow_target")
 		return
+	if camera_controller != null and camera_controller.has_method("follow_meeple"):
+		camera_controller.call("follow_meeple", selected_meeple)
 	var beam_mesh := CylinderMesh.new()
 	beam_mesh.top_radius = 0.035
 	beam_mesh.bottom_radius = 0.72
-	beam_mesh.height = 7.0
+	beam_mesh.height = 18.0
 	beam_mesh.radial_segments = 24
 	selection_beam = MeshInstance3D.new()
 	selection_beam.name = "SelectionLightBeam"
 	selection_beam.mesh = beam_mesh
-	selection_beam.position = Vector3(0.0, 4.0, 0.0)
+	selection_beam.position = Vector3(0.0, 9.0, 0.0)
 	selection_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var beam_material := StandardMaterial3D.new()
 	beam_material.albedo_color = Color(1.0, 0.82, 0.28, 0.22)
@@ -81,9 +90,17 @@ func _set_selected_meeple(meeple: Node3D) -> void:
 	hud_panel.visible = true
 	_refresh_meeple_hud()
 
+func _close_all_huds() -> void:
+	for hud in get_tree().get_nodes_in_group("hud_overlay"):
+		if hud is CanvasLayer or hud is Control:
+			hud.visible = false
+	_set_selected_meeple(null)
+
+
 func _setup_selection_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	hud_layer.name = "MeepleHUD"
+	hud_layer.add_to_group("hud_overlay")
 	add_child(hud_layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -206,3 +206,18 @@ The service receives explicit collaborators from `world.gd`: deterministic envir
 The new `tests/world_environment_lifecycle_test.gd` exercises activation and reactivation, dynamic pickup mutation and stable-ID restoration, persistence-before-cleanup, vision-reference clearing, active-object unindexing, persistent-tree retention, terrain-state changes, and cache-reference release. It is included in the Godot 4.8 headless workflow.
 
 **Boundary decision:** lifecycle state and operations now have one cohesive owner. `world.gd` retains the integration facade and the independent world-wide callbacks; cache, state store, factory, perception, renderer, and diagnostics remain their own subsystems. No update scheduling or terrain behavior was changed by this extraction.
+
+## Consolidation summary (2026-12-27)
+
+| Area | Before | Current |
+|---|---|---|
+| World composition | `world.gd` held active-cell and persistent discovered-object registries plus lifecycle implementation. | `world.gd` remains the composition root; `world_environment_lifecycle.gd` owns those registries and the activation/deactivation lifecycle behind narrow world facades. |
+| Terrain rendering | Live hex renderer coexisted with an unused legacy renderer and its old `voxel_terrain.gd` dependency. | `world_hex_terrain_renderer.gd` is the sole production renderer. The unused legacy path and its obsolete test-only coverage are removed. |
+| Terrain mesh building | Shared production/benchmark builder had a prototype-only filename. | `world_hex_terrain_mesh_builder.gd` is explicitly shared by the live renderer and isolated benchmark. |
+| Meeple articulation | Equivalent GDScript implementations existed in runtime and Blender asset folders. | `scripts/characters/meeple_articulation.gd` is the sole runtime implementation; the unused asset-folder copy and UID sidecar are removed. |
+| Other cohesive responsibilities | Diagnostics UI and GLB/fallback visual construction were embedded in their coordinators. | Runtime diagnostics and Meeple visual asset construction have dedicated components. |
+
+**Intentionally retained prototype:** `scenes/terrain_renderer_prototype.tscn` with `scripts/terrain_renderer_prototype.gd` and `tests/terrain_renderer_prototype_test.gd`. This is a standalone camera/LOD benchmark with frame, memory, and chunk-build telemetry; it is not an alternate live-world renderer. It shares the production mesh builder.
+
+The headless Godot 4.8 workflow passed after the lifecycle extraction (run #1652). This establishes source/import and automated regression coverage, not a substitute for testing the live renderer and simulation in the Windows Godot editor. Runtime profiling remains intentionally pending; no scheduling or illumination cadence was changed without measured evidence.
+

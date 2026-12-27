@@ -9,6 +9,7 @@ const MeepleVisualFactoryScript = preload("res://scripts/characters/meeple_visua
 const MeepleInteractionControllerScript = preload("res://scripts/characters/meeple_interaction_controller.gd")
 const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
+const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -30,6 +31,8 @@ var interaction_controller: Node
 var handheld_item_controller: Node
 var handheld_item_sync_clock := 0.0
 var crafting_behavior_controller: Node
+var decision_controller: Node
+var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
@@ -79,6 +82,10 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	interaction_controller.name = "MeepleInteractionController"
 	add_child(interaction_controller)
 	interaction_controller.call("setup", self, vision, world, character_profile, character_state)
+	decision_controller = MeepleDecisionControllerScript.new()
+	decision_controller.name = "MeepleDecisionController"
+	add_child(decision_controller)
+	decision_controller.call("setup", self, world, vision, character_profile, character_state)
 	_choose_new_target()
 	_record_activity("Entered the world")
 
@@ -91,9 +98,11 @@ func _process(delta: float) -> void:
 	elif _update_fire_rest(delta):
 		pass
 	else:
+		if decision_controller != null:
+			decision_controller.call("update", delta)
 		var pursuing_material := crafting_behavior_controller != null and bool(crafting_behavior_controller.get("pursuing_material"))
 		wander_clock -= delta
-		if not pursuing_material and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
+		if not pursuing_material and not is_pursuing_need and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)

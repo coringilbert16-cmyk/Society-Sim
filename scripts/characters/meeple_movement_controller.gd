@@ -26,6 +26,14 @@ func setup(meeple_node: Node3D, world_node: Node3D, visual_node: Node3D,
 	meeple_articulation = articulation
 	action_animation_controller = action_animation
 	walk_speed = movement_speed
+	# Give each individual a stable, distinct hopping rhythm. Meeples are
+	# spawned together, so shared timing values otherwise make every landing
+	# pause line up and the whole group appears to stop in unison.
+	var rhythm_rng := RandomNumberGenerator.new()
+	rhythm_rng.seed = meeple_node.get_instance_id()
+	hop_duration = rhythm_rng.randf_range(0.27, 0.33)
+	landing_pause = rhythm_rng.randf_range(0.05, 0.13)
+	hop_timer = rhythm_rng.randf_range(0.0, hop_duration + landing_pause)
 
 
 func set_movement_enabled(enabled: bool) -> void:

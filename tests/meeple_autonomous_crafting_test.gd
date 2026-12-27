@@ -16,6 +16,16 @@ const WorldObjectHandlerScript = preload("res://scripts/crafting/crafting_world_
 class FakeWorld:
 	extends Node3D
 
+	const RecipeRegistryScript = preload("res://scripts/crafting/crafting_recipe_registry.gd")
+	const KnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
+	const EvaluatorScript = preload("res://scripts/crafting/crafting_eligibility_evaluator.gd")
+	const MethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
+	const TimedMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
+	const JobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
+	const OutputRegistryScript = preload("res://scripts/crafting/crafting_output_handler_registry.gd")
+	const InventoryHandlerScript = preload("res://scripts/crafting/crafting_inventory_output_handler.gd")
+	const WorldObjectHandlerScript = preload("res://scripts/crafting/crafting_world_object_output_handler.gd")
+
 	var crafting_recipe_registry: RefCounted
 	var crafting_knowledge: RefCounted
 	var crafting_job_manager: RefCounted

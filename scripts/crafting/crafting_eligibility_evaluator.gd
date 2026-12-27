@@ -78,6 +78,22 @@ func evaluate(
 		if requirement == null:
 			continue
 		var requirement_id := requirement.requirement_id
+		if requirement.requirement_type == "tool":
+			var available_tools: Variant = context.get("available_tools", profile.inventory)
+			if not available_tools is Dictionary:
+				_add_issue(failures, "invalid_tool_pool", "tool", requirement_id, "Available tools must be supplied as a dictionary.", true)
+				continue
+			var required_tool_quantity := 1
+			if requirement.required_value is int or requirement.required_value is float:
+				required_tool_quantity = maxi(1, int(requirement.required_value))
+			var available_tool_quantity := maxi(0, int(available_tools.get(requirement_id, 0)))
+			if available_tool_quantity < required_tool_quantity:
+				_add_issue(
+					failures, "missing_tool", "tool", requirement_id,
+					"Requires an available %s; found %d." % [requirement_id.replace("_", " "), available_tool_quantity], true,
+					{"required": required_tool_quantity, "available": available_tool_quantity}
+				)
+			continue
 		if not requirement_values.has(requirement_id):
 			_add_issue(
 				failures if requirement.mandatory else warnings,

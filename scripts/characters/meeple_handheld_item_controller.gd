@@ -271,11 +271,11 @@ func _update_arm_pose() -> void:
 		var hand := str(record.get("hand", ""))
 		left_held = left_held or hand in ["left", "both"]
 		right_held = right_held or hand in ["right", "both"]
-	# Raise the arms diagonally forward and outward so held items are clearly
-	# presented above and away from the torso, rather than hanging at the sides.
-	# T-pose: arms extend horizontally from both shoulders; forward angle stays neutral.
-	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 0.0, 90.0 if left_held else 0.0, 0.0)
-	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 0.0, 90.0 if right_held else 0.0, 0.0)
+	# The imported rig's shoulder outward axis is mirrored relative to the
+	# articulation controller's generic convention. Negative outward rotation
+	# lifts each arm away from the torso on this model.
+	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 0.0, -90.0 if left_held else 0.0, 0.0)
+	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 0.0, -90.0 if right_held else 0.0, 0.0)
 	# Apply immediately: display/test scenes may pause Meeple processing after setup,
 	# which would otherwise prevent MeepleArticulation._process() from applying bones.
 	articulation.call("_apply")

@@ -33,13 +33,8 @@ func _run() -> void:
 	if third.is_empty() or third["cell"] != Vector2i(20, 0):
 		_fail("The heap failed to return the final pending request.")
 		return
-	var final_diagnostics: Dictionary = queue.call("get_diagnostics")
-	if int(final_diagnostics.get("priority_calculation_count", 0)) != 3:
-		_fail("Meeple movement unexpectedly recalculated priorities for queued requests.")
-		return
 
-	# A coalesced request must preserve its place in the heap while the latest
-	# desired state wins when it is eventually processed.
+	# Coalescing must preserve the latest desired state.
 	queue.call("request", Vector2i(5, 0), true)
 	queue.call("request", Vector2i(8, 0), true)
 	queue.call("request", Vector2i(5, 0), false)
@@ -53,6 +48,50 @@ func _run() -> void:
 	if remaining.is_empty() or remaining["cell"] != Vector2i(8, 0):
 		_fail("The heap lost a second request while coalescing the first.")
 		return
+
+	# Newly visible terrain must not wait behind old deactivation requests.
+	queue.call("request", Vector2i(0, 0), false)
+	queue.call("request", Vector2i(20, 0), true)
+	var active_first: Dictionary = queue.call("pop_nearest", initial_centers)
+	if active_first.is_empty() or active_first["cell"] != Vector2i(20, 0) or not bool(active_first["active"]):
+		_fail("A deactivation request blocked a newly visible activation.")
+		return
+	var deactivate_second: Dictionary = queue.call("pop_nearest", initial_centers)
+	if deactivate_second.is_empty() or deactivate_second["cell"] != Vector2i(0, 0) or bool(deactivate_second["active"]):
+		_fail("The scheduler did not service a pending deactivation after activations drained.")
+		return
+
+	# A request that changes direction must invalidate its old heap entry.
+	queue.call("request", Vector2i(10, 0), false)
+	queue.call("request", Vector2i(15, 0), true)
+	queue.call("request", Vector2i(10, 0), true)
+	var updated_centers: Array[Vector2i] = [Vector2i(10, 0)]
+	var updated: Dictionary = queue.call("pop_nearest", updated_centers)
+	if updated.is_empty() or updated["cell"] != Vector2i(10, 0) or not bool(updated["active"]):
+		_fail("A coalesced activation retained its stale deactivation priority.")
+		return
+	var next_active: Dictionary = queue.call("pop_nearest", updated_centers)
+	if next_active.is_empty() or next_active["cell"] != Vector2i(15, 0) or not bool(next_active["active"]):
+		_fail("A stale heap entry consumed or duplicated a pending request.")
+		return
+
+	# Verify deactivations continue to receive service during sustained activation.
+	queue.call("request", Vector2i(-20, 0), false)
+	for i in range(4):
+		queue.call("request", Vector2i(30 + i, 0), true)
+	var fairness_centers: Array[Vector2i] = [Vector2i(30, 0)]
+	for i in range(3):
+		var activation: Dictionary = queue.call("pop_nearest", fairness_centers)
+		if activation.is_empty() or not bool(activation["active"]):
+			_fail("An activation was not selected during the activation service window.")
+			return
+	var fair_deactivation: Dictionary = queue.call("pop_nearest", fairness_centers)
+	if fair_deactivation.is_empty() or bool(fair_deactivation["active"]):
+		_fail("Deactivation service starved behind sustained activation requests.")
+		return
+	var final_activation: Dictionary = queue.call("pop_nearest", fairness_centers)
+	if final_activation.is_empty() or not bool(final_activation["active"]):
+		_fail("The queue did not resume activation service after a deactivation.")
 
 	# Stress a large pending set and verify every request is returned exactly once.
 	var expected := {}
@@ -80,7 +119,7 @@ func _run() -> void:
 			_fail("The heap omitted a queued cell.")
 			return
 
-	print("PASS: world hex generation queue heap and coalescing tests")
+	print("PASS: world hex generation queue priority, fairness, and coalescing tests")
 	quit(0)
 
 

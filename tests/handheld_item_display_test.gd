@@ -150,8 +150,8 @@ func _spawn_display_meeples() -> void:
 			visible_item_meshes += held_visual.find_children("*", "MeshInstance3D", true, false).size()
 		if actual_items != expected_items or occupied_hands != PackedStringArray(["left", "right"]) or visible_item_meshes == 0:
 			all_slots_filled = false
-			push_error("%s hand setup mismatch. Items=%s hands=%s" % [
-				"%s items=%s hands=%s visible_meshes=%d" % [layout["name"], str(actual_items), str(occupied_hands), visible_item_meshes]
+			push_error("%s hand setup mismatch. Items=%s hands=%s visible_meshes=%d" % [
+				layout["name"], str(actual_items), str(occupied_hands), visible_item_meshes
 			])
 
 		var label := Label3D.new()

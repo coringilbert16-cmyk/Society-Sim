@@ -78,8 +78,8 @@ func _create_display_environment() -> void:
 	camera.name = "DisplayCamera"
 	camera.position = Vector3(0.0, 4.0, 21.0)
 	camera.fov = 38.0
-	camera.look_at(Vector3(0.0, 1.1, 0.0), Vector3.UP)
 	add_child(camera)
+	camera.look_at(Vector3(0.0, 1.1, 0.0), Vector3.UP)
 	camera.current = true
 
 	var title := Label3D.new()
@@ -123,8 +123,9 @@ func _spawn_display_meeples() -> void:
 		var spawn := Vector3((float(index) - 2.0) * MEEPLE_SPACING, 0.0, 0.0)
 		meeple.call("setup", display_world, spawn, index)
 
-		var profile = meeple.get("character_profile")
-		profile.inventory = (layout["inventory"] as Dictionary).duplicate(true)
+		var profile: CharacterProfile = meeple.get("character_profile") as CharacterProfile
+		var starting_inventory: Dictionary = layout["inventory"]
+		profile.inventory = starting_inventory.duplicate(true)
 		profile.last_crafted_item_id = ""
 		meeple.call("refresh_held_item")
 		meeple.call("stop_moving")
@@ -156,3 +157,5 @@ func _spawn_display_meeples() -> void:
 
 	if all_slots_filled:
 		print("HANDHELD_ITEM_DISPLAY_TEST_READY: 5 stationary Meeples, all 10 hand slots occupied.")
+	else:
+		get_tree().quit(1)

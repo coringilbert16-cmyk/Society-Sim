@@ -21,10 +21,13 @@ func handle_output(
 		return {"success": false, "error": "The initiating Meeple profile is unavailable."}
 	var current_quantity := int(profile.inventory.get(definition.output_id, 0))
 	profile.inventory[definition.output_id] = current_quantity + definition.quantity
+	if not definition.configuration.is_empty():
+		profile.inventory_item_metadata[definition.output_id] = definition.configuration.duplicate(true)
 	return {
 		"success": true,
 		"destination": "inventory",
 		"output_id": definition.output_id,
 		"quantity": definition.quantity,
-		"recipient_id": profile.character_id
+		"recipient_id": profile.character_id,
+		"configuration": definition.configuration.duplicate(true)
 	}

@@ -47,3 +47,5 @@ method_id = "weaving"
 required_knowledge_id = "sleeping_pad"
 participation_mode = "either"
 output = SubResource("CraftingOutput")
+initially_known_by_all = true
+initial_knowledge_source = "innate"

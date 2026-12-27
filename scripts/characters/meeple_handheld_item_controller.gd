@@ -271,10 +271,10 @@ func _update_arm_pose() -> void:
 		var hand := str(record.get("hand", ""))
 		left_held = left_held or hand in ["left", "both"]
 		right_held = right_held or hand in ["right", "both"]
-	# Extend the arm(s) forward from the shoulder so the held object is visibly
-	# carried away from the torso. The socket remains at the end of the arm.
-	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 82.0 if left_held else 0.0, 18.0 if left_held else 0.0, 0.0)
-	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 82.0 if right_held else 0.0, 18.0 if right_held else 0.0, 0.0)
+	# Raise the arms diagonally forward and outward so held items are clearly
+	# presented above and away from the torso, rather than hanging at the sides.
+	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 48.0 if left_held else 0.0, 62.0 if left_held else 0.0, 0.0)
+	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 48.0 if right_held else 0.0, 62.0 if right_held else 0.0, 0.0)
 
 
 func _refresh_primary_item() -> void:

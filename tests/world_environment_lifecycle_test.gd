@@ -75,6 +75,13 @@ func _run() -> void:
 		"scale": 1.0,
 		"rotation": 0.0
 	}
+	var stale_tree_record := tree_record.duplicate(true)
+	stale_tree_record["id"] = "lifecycle_test_freed_tree"
+	var stale_rock_record := tree_record.duplicate(true)
+	stale_rock_record["id"] = "lifecycle_test_freed_rock"
+	stale_rock_record["type"] = "rock"
+	var environment_cache := world.get("environment_data_cache") as RefCounted
+	environment_cache.call("register_persistent_records", [tree_record, stale_tree_record, stale_rock_record])
 	var persistent_tree := world.call("_get_or_create_persistent_tree", tree_record) as Node3D
 	if not _assert(persistent_tree != null and is_instance_valid(persistent_tree), "first-discovered tree is created as a persistent world object"):
 		return
@@ -82,15 +89,9 @@ func _run() -> void:
 
 	# Simulate external deletion while stale references remain in the persistent
 	# registries. Deactivation must validate before casting and prune both entries.
-	var stale_tree_record := tree_record.duplicate(true)
-	stale_tree_record["id"] = "lifecycle_test_freed_tree"
 	var stale_tree := world.call("_get_or_create_persistent_tree", stale_tree_record) as Node3D
 	var lifecycle_service := world.get("environment_lifecycle") as RefCounted
-	var rock_registry: Dictionary = lifecycle_service.get("persistent_rock_nodes_by_id")
-	var stale_rock := Node3D.new()
-	stale_rock.name = "lifecycle_test_freed_rock"
-	world.add_child(stale_rock)
-	rock_registry["lifecycle_test_freed_rock"] = stale_rock
+	var stale_rock := world.call("_get_or_create_persistent_rock", stale_rock_record) as Node3D
 	if not _assert(stale_tree != null, "persistent tree test fixture is created"):
 		return
 	stale_tree.queue_free()

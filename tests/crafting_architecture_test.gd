@@ -61,7 +61,8 @@ func _initialize() -> void:
 		_check(recipe.get_ingredient_quantities() == spec["ingredients"], "%s has the approved ingredient quantities" % recipe_id, failures)
 		_check(recipe.method_id == spec["method"], "%s uses its approved crafting method" % recipe_id, failures)
 		_check(recipe.required_knowledge_id == recipe_id, "%s has individual recipe knowledge" % recipe_id, failures)
-		_check(not recipe.initially_known_by_all, "%s is not granted as innate knowledge" % recipe_id, failures)
+		_check(recipe.initially_known_by_all, "%s is granted as innate knowledge" % recipe_id, failures)
+		_check(recipe.initial_knowledge_source == "innate", "%s uses innate recipe knowledge provenance" % recipe_id, failures)
 		_check(recipe.output != null and recipe.output.output_type == spec["output_type"], "%s uses the correct output destination" % recipe_id, failures)
 		if recipe.output != null:
 			_check(recipe.output.output_id == spec["output_id"], "%s has the correct output ID" % recipe_id, failures)

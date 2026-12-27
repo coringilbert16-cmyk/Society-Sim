@@ -96,6 +96,11 @@ func _run() -> void:
 
 	# Repeated retargeting must not let stale heap entries grow without bound.
 	queue.call("request", Vector2i(77, 0), true)
+	queue.call("request", Vector2i(0, 0), true)
+	var churn_sentinel: Dictionary = queue.call("pop_nearest", initial_centers)
+	if churn_sentinel.is_empty() or churn_sentinel["cell"] != Vector2i(0, 0):
+		_fail("Could not establish a prioritized heap entry for the compaction test.")
+		return
 	for i in range(200):
 		queue.call("request", Vector2i(77, 0), i % 2 == 0)
 	var churn_diagnostics: Dictionary = queue.call("get_diagnostics")
@@ -106,7 +111,7 @@ func _run() -> void:
 		_fail("Stale heap compaction did not bound repeated-retarget growth.")
 		return
 	var churn_result: Dictionary = queue.call("pop_nearest", initial_centers)
-	if churn_result.is_empty() or not bool(churn_result.get("active", false)):
+	if churn_result.is_empty() or bool(churn_result.get("active", true)):
 		_fail("Heap compaction lost the latest desired state for a retargeted request.")
 		return
 

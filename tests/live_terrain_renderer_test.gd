@@ -220,6 +220,7 @@ func _run() -> void:
 		_fail("The Meeple selection light cone must extend substantially higher into the sky.")
 		return
 	var camera_rig := camera_controller.get("camera_rig") as Node3D
+	selected_meeple.global_position += Vector3(5.0, 0.0, 0.0)
 	var follow_destination: Vector3 = selected_meeple.global_position + camera_controller.get("follow_offset")
 	var before_follow_distance := camera_rig.global_position.distance_to(follow_destination)
 	camera_controller.call("_process", 0.5)

@@ -14,8 +14,12 @@ func _run() -> void:
 	await process_frame
 
 	var diagnostic_overlay := world.get_node_or_null("WorldRuntimeDiagnosticOverlay")
-	if diagnostic_overlay == null or diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay/RuntimeDiagnosticText") is not Label:
-		_fail("The world did not create its dedicated runtime diagnostics overlay.")
+	if diagnostic_overlay == null:
+		_fail("The world did not create its dedicated runtime diagnostics component.")
+		return
+	var diagnostic_label := diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay/RuntimeDiagnosticText") as Label
+	if diagnostic_label == null:
+		_fail("The dedicated runtime diagnostics component did not create its label.")
 		return
 
 	var meeples := get_nodes_in_group("meeple")

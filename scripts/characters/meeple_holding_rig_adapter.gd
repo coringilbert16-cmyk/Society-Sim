@@ -32,25 +32,14 @@ func hold_item(item: Node3D, item_id: String, hand: String, item_scale: float = 
 		var occupied_hand := str(occupied.get("hand", ""))
 		if hand == "both" or occupied_hand == "both" or occupied_hand == hand:
 			return false
-	var definition: Dictionary = HOLDS[animation_id]
 	var target_bone := "Hand_R" if hand == "right" else "Hand_L"
 	var attachment := _right_attachment if target_bone == "Hand_R" else _left_attachment
 	if attachment == null:
 		return false
-	var grip_position: Vector3 = definition["p"]
-	var grip_rotation: Quaternion = definition["q"]
-	if hand == "right":
-		var mirror := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
-		grip_position.x = -grip_position.x
-		grip_rotation = (mirror * Basis(grip_rotation) * mirror).get_rotation_quaternion()
-	var bone_index := _skeleton.find_bone(target_bone)
-	var hand_world := _skeleton.global_transform * _skeleton.get_bone_global_pose(bone_index)
-	var item_world := global_transform * Transform3D(Basis(grip_rotation).scaled(Vector3.ONE * item_scale), grip_position)
 	if item.get_parent() != null:
 		item.get_parent().remove_child(item)
 	attachment.add_child(item)
-	item.transform = hand_world.affine_inverse() * item_world
-	_held[item_id] = {"visual":item,"hand":hand,"animation":animation_id}
+	_held[item_id] = {"visual":item,"hand":hand,"animation":animation_id,"scale":item_scale}
 	_set_visible_hands(_hand_is_occupied("left"), _hand_is_occupied("right"))
 	_apply_combined_pose()
 	return true
@@ -142,6 +131,29 @@ func _apply_combined_pose() -> void:
 	_animation_player.advance(0.0)
 	_animation_player.pause()
 	_skeleton.force_update_all_bone_transforms()
+	_reposition_held_items()
+
+func _reposition_held_items() -> void:
+	for item_id in _held:
+		var record: Dictionary = _held[item_id]
+		var item := record.get("visual") as Node3D
+		if item == null or not is_instance_valid(item):
+			continue
+		var hand := str(record.get("hand", ""))
+		var bone_name := "Hand_R" if hand == "right" else "Hand_L"
+		var bone_index := _skeleton.find_bone(bone_name)
+		if bone_index < 0:
+			continue
+		var definition: Dictionary = HOLDS[str(record.get("animation", ""))]
+		var grip_position: Vector3 = definition["p"]
+		var grip_rotation: Quaternion = definition["q"]
+		if hand == "right":
+			var mirror := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
+			grip_position.x = -grip_position.x
+			grip_rotation = (mirror * Basis(grip_rotation) * mirror).get_rotation_quaternion()
+		var hand_world := _skeleton.global_transform * _skeleton.get_bone_global_pose(bone_index)
+		var item_world := global_transform * Transform3D(Basis(grip_rotation).scaled(Vector3.ONE * float(record.get("scale", 1.0))), grip_position)
+		item.transform = hand_world.affine_inverse() * item_world
 
 func _merge_animations(base_id: String, left_id: String, right_id: String) -> Animation:
 	var base := _get_animation(base_id)

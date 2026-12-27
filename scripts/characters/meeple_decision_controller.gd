@@ -146,7 +146,10 @@ func _begin_objective(candidate: Dictionary) -> void:
 	var action := str(objective.get("action", ""))
 	match action:
 		"eat":
-			var target := objective.get("target") as Node3D
+			var target_value: Variant = objective.get("target")
+			if not is_instance_valid(target_value):
+				return
+			var target := target_value as Node3D
 			if target == null:
 				return
 			active_objective = {
@@ -171,8 +174,15 @@ func _begin_objective(candidate: Dictionary) -> void:
 func _update_active_objective() -> void:
 	if str(active_objective.get("action", "")) != "eat":
 		return
-	var target := active_objective.get("target") as Node3D
-	if target == null or not is_instance_valid(target) or target.is_queued_for_deletion():
+	# Validate the stored Variant before casting: casting a freed Object reference
+	# itself emits "Trying to cast a freed object" in Godot.
+	var target_value: Variant = active_objective.get("target")
+	if not is_instance_valid(target_value):
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
+	var target := target_value as Node3D
+	if target == null or target.is_queued_for_deletion():
 		_clear_objective()
 		meeple.call("resume_moving")
 		return

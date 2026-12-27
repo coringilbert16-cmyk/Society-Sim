@@ -252,56 +252,52 @@ func _run_tests() -> void:
 	var queued_request: Dictionary = hex_queue.pop_nearest(nearest_centers)
 	_check(not bool(queued_request["active"]), "latest desired visibility state replaces stale queued work")
 
-	# Nearest-first queue ordering is cached across repeated pops, then rebuilt
-	# when a new request or a changed set of Meeple centers invalidates it.
+	# Existing requests retain their enqueue-time priority as Meeples move.
+	# Only newly queued work is prioritized against the latest Meeple centers.
+	var middle_cell := origin_cell + Vector2i(5, 0)
 	hex_queue.request(origin_cell, true)
+	hex_queue.request(middle_cell, true)
 	hex_queue.request(distant_center, true)
 	var centers_at_origin: Array[Vector2i] = [origin_cell]
 	var nearest_request: Dictionary = hex_queue.pop_nearest(centers_at_origin)
 	_check(nearest_request.get("cell", Vector2i.ZERO) == origin_cell, "generation queue returns the nearest pending hex first")
-	var remaining_request: Dictionary = hex_queue.pop_nearest(centers_at_origin)
-	_check(remaining_request.get("cell", Vector2i.ZERO) == distant_center, "cached queue ordering returns the next nearest hex without rescanning")
+	var centers_at_distant: Array[Vector2i] = [distant_center]
+	var retained_priority_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
+	_check(retained_priority_request.get("cell", Vector2i.ZERO) == middle_cell, "moving Meeples does not rebuild or reorder existing pending requests")
+	var final_priority_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
+	_check(final_priority_request.get("cell", Vector2i.ZERO) == distant_center, "existing queued work retains its original distance order")
+
+	# New requests use the latest centers and can be inserted ahead of older work.
 	hex_queue.request(origin_cell, true)
 	hex_queue.request(distant_center, true)
-	var centers_at_distant: Array[Vector2i] = [distant_center]
-	var reordered_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
-	_check(reordered_request.get("cell", Vector2i.ZERO) == distant_center, "queue ordering is rebuilt when Meeple centers change")
-	hex_queue.request(origin_cell, true)
-	var newly_requested := origin_cell + Vector2i(1, 0)
-	hex_queue.request(newly_requested, true)
-	var incremental_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
-	_check(incremental_request.get("cell", Vector2i.ZERO) == newly_requested, "new requests are inserted into the cached nearest-distance buckets")
+	var newly_prioritized_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
+	_check(newly_prioritized_request.get("cell", Vector2i.ZERO) == distant_center, "new requests use the latest Meeple centers for priority")
 
-	var built_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
+	# Duplicate requests coalesce without repeating distance calculations.
+	var priority_count_before_duplicate := int(hex_queue.call("get_diagnostics").get("priority_calculation_count", 0))
 	hex_queue.request(origin_cell, true)
-	var unchanged_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
-	_check(
-		not bool(unchanged_order_diagnostics.get("order_dirty", true))
-		and int(unchanged_order_diagnostics.get("order_rebuild_count", 0)) == int(built_order_diagnostics.get("order_rebuild_count", -1)),
-		"repeating an identical pending request does not invalidate the cached distance buckets"
-	)
 	hex_queue.request(origin_cell, false)
-	var updated_order_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
-	_check(
-		not bool(updated_order_diagnostics.get("order_dirty", true))
-		and int(updated_order_diagnostics.get("order_rebuild_count", 0)) == int(built_order_diagnostics.get("order_rebuild_count", -1)),
-		"changing a pending cell's desired state updates it without rebuilding distance buckets"
-	)
+	var duplicate_diagnostics: Dictionary = hex_queue.call("get_diagnostics")
+	_check(int(duplicate_diagnostics.get("pending", 0)) == 1, "duplicate queue requests coalesce to one pending cell")
+	_check(int(duplicate_diagnostics.get("priority_calculation_count", 0)) == priority_count_before_duplicate, "coalesced requests do not calculate priority until first processing")
+	var coalesced_request: Dictionary = hex_queue.pop_nearest(centers_at_distant)
+	_check(not bool(coalesced_request.get("active", true)), "coalesced queue request preserves the latest desired state")
 
-
-	# Large backlogs accept new requests incrementally instead of rebuilding all buckets.
+	# A large backlog is not rescanned when additional requests arrive.
 	var backlog_queue = load("res://scripts/world_hex_generation_queue.gd").new()
 	for request_index in range(1000):
 		backlog_queue.request(Vector2i(request_index, 0), true)
 	var backlog_centers: Array[Vector2i] = [Vector2i.ZERO]
 	var backlog_first: Dictionary = backlog_queue.pop_nearest(backlog_centers)
-	var backlog_rebuilds_before := int(backlog_queue.call("get_diagnostics").get("order_rebuild_count", 0))
+	var backlog_priorities_before := int(backlog_queue.call("get_diagnostics").get("priority_calculation_count", 0))
 	for request_index in range(1000, 2000):
 		backlog_queue.request(Vector2i(request_index, 0), true)
 	var backlog_diagnostics: Dictionary = backlog_queue.call("get_diagnostics")
 	_check(backlog_first.get("cell", Vector2i(-1, -1)) == Vector2i.ZERO, "large streaming backlog begins with the nearest cell")
 	_check(int(backlog_diagnostics.get("pending", 0)) == 1999, "large streaming backlog retains all unprocessed and newly queued cells")
-	_check(int(backlog_diagnostics.get("order_rebuild_count", 0)) == backlog_rebuilds_before, "adding a thousand requests does not rebuild the existing distance buckets")
+	_check(int(backlog_diagnostics.get("priority_calculation_count", 0)) == backlog_priorities_before, "adding a thousand requests does not recalculate the existing backlog")
+	backlog_queue.pop_nearest(backlog_centers)
+	_check(int(backlog_queue.call("get_diagnostics").get("priority_calculation_count", 0)) == 2000, "only newly added backlog entries receive priority calculations")
 
 
 	# The interest controller owns discovery reconciliation independently of rendering.

@@ -5,7 +5,7 @@ extends Resource
 ## Hunger, thirst, and exposure rise from 0 toward 100.
 ## Health falls from 100 toward 0.
 
-@export_range(0.0, 100.0, 0.1) var hunger: float = 0.0
+@export_range(0.0, 100.0, 0.1) var hunger: float = 50.0
 @export_range(0.0, 100.0, 0.1) var thirst: float = 0.0
 @export_range(0.0, 100.0, 0.1) var exposure: float = 0.0
 @export_range(0.0, 100.0, 0.1) var health: float = 100.0

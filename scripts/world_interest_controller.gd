@@ -60,7 +60,9 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 	var active_footprint_build_usec := 0
 	var vision_footprint_build_usec := 0
 	var vision_cell_processing_usec := 0
+	var vision_cells_considered := 0
 	var vision_cells_visited := 0
+	var vision_cells_already_discovered := 0
 	var registry_discovery_writes := 0
 	for owner_id in current_signatures:
 		var data: Dictionary = meeple_data[owner_id]
@@ -78,30 +80,44 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		next_active_footprints[owner_id] = active_footprint
 		footprints[owner_id] = active_footprint
 
-		var cone_cells: Array[Vector2i]
-		if last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id] and last_meeple_vision_footprints.has(owner_id):
-			cone_cells = last_meeple_vision_footprints[owner_id]
+		var previous_vision_footprint: Dictionary = last_meeple_vision_footprints.get(owner_id, {})
+		var vision_footprint_unchanged := (
+			last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id]
+			and last_meeple_vision_footprints.has(owner_id)
+		)
+		if vision_footprint_unchanged:
+			# Reuse the owner's exact cell set. Do not traverse it when another
+			# Meeple moves or turns; its contribution to shared discovery is unchanged.
+			next_vision_footprints[owner_id] = previous_vision_footprint
 		else:
 			var vision_build_started := Time.get_ticks_usec()
-			cone_cells = _get_vision_footprint(
+			var cone_cells := _get_vision_footprint(
 				data["position"], data["facing"],
 				float(data["vision_range"]), float(data["vision_angle"])
 			)
 			vision_footprint_build_usec += Time.get_ticks_usec() - vision_build_started
-		next_vision_footprints[owner_id] = cone_cells
-		var cell_processing_started := Time.get_ticks_usec()
-		for cell in cone_cells:
-			vision_cells_visited += 1
-			var cell_id := WorldHexGridScript.cell_id(cell)
-			if vision_discovered_cells.has(cell_id):
-				continue
-			vision_discovered_cells[cell_id] = true
-			newly_discovered_by_vision.append(cell)
-			# Only write to the general registry on the first visual discovery.
-			# Active footprints may already have registered this cell.
-			if registry.call("mark_discovered", cell):
-				registry_discovery_writes += 1
-		vision_cell_processing_usec += Time.get_ticks_usec() - cell_processing_started
+			var cell_processing_started := Time.get_ticks_usec()
+			var next_vision_footprint: Dictionary = {}
+			for cell in cone_cells:
+				vision_cells_considered += 1
+				var cell_id := WorldHexGridScript.cell_id(cell)
+				next_vision_footprint[cell_id] = cell
+				# Only cells newly entering this owner's cone can add new shared
+				# discoveries. Cells retained from its previous cone need no work.
+				if previous_vision_footprint.has(cell_id):
+					continue
+				vision_cells_visited += 1
+				if vision_discovered_cells.has(cell_id):
+					vision_cells_already_discovered += 1
+					continue
+				vision_discovered_cells[cell_id] = true
+				newly_discovered_by_vision.append(cell)
+				# Only write to the general registry on the first visual discovery.
+				# Active footprints may already have registered this cell.
+				if registry.call("mark_discovered", cell):
+					registry_discovery_writes += 1
+			next_vision_footprints[owner_id] = next_vision_footprint
+			vision_cell_processing_usec += Time.get_ticks_usec() - cell_processing_started
 
 	# Remove cached footprints for Meeples that left the live population.
 	for previous_owner_id in last_meeple_active_signatures:
@@ -130,7 +146,9 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		"active_registry_reconcile": int(transitions.get("active_reconcile_usec", 0))
 	}
 	transitions["visibility_stage_counts"] = {
+		"vision_cells_considered": vision_cells_considered,
 		"vision_cells_visited": vision_cells_visited,
+		"vision_cells_already_discovered": vision_cells_already_discovered,
 		"newly_vision_discovered": newly_discovered_by_vision.size(),
 		"registry_discovery_writes": registry_discovery_writes
 	}

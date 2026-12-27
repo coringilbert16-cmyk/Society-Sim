@@ -29,8 +29,11 @@ func _run() -> void:
 
 	var initial: Dictionary = controller.call("reconcile_meeples", [meeple_a, meeple_b], 6)
 	var initial_counts: Dictionary = initial.get("visibility_stage_counts", {})
-	var initial_discovered := int(controller.get("vision_discovered_cells").size())
+	var initial_discoveries: Dictionary = controller.get("vision_discovered_cells")
+	var initial_discovered := initial_discoveries.size()
 	if not _assert(initial_discovered > 0, "initial vision permanently discovers cells"):
+		return
+	if not _assert(initial_discoveries.keys()[0] is Vector2i, "discovery lookups use allocation-free numeric hex keys"):
 		return
 	if not _assert(
 		int(initial_counts.get("vision_cells_already_discovered", 0)) > 0,

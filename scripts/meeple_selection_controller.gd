@@ -142,7 +142,7 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	for tab in ["health", "stats", "activity", "inventory", "equipment"]
+	for tab in ["health", "stats", "activity", "inventory", "equipment"]:
 		var tab_button := Button.new()
 		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab]
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

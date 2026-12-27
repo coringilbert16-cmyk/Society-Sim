@@ -23,7 +23,7 @@ The world script remains a broad integration point. Its long-term role is compos
 | Interest and discovery state | `scripts/world_interest_controller.gd` | Meeple interest reconciliation and hex state transitions |
 | Streaming work | `scripts/world_streaming_scheduler.gd` | Prioritized, bounded dispatch of world transition work |
 | Environment records | `scripts/world_environment_data_cache.gd` | Deterministic plain-data environment records and cell/chunk indexing |
-| Environment node lifecycle | `scripts/world_environment_factory.gd`, `scripts/world_environment_library.gd` | Creation/restoration of live environment objects and shared object resources |
+| Environment node lifecycle | `scripts/world_environment_lifecycle.gd`, `scripts/world_environment_factory.gd`, `scripts/world_environment_library.gd` | Active-cell ownership, persistent discovered-object registries, activation/deactivation ordering, object creation and shared resources |
 | World mutations | `scripts/world_state_store.gd` | In-session authoritative mutation and dynamic-resource state |
 | Perception | `scripts/world_perception_index.gd` | Spatial indexing of live perceivable objects |
 | Meeple runtime | `scripts/meeple.gd` | Individual character node and coordination of its data and delegated controllers |
@@ -177,43 +177,32 @@ The on-screen runtime snapshot and its two-second refresh loop now live in `scri
 
 GLB loading, direct runtime glTF parsing, fallback geometry construction, imported-visibility normalization, mesh counting, and skeleton detection now live in `scripts/characters/meeple_visual_factory.gd`. `meeple.gd` consumes the returned visual and metadata, then remains responsible for attaching the existing articulation, action-animation, and movement controllers. Model diagnostics and world-space bounds remain on Meeple because they inspect the live instantiated node hierarchy. This is a presentation/asset-loading extraction; it does not change the authored model, scale, fallback shape, controller setup, or movement behavior.
 
-### Environment lifecycle dependency audit
+### Environment lifecycle service extraction (2026-12-27)
 
-The activation/deactivation path was traced before extracting it. The current call order is intentionally preserved until a lifecycle component can own the shared state it mutates.
+The lifecycle boundary is now implemented in `scripts/world_environment_lifecycle.gd`. The service owns the active-cell node lists and persistent discovered tree, bush, and rock registries together. `world.gd` remains the composition root and exposes narrow compatibility facades for existing world systems and tests.
 
-**Activation sequence (`_activate_hex`):**
+The service receives explicit collaborators from `world.gd`: deterministic environment-data cache, world-state store, perception index, shared performance metrics, and callbacks for terrain state, terrain sampling, object creation, pickup creation, state persistence, dynamic-object registration, vision clearing, and timing samples. It does not take ownership of those collaborators.
+
+**Activation sequence remains unchanged:**
 
 1. Mark the hex Active in the terrain renderer.
 2. Create the per-cell live-node list and return early if the cell already has one.
-3. Acquire the deterministic environment-data cache entry and its contributing chunk coordinates.
-4. Instantiate the cell's non-tree records through `WorldEnvironmentFactory`; discovered trees remain world-resident and are not recreated as streamed objects.
-5. Restore dynamic pickups and persistent crafting world objects from `WorldStateStore`, filtering chunk records back to the canonical hex.
-6. Index the completed live-node list and its perceivable descendants in `WorldPerceptionIndex`.
-7. Publish activation diagnostics and timings through the world's performance metrics.
+3. Acquire deterministic environment records and contributing chunk coordinates.
+4. Instantiate non-tree records; discovered trees remain world-resident.
+5. Restore dynamic pickups and persistent crafting world objects, filtering records to the canonical hex.
+6. Index the completed active-cell objects and perceivable descendants.
+7. Publish activation timings and counts through the shared metrics dictionary.
 
-**Deactivation sequence (`_remember_hex`):**
+**Deactivation sequence remains unchanged:**
 
-1. Clear every Meeple's visible-object references before disposing any active-cell nodes.
-2. Persist each live pickup back into the dynamic-object store; persist other mutable objects and separately discovered child instances where required.
-3. Persist world-resident trees and rocks belonging to the departing hex without deleting or unindexing those permanent nodes.
-4. Queue-free the active-cell node list and remove its ownership entry.
-5. Unindex the active-cell objects from perception.
-6. Release the cell's cache references, allowing unreferenced generated data chunks to be discarded.
-7. Change the terrain presentation to Remembered and publish deactivation diagnostics.
+1. Clear Meeple visible-object references before disposing active-cell nodes.
+2. Persist pickups and other mutable objects, including relevant child state.
+3. Persist world-resident trees and rocks belonging to the departing hex without freeing or unindexing them.
+4. Queue-free active-cell nodes and erase the cell ownership entry.
+5. Unindex active-cell objects from perception.
+6. Release environment-cache references.
+7. Mark terrain Remembered and publish deactivation metrics.
 
-**Ownership and coupling found:**
+The new `tests/world_environment_lifecycle_test.gd` exercises activation and reactivation, dynamic pickup mutation and stable-ID restoration, persistence-before-cleanup, vision-reference clearing, active-object unindexing, persistent-tree retention, terrain-state changes, and cache-reference release. It is included in the Godot 4.8 headless workflow.
 
-| Concern | Current owner | Lifecycle dependency |
-| --- | --- | --- |
-| Active-cell node ownership | `world.gd: cell_object_nodes` | Activation creates; deactivation persists, frees, and erases |
-| Persistent discovered trees/bushes/rocks | `world.gd: persistent_*_nodes_by_id` | Deactivation must persist trees/rocks by their owning hex but leave nodes alive |
-| Deterministic records and chunk reference counts | `world_environment_data_cache.gd` | Acquired once per cell and released only after node cleanup and perception unindex |
-| Mutable object state and dynamic/persistent objects | `world_state_store.gd` | Factory restore on creation; world callbacks persist or register live mutations |
-| Node construction and resource pickup creation | `world_environment_factory.gd` | Called by both streamed and persistent-discovery paths |
-| Spatial perception index | `world_perception_index.gd` | Active-cell index is removed after nodes are queued for deletion; permanent objects use separate owner keys |
-| Terrain state | `world_hex_terrain_renderer.gd` via `world.gd` | Must be set Active before activation and Remembered after deactivation |
-| Vision references and performance metrics | Meeple Vision nodes and `world.gd` | World-wide clear and per-stage timing remain coordinator responsibilities |
-
-This audit shows that activation/deactivation is not yet a self-contained service: the same registries and factories also serve first-discovery creation, crafting outputs, resource interactions, and persistent world objects. Moving the two methods alone would leave lifecycle ownership split between the new component and the world facade. The safe next boundary is a cohesive environment-world service that owns active-cell node lists and persistent discovered-object registries together, with explicit collaborators for cache, state store, factory, perception, terrain-state updates, vision clearing, and diagnostics. That is a larger ownership change than a method extraction.
-
-**Decision:** do not extract the lifecycle methods in this pass. Keep their current implementation and ordering intact. Before that ownership change, add focused integration coverage for: activation restoring generated and dynamic objects; deactivation persisting pickup/object mutations before cleanup; perception unindexing after cleanup while persistent trees/rocks remain indexed; cache reference release; and reactivation restoring the same stable IDs and state. Existing coverage exercises deterministic cache records, persistent tree/bush discovery, and portions of the live scene, but does not directly assert this complete activation/deactivation contract.
+**Boundary decision:** lifecycle state and operations now have one cohesive owner. `world.gd` retains the integration facade and the independent world-wide callbacks; cache, state store, factory, perception, renderer, and diagnostics remain their own subsystems. No update scheduling or terrain behavior was changed by this extraction.

@@ -195,6 +195,7 @@ func _run_tests() -> void:
 	world.environment_factory = factory
 	world.perception_index = perception_index
 	world.environment_data_cache = cache
+	world.call("_configure_environment_lifecycle")
 	var first_cell_tree_count: int = int(world.call("_discover_trees_in_hex", target_cell))
 	var first_cell_tree_count_again: int = int(world.call("_discover_trees_in_hex", target_cell))
 	var persistent_tree_id := str(cached_records[0]["id"])

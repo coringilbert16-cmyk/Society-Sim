@@ -10,6 +10,7 @@ const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_sch
 const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
 const WorldRuntimeDiagnosticOverlayScript = preload("res://scripts/world_runtime_diagnostic_overlay.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
+const WorldEnvironmentLifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
@@ -53,10 +54,19 @@ var terrain_renderer: Node3D
 var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
-var cell_object_nodes: Dictionary = {}
-var persistent_tree_nodes_by_id: Dictionary = {}
-var persistent_berry_bush_nodes_by_id: Dictionary = {}
-var persistent_rock_nodes_by_id: Dictionary = {}
+var environment_lifecycle: RefCounted
+var cell_object_nodes: Dictionary:
+	get:
+		return environment_lifecycle.get("cell_object_nodes") if environment_lifecycle != null else {}
+var persistent_tree_nodes_by_id: Dictionary:
+	get:
+		return environment_lifecycle.get("persistent_tree_nodes_by_id") if environment_lifecycle != null else {}
+var persistent_berry_bush_nodes_by_id: Dictionary:
+	get:
+		return environment_lifecycle.get("persistent_berry_bush_nodes_by_id") if environment_lifecycle != null else {}
+var persistent_rock_nodes_by_id: Dictionary:
+	get:
+		return environment_lifecycle.get("persistent_rock_nodes_by_id") if environment_lifecycle != null else {}
 var performance_metrics: Dictionary = {}
 
 
@@ -72,6 +82,7 @@ func _ready() -> void:
 	add_child(world_state_store)
 	environment_factory = WorldEnvironmentFactoryScript.new()
 	environment_factory.call("configure", world_state_store)
+	_configure_environment_lifecycle()
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
@@ -84,6 +95,27 @@ func _ready() -> void:
 	diagnostic_overlay.name = "WorldRuntimeDiagnosticOverlay"
 	diagnostic_overlay.call("configure", self)
 	add_child(diagnostic_overlay)
+
+
+func _configure_environment_lifecycle() -> void:
+	environment_lifecycle = WorldEnvironmentLifecycleScript.new()
+	environment_lifecycle.call(
+		"configure",
+		self,
+		environment_data_cache,
+		world_state_store,
+		perception_index,
+		performance_metrics,
+		WORLD_SEED,
+		Callable(self, "_set_hex_terrain"),
+		Callable(self, "get_terrain_height"),
+		Callable(self, "create_environment_object"),
+		Callable(self, "_instantiate_resource_pickup"),
+		Callable(self, "persist_object_state"),
+		Callable(self, "register_dynamic_object"),
+		Callable(self, "clear_vision_references"),
+		Callable(self, "_record_performance_sample")
+	)
 
 
 func _setup_crafting() -> void:
@@ -501,152 +533,32 @@ func _process_hex_request(request_data: Dictionary) -> void:
 
 
 func _activate_hex(cell: Vector2i) -> void:
-	_set_hex_terrain(cell, false)
-	var cell_id := WorldHexGridScript.cell_id(cell)
-	if cell_object_nodes.has(cell_id):
-		return
-	var live_objects: Array[Node3D] = []
-	cell_object_nodes[cell_id] = live_objects
-	var cache_started := Time.get_ticks_usec()
-	var data_result: Dictionary = environment_data_cache.call(
-		"acquire_cell", cell, WORLD_SEED, Callable(self, "get_terrain_height")
-	)
-	_record_performance_sample("stream_cache_acquire", Time.get_ticks_usec() - cache_started)
-	var chunk_coordinates: Array[Vector2i] = data_result["chunk_coordinates"]
-	var activation_records: Array = data_result.get("records", []).duplicate()
-	var creation_started := Time.get_ticks_usec()
-	for record_variant in activation_records:
-		var record: Dictionary = record_variant
-		# Trees are instantiated only by first visual discovery, never merely
-		# because a hex entered the active simulation footprint.
-		if str(record.get("type", "")) == "tree":
-			continue
-		var object := create_environment_object(self, record)
-		if object != null:
-			live_objects.append(object)
-	_record_performance_sample("stream_object_creation", Time.get_ticks_usec() - creation_started)
-	var dynamic_started := Time.get_ticks_usec()
-	var restored_dynamic_count := _restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
-	_record_performance_sample("stream_dynamic_restore", Time.get_ticks_usec() - dynamic_started)
-	var index_started := Time.get_ticks_usec()
-	_cache_cell_perceivable_objects(cell_id, live_objects)
-	_record_performance_sample("stream_perception_index", Time.get_ticks_usec() - index_started)
-	performance_metrics["stream_last_activation_objects"] = live_objects.size()
-	performance_metrics["stream_last_activation_records"] = activation_records.size()
-	performance_metrics["stream_last_dynamic_restored"] = restored_dynamic_count
+	if environment_lifecycle != null:
+		environment_lifecycle.call("activate_hex", cell)
 
 
 func _get_or_create_persistent_berry_bush(record: Dictionary) -> Node3D:
-	var object_id := str(record.get("id", ""))
-	if object_id.is_empty():
-		return null
-	var existing: Variant = persistent_berry_bush_nodes_by_id.get(object_id)
-	if is_instance_valid(existing):
-		return existing as Node3D
-	var bush := create_environment_object(self, record)
-	if bush == null:
-		return null
-	persistent_berry_bush_nodes_by_id[object_id] = bush
-	if perception_index != null:
-		perception_index.call("track_cell_object", "__persistent_berry_bushes__", bush)
-	return bush
+	return environment_lifecycle.call("get_or_create_persistent_berry_bush", record) as Node3D if environment_lifecycle != null else null
 
 
-## Berry bushes are created only when their hex is first visually discovered.
-## Their nodes remain persistent after the Meeples move away.
 func _discover_berry_bushes_in_hex(cell: Vector2i) -> int:
-	if environment_data_cache == null:
-		return 0
-	var records: Array = environment_data_cache.call(
-		"get_or_generate_berry_bush_records_for_cell",
-		cell,
-		WORLD_SEED,
-		Callable(self, "get_terrain_height")
-	)
-	var created_or_reused := 0
-	for record_variant in records:
-		var record: Dictionary = record_variant
-		if str(record.get("type", "")) != "berry_bush":
-			continue
-		if _get_or_create_persistent_berry_bush(record) != null:
-			created_or_reused += 1
-	return created_or_reused
-
+	return int(environment_lifecycle.call("discover_berry_bushes_in_hex", cell)) if environment_lifecycle != null else 0
 
 
 func _get_or_create_persistent_rock(record: Dictionary) -> Node3D:
-	var object_id := str(record.get("id", ""))
-	if object_id.is_empty():
-		return null
-	var existing: Variant = persistent_rock_nodes_by_id.get(object_id)
-	if is_instance_valid(existing):
-		return existing as Node3D
-	var rock := create_environment_object(self, record)
-	if rock == null:
-		return null
-	persistent_rock_nodes_by_id[object_id] = rock
-	if perception_index != null:
-		perception_index.call("track_cell_object", "__persistent_rocks__", rock)
-	return rock
+	return environment_lifecycle.call("get_or_create_persistent_rock", record) as Node3D if environment_lifecycle != null else null
 
 
-## Rocks are created on first visual discovery and remain world-resident,
-## matching the persistence lifecycle used by berry bushes and trees.
 func _discover_rocks_in_hex(cell: Vector2i) -> int:
-	if environment_data_cache == null:
-		return 0
-	var records: Array = environment_data_cache.call(
-		"get_or_generate_rock_records_for_cell",
-		cell,
-		WORLD_SEED,
-		Callable(self, "get_terrain_height")
-	)
-	var created_or_reused := 0
-	for record_variant in records:
-		var record: Dictionary = record_variant
-		if str(record.get("type", "")) != "rock":
-			continue
-		if _get_or_create_persistent_rock(record) != null:
-			created_or_reused += 1
-	return created_or_reused
+	return int(environment_lifecycle.call("discover_rocks_in_hex", cell)) if environment_lifecycle != null else 0
 
 
 func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
-	var object_id := str(record.get("id", ""))
-	if object_id.is_empty():
-		return null
-	var existing: Variant = persistent_tree_nodes_by_id.get(object_id)
-	if is_instance_valid(existing):
-		return existing as Node3D
-	var tree := create_environment_object(self, record)
-	if tree == null:
-		return null
-	persistent_tree_nodes_by_id[object_id] = tree
-	# Index each tree once under a permanent owner, never under its streamed hex.
-	if perception_index != null:
-		perception_index.call("track_cell_object", "__persistent_starting_trees__", tree)
-	return tree
+	return environment_lifecycle.call("get_or_create_persistent_tree", record) as Node3D if environment_lifecycle != null else null
 
 
-## First visual discovery creates only the trees assigned to that hex.
-## The persistent record lookup avoids generating unrelated streamed resources.
 func _discover_trees_in_hex(cell: Vector2i) -> int:
-	if environment_data_cache == null:
-		return 0
-	var records: Array = environment_data_cache.call(
-		"get_or_generate_tree_records_for_cell",
-		cell,
-		WORLD_SEED,
-		Callable(self, "get_terrain_height")
-	)
-	var created_or_reused := 0
-	for record_variant in records:
-		var record: Dictionary = record_variant
-		if str(record.get("type", "")) != "tree":
-			continue
-		if _get_or_create_persistent_tree(record) != null:
-			created_or_reused += 1
-	return created_or_reused
+	return int(environment_lifecycle.call("discover_trees_in_hex", cell)) if environment_lifecycle != null else 0
 
 
 func get_environment_cache_diagnostics() -> Dictionary:
@@ -656,82 +568,12 @@ func get_environment_cache_diagnostics() -> Dictionary:
 
 
 func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[Vector2i], live_objects: Array[Node3D]) -> int:
-	var restored_count := 0
-	for chunk_coordinate in chunk_coordinates:
-		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
-		for record in records:
-			var dynamic_position: Vector3 = record.get("position", Vector3.ZERO)
-			if WorldHexGridScript.world_to_hex(dynamic_position) != cell:
-				continue
-			var pickup := _instantiate_resource_pickup(
-				self, str(record["id"]), str(record["material_id"]), dynamic_position
-			)
-			if pickup != null:
-				live_objects.append(pickup)
-				restored_count += 1
-		var persistent_records: Array[Dictionary] = world_state_store.call("get_persistent_world_objects_for_chunk", chunk_coordinate)
-		for persistent_record in persistent_records:
-			var persistent_position: Vector3 = persistent_record.get("position", Vector3.ZERO)
-			if WorldHexGridScript.world_to_hex(persistent_position) != cell:
-				continue
-			var persistent_object := create_environment_object(self, persistent_record)
-			if persistent_object != null:
-				live_objects.append(persistent_object)
-				restored_count += 1
-	return restored_count
+	return int(environment_lifecycle.call("restore_dynamic_objects_for_cell", cell, chunk_coordinates, live_objects)) if environment_lifecycle != null else 0
 
 
 func _remember_hex(cell: Vector2i) -> void:
-	var cell_id := WorldHexGridScript.cell_id(cell)
-	var live_objects: Array = cell_object_nodes.get(cell_id, [])
-	if not live_objects.is_empty():
-		var vision_clear_started := Time.get_ticks_usec()
-		clear_vision_references()
-		_record_performance_sample("stream_vision_clear", Time.get_ticks_usec() - vision_clear_started)
-	var persistence_started := Time.get_ticks_usec()
-	for object_variant in live_objects:
-		# A cell may retain references after another system queues an object for deletion.
-		# Validate the Variant before casting it to a Node3D.
-		if not is_instance_valid(object_variant):
-			continue
-		var object := object_variant as Node3D
-		if object == null:
-			continue
-		if object.is_in_group("resource_pickup"):
-			register_dynamic_object(object)
-		else:
-			persist_object_state(object)
-			# Berry cluster visibility and regrowth timing are stored together on
-			# the bush controller; do not persist its mesh children separately.
-			if not object.has_method("get_harvest_state"):
-				for child in object.find_children("*", "Node3D", true, false):
-					if child is Node3D and child.has_meta("discovery_instance_id"):
-						persist_object_state(child)
-	# World-resident trees are not members of an active cell's disposable
-	# object list. Persist their mutable state when their owning hex deactivates,
-	# but deliberately leave their scene nodes alive and indexed.
-	for tree_variant in persistent_tree_nodes_by_id.values():
-		var tree := tree_variant as Node3D
-		if is_instance_valid(tree) and WorldHexGridScript.world_to_hex(tree.global_position) == cell:
-			persist_object_state(tree)
-	for rock in persistent_rock_nodes_by_id.values():
-		if is_instance_valid(rock) and WorldHexGridScript.world_to_hex(rock.global_position) == cell:
-			persist_object_state(rock)
-	_record_performance_sample("stream_state_persistence", Time.get_ticks_usec() - persistence_started)
-	var cleanup_started := Time.get_ticks_usec()
-	for object_variant in live_objects:
-		if is_instance_valid(object_variant) and object_variant is Node3D:
-			(object_variant as Node3D).queue_free()
-	cell_object_nodes.erase(cell_id)
-	_record_performance_sample("stream_node_cleanup", Time.get_ticks_usec() - cleanup_started)
-	var unindex_started := Time.get_ticks_usec()
-	_unindex_cell_perceivable_objects(cell_id)
-	_record_performance_sample("stream_perception_unindex", Time.get_ticks_usec() - unindex_started)
-	var release_started := Time.get_ticks_usec()
-	environment_data_cache.call("release_cell", cell_id)
-	_record_performance_sample("stream_cache_release", Time.get_ticks_usec() - release_started)
-	_set_hex_terrain(cell, true)
-	performance_metrics["stream_last_deactivation_objects"] = live_objects.size()
+	if environment_lifecycle != null:
+		environment_lifecycle.call("remember_hex", cell)
 
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
@@ -747,12 +589,16 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 
 
 func _unindex_cell_perceivable_objects(cell_id: String) -> void:
-	if perception_index != null:
+	if environment_lifecycle != null:
+		environment_lifecycle.call("unindex_cell_perceivable_objects", cell_id)
+	elif perception_index != null:
 		perception_index.call("unindex_cell", cell_id)
 
 
 func _cache_cell_perceivable_objects(cell_id: String, objects: Array[Node3D]) -> void:
-	if perception_index != null:
+	if environment_lifecycle != null:
+		environment_lifecycle.call("cache_cell_perceivable_objects", cell_id, objects)
+	elif perception_index != null:
 		perception_index.call("cache_cell_objects", cell_id, objects)
 
 
@@ -763,15 +609,8 @@ func get_active_perceivable_objects_near(observer_position: Vector3, max_distanc
 
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
-	if object == null or not is_instance_valid(object):
-		return
-	var cell_id := WorldHexGridScript.cell_id(cell)
-	if not cell_object_nodes.has(cell_id):
-		cell_object_nodes[cell_id] = []
-	var live_objects: Array = cell_object_nodes[cell_id]
-	live_objects.append(object)
-	if perception_index != null:
-		perception_index.call("track_cell_object", cell_id, object)
+	if environment_lifecycle != null:
+		environment_lifecycle.call("track_cell_object", cell, object)
 
 
 func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:

@@ -23,7 +23,7 @@ The project uses the Godot 4.8 GL Compatibility renderer. The main scene is `sce
 - `scripts/world.gd` is the current runtime composition and coordination point.
 - `scripts/world_hex_terrain_renderer.gd` is the live hex terrain renderer.
 - `scripts/world_terrain_generator.gd` provides deterministic terrain data. `scripts/world_hex_terrain_mesh_builder.gd` builds meshes shared by the live renderer and the standalone terrain benchmark.
-- `scripts/world_interest_controller.gd`, `scripts/world_streaming_scheduler.gd`, `scripts/world_environment_data_cache.gd`, `scripts/world_environment_factory.gd`, and `scripts/world_perception_index.gd` implement the extracted world streaming and environment responsibilities.
+- `scripts/world_interest_controller.gd`, `scripts/world_streaming_scheduler.gd`, `scripts/world_environment_lifecycle.gd`, `scripts/world_environment_data_cache.gd`, `scripts/world_environment_factory.gd`, and `scripts/world_perception_index.gd` implement the extracted world streaming and environment responsibilities.
 - `scripts/characters/` contains character data and delegated character behavior systems.
 - `scripts/crafting/` contains the crafting subsystem.
 - `blender/` contains source assets and Blender-side workflows; imported runtime assets are referenced by their project paths.

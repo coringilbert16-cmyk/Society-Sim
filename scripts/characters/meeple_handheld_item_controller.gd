@@ -30,6 +30,7 @@ var left_attachment: BoneAttachment3D
 var right_attachment: BoneAttachment3D
 var left_socket: Node3D
 var right_socket: Node3D
+var holding_rig: Node
 ## item ID -> {visual: Node3D, hand: String}
 var held_items: Dictionary = {}
 ## Compatibility/primary-item accessors used by action and drop APIs.
@@ -51,6 +52,9 @@ func setup(visual_root: Node3D, character_profile: CharacterProfile, world_node:
 
 func _create_hand_sockets() -> void:
 	if model_root == null:
+		return
+	holding_rig = model_root if model_root.has_method("hold_item") else null
+	if holding_rig != null:
 		return
 	skeleton = _find_skeleton(model_root)
 	if skeleton == null:
@@ -201,18 +205,20 @@ func attach_item(item_id: String) -> bool:
 	var item_position: Vector3 = configuration.get("position", Vector3.ZERO)
 	var item_rotation: Vector3 = configuration.get("rotation_degrees", Vector3.ZERO)
 	var item_scale := float(configuration.get("scale", 1.0))
-	# Imported GLTF roots can carry a degenerate initial basis. Assign a fresh,
-	# explicitly valid transform instead of asking Godot to extract a quaternion
-	# from that basis via rotation_degrees.
-	var item_basis := Basis.from_euler(Vector3(
-		deg_to_rad(item_rotation.x),
-		deg_to_rad(item_rotation.y),
-		deg_to_rad(item_rotation.z)
-	))
-	model.transform = Transform3D(item_basis.scaled(Vector3.ONE * item_scale), item_position)
 	model.set_meta("held_item_id", item_id)
-	socket.add_child(model)
-	_configure_item_animation(model, configuration)
+	if holding_rig != null:
+		if not holding_rig.call("hold_item", model, item_id, hand, item_scale):
+			model.queue_free()
+			return false
+	else:
+		var item_basis := Basis.from_euler(Vector3(
+			deg_to_rad(item_rotation.x),
+			deg_to_rad(item_rotation.y),
+			deg_to_rad(item_rotation.z)
+		))
+		model.transform = Transform3D(item_basis.scaled(Vector3.ONE * item_scale), item_position)
+		socket.add_child(model)
+		_configure_item_animation(model, configuration)
 	held_items[item_id] = {"visual": model, "hand": hand}
 	_refresh_primary_item()
 	_update_arm_pose()
@@ -242,24 +248,32 @@ func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
 func detach_item(item_id: String = "") -> void:
 	if item_id.is_empty():
 		for held_id in held_items.keys():
-			var record: Dictionary = held_items[held_id]
-			var visual: Node3D = record.get("visual") as Node3D
-			if visual != null and is_instance_valid(visual):
-				visual.queue_free()
+			if holding_rig != null:
+				holding_rig.call("release_item", str(held_id))
+			else:
+				var record: Dictionary = held_items[held_id]
+				var visual: Node3D = record.get("visual") as Node3D
+				if visual != null and is_instance_valid(visual):
+					visual.queue_free()
 		held_items.clear()
 	else:
 		if not held_items.has(item_id):
 			return
-		var record: Dictionary = held_items[item_id]
-		var visual: Node3D = record.get("visual") as Node3D
-		if visual != null and is_instance_valid(visual):
-			visual.queue_free()
+		if holding_rig != null:
+			holding_rig.call("release_item", item_id)
+		else:
+			var record: Dictionary = held_items[item_id]
+			var visual: Node3D = record.get("visual") as Node3D
+			if visual != null and is_instance_valid(visual):
+				visual.queue_free()
 		held_items.erase(item_id)
 	_refresh_primary_item()
 	_update_arm_pose()
 
 
 func _update_arm_pose() -> void:
+	if holding_rig != null:
+		return
 	if meeple == null:
 		return
 	var articulation: Node = meeple.get("meeple_articulation") as Node

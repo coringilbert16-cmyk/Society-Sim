@@ -188,6 +188,15 @@ func attach_item(item_id: String) -> bool:
 	if document.append_from_file(model_path, state) != OK:
 		push_warning("Meeple handheld item model could not be loaded: %s" % model_path)
 		return false
+	# Repair degenerate transforms in the parsed GLTF document before scene
+	# generation. generate_scene() itself converts source transforms to
+	# quaternions, so repairing the generated Node3D hierarchy is too late.
+	for gltf_node in state.get_nodes():
+		var source_transform: Transform3D = gltf_node.xform
+		if absf(source_transform.basis.determinant()) < 0.000001:
+			push_warning("Meeple handheld GLB contained a degenerate source transform on %s; restored a valid basis." % gltf_node.original_name)
+			source_transform.basis = Basis.IDENTITY
+		gltf_node.xform = source_transform
 	var model := document.generate_scene(state) as Node3D
 	if model == null:
 		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)

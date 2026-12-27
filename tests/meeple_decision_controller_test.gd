@@ -91,6 +91,16 @@ func _run() -> void:
 	controller.call("setup", meeple, world, vision, profile, state)
 	_check(float(controller.get("decision_interval_seconds")) >= 1.5 and float(controller.get("decision_interval_seconds")) <= 2.5, "decision checks use a slower per-Meeple cadence", failures)
 	_check(float(controller.get("decision_clock")) >= 0.0 and float(controller.get("decision_clock")) <= float(controller.get("decision_interval_seconds")), "initial decision phase is staggered", failures)
+	var other_profile: CharacterProfile = ProfileScript.new()
+	other_profile.character_id = "decision_test_other"
+	var other_state: CharacterState = StateScript.new()
+	var other_meeple := FakeMeeple.new()
+	root.add_child(other_meeple)
+	var other_controller: Node = DecisionControllerScript.new()
+	root.add_child(other_controller)
+	other_controller.call("setup", other_meeple, world, vision, other_profile, other_state)
+	_check(not is_equal_approx(float(controller.get("decision_interval_seconds")), float(other_controller.get("decision_interval_seconds"))), "different Meeples receive different decision cadences", failures)
+	_check(not is_equal_approx(float(controller.get("decision_clock")), float(other_controller.get("decision_clock"))), "different Meeples receive different initial decision phases", failures)
 	# Force the first evaluation here so the functional objective tests remain deterministic.
 	controller.set("decision_clock", 0.0)
 

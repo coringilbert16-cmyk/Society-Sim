@@ -68,6 +68,7 @@ func _set_selected_meeple(meeple: Node3D) -> void:
 		return
 	if camera_controller != null and camera_controller.has_method("follow_meeple"):
 		camera_controller.call("follow_meeple", selected_meeple)
+	hud_layer.visible = true
 	var beam_mesh := CylinderMesh.new()
 	beam_mesh.top_radius = 0.035
 	beam_mesh.bottom_radius = 0.72

@@ -201,6 +201,10 @@ func attach_item(item_id: String) -> bool:
 	if model == null:
 		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)
 		return false
+	# Some imported GLBs can still produce degenerate transforms in the
+	# generated scene hierarchy. Repair every Node3D before applying the
+	# hand-held placement transform or allowing it to enter the live rig.
+	_repair_degenerate_visual_transforms(model)
 	model.name = "HeldItem_" + item_id
 	var item_position: Vector3 = configuration.get("position", Vector3.ZERO)
 	var item_rotation: Vector3 = configuration.get("rotation_degrees", Vector3.ZERO)
@@ -309,3 +313,17 @@ func drop_held_item(item_id: String = "") -> bool:
 	_inventory_signature = _build_inventory_signature()
 	sync_inventory(true)
 	return true
+
+
+func _repair_degenerate_visual_transforms(visual: Node3D) -> void:
+	var nodes: Array[Node] = [visual]
+	nodes.append_array(visual.find_children("*", "Node3D", true, false))
+	for candidate in nodes:
+		var node := candidate as Node3D
+		if node == null:
+			continue
+		var node_transform := node.transform
+		if absf(node_transform.basis.determinant()) < 0.000001:
+			push_warning("Meeple handheld item contained a degenerate generated transform on %s; restored a valid basis." % node.name)
+			node_transform.basis = Basis.IDENTITY
+			node.transform = node_transform

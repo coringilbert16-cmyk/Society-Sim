@@ -64,6 +64,7 @@ class FakeKnowledge:
 	extends Node
 
 	var world: Node3D
+	var break_attempts := 0
 
 	func attempt_pickup(profile: CharacterProfile, object: Node3D, _maximum_items: int) -> int:
 		var material_id := str(object.get_meta("resource_material_id", ""))
@@ -77,6 +78,9 @@ class FakeKnowledge:
 		return {}
 
 	func attempt_break(_profile: CharacterProfile, object: Node3D, _strength: float) -> bool:
+		break_attempts += 1
+		if bool(object.get_meta("cannot_break", false)):
+			return false
 		var yields: Dictionary = object.get_meta("break_yields", {})
 		if world == null or yields.is_empty():
 			return false
@@ -185,6 +189,18 @@ func _run() -> void:
 	_check(int(profile.inventory.get("torch", 0)) == 1, "completed autonomous crafting delivers the crafted item into inventory", failures)
 	_check(profile.inventory_item_metadata.has("torch"), "crafted output retains its authored visual metadata for hand presentation", failures)
 	_check(profile.last_crafted_item_id == "torch", "crafted output is marked as the preferred item for visible hand presentation", failures)
+
+	var failed_source := Node3D.new()
+	failed_source.set_meta("object_type_id", "berry_bush")
+	failed_source.set_meta("break_yields", {"sticks": 3})
+	failed_source.set_meta("cannot_break", true)
+	failed_source.add_to_group("perceivable")
+	world.add_child(failed_source)
+	knowledge.break_attempts = 0
+	controller.call("_pursue_material", "sticks")
+	controller.call("_pursue_material", "sticks")
+	_check(knowledge.break_attempts == 1, "a failed source interaction is not retried while its conditions remain unchanged", failures)
+	_check(bool(controller.get("intentionally_idle")), "Meeple enters intentional idle when no eligible source remains", failures)
 
 	var dependency_pool := {"stone": 1, "sticks": 1, "plant_fiber": 5}
 	var rope_plan: Dictionary = controller.call("_resolve_recipe", "stone_hammer", 1, dependency_pool, 0)

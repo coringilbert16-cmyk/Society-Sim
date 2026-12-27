@@ -493,7 +493,6 @@ func _process_streaming_work() -> void:
 	)
 	_record_performance_sample("streaming_scheduler", Time.get_ticks_usec() - schedule_started)
 	performance_metrics["streaming_scheduler_last"] = schedule_result
-	_flush_terrain_render_work()
 
 
 func _process_hex_request(request_data: Dictionary) -> void:
@@ -751,11 +750,6 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 	if terrain_renderer != null and is_instance_valid(terrain_renderer):
 		terrain_renderer.call("set_cell_state", cell, remembered)
 
-
-func _flush_terrain_render_work() -> void:
-	# The live chunk renderer owns its own bounded camera-centred build queue.
-	# This hook remains for the world streaming scheduler's existing call path.
-	pass
 
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide

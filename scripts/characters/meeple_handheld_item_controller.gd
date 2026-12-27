@@ -275,6 +275,9 @@ func _update_arm_pose() -> void:
 	# presented above and away from the torso, rather than hanging at the sides.
 	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 48.0 if left_held else 0.0, 62.0 if left_held else 0.0, 0.0)
 	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 48.0 if right_held else 0.0, 62.0 if right_held else 0.0, 0.0)
+	# Apply immediately: display/test scenes may pause Meeple processing after setup,
+	# which would otherwise prevent MeepleArticulation._process() from applying bones.
+	articulation.call("_apply")
 
 
 func _refresh_primary_item() -> void:

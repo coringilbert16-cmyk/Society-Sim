@@ -162,7 +162,7 @@ func _reposition_held_items() -> void:
 		var definition: Dictionary = HOLDS[str(record.get("animation", ""))]
 		var grip_position: Vector3 = definition["p"]
 		var grip_rotation: Quaternion = definition["q"]
-		if hand == "right":
+		if hand == "left":
 			var mirror := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
 			grip_position.x = -grip_position.x
 			grip_rotation = (mirror * Basis(grip_rotation) * mirror).get_rotation_quaternion()

@@ -173,6 +173,9 @@ func _run() -> void:
 	var tool_pool := {"stone": 1, "sticks": 1, "rope": 1}
 	var hammer_plan: Dictionary = controller.call("_resolve_recipe", "stone_knife", 1, tool_pool, 0)
 	_check(hammer_plan.get("action", "") == "craft" and hammer_plan.get("recipe_id", "") == "stone_hammer", "planner resolves non-consumable tool requirements through their crafting recipe", failures)
+	var shared_tool_pool := {"stone": 1, "sticks": 1, "rope": 1, "stone_hammer": 1}
+	var shared_tool_plan: Dictionary = controller.call("_resolve_recipe", "stone_knife", 1, shared_tool_pool, 0)
+	_check(shared_tool_plan.get("action", "") == "craft" and shared_tool_plan.get("recipe_id", "") == "stone_knife", "planner accepts a non-consumable tool held by a nearby cooperative participant", failures)
 
 	world.queue_free()
 	await process_frame

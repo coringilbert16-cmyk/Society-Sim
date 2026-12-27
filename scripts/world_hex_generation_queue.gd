@@ -2,19 +2,21 @@ extends RefCounted
 ## Pending per-hex visibility work. Requests are coalesced by cell so the
 ## latest desired state wins while a cell is waiting for its generation turn.
 ##
-## Each request receives a nearest-Meeple distance when it first enters the
-## queue. Existing requests keep that priority while Meeples move; newly
-## queued requests are prioritized against the latest centers at the next pop.
-## A binary min-heap keeps selection logarithmic without scanning sparse
-## distance buckets or repeatedly walking old queue entries.
+## Activations and deactivations use separate nearest-first heaps. A small
+## weighted service rule prevents old deactivations from blocking newly
+## visible terrain, while ensuring cleanup continues during ongoing movement.
 
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
+const MAX_CONSECUTIVE_ACTIVATIONS := 3
 
 var pending: Dictionary = {}
-var _priority_heap: Array[Dictionary] = []
+var _activation_heap: Array[Dictionary] = []
+var _deactivation_heap: Array[Dictionary] = []
 var _new_request_ids: Array[String] = []
+var _new_request_id_set: Dictionary = {}
 var _next_request_version := 0
 var _next_sequence := 0
+var _consecutive_activations := 0
 var last_priority_insert_usec := 0
 var priority_calculation_count := 0
 var last_pop_usec := 0
@@ -26,9 +28,13 @@ func request(cell: Vector2i, active: bool) -> void:
 	var id := WorldHexGridScript.cell_id(cell)
 	if pending.has(id):
 		var existing: Dictionary = pending[id]
-		if bool(existing.get("active", false)) != active:
-			existing["active"] = active
-			pending[id] = existing
+		if bool(existing.get("active", false)) == active:
+			return
+		existing["active"] = active
+		_next_request_version += 1
+		existing["version"] = _next_request_version
+		pending[id] = existing
+		_queue_for_priority(id)
 		return
 
 	_next_request_version += 1
@@ -37,6 +43,13 @@ func request(cell: Vector2i, active: bool) -> void:
 		"active": active,
 		"version": _next_request_version
 	}
+	_queue_for_priority(id)
+
+
+func _queue_for_priority(id: String) -> void:
+	if _new_request_id_set.has(id):
+		return
+	_new_request_id_set[id] = true
 	_new_request_ids.append(id)
 
 
@@ -56,8 +69,8 @@ func get_pending_cells() -> Array[Vector2i]:
 	return cells
 
 
-## Prioritize only requests added since the previous pop. Existing requests
-## retain their enqueue-time priority, even when Meeples move.
+## Prioritize only requests added or changed since the previous pop.
+## Existing requests keep their enqueue-time distance as Meeples move.
 func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 	var started_usec := Time.get_ticks_usec()
 	last_pop_examined_entries = 0
@@ -67,8 +80,12 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 		return {}
 
 	_prioritize_new_requests(meeple_centers)
-	while not _priority_heap.is_empty():
-		var entry := _heap_pop()
+	while not _activation_heap.is_empty() or not _deactivation_heap.is_empty():
+		var choose_deactivation := (
+			not _deactivation_heap.is_empty()
+			and (_activation_heap.is_empty() or _consecutive_activations >= MAX_CONSECUTIVE_ACTIVATIONS)
+		)
+		var entry: Dictionary = _heap_pop(_deactivation_heap if choose_deactivation else _activation_heap)
 		last_pop_examined_entries += 1
 		var id := str(entry.get("id", ""))
 		if not pending.has(id):
@@ -79,6 +96,10 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 			total_stale_entries_skipped += 1
 			continue
 		pending.erase(id)
+		if bool(request_data.get("active", false)):
+			_consecutive_activations += 1
+		else:
+			_consecutive_activations = 0
 		if pending.is_empty():
 			_clear_order()
 		last_pop_usec = Time.get_ticks_usec() - started_usec
@@ -96,6 +117,7 @@ func _prioritize_new_requests(meeple_centers: Array[Vector2i]) -> void:
 
 	var started_usec := Time.get_ticks_usec()
 	for id in _new_request_ids:
+		_new_request_id_set.erase(id)
 		if not pending.has(id):
 			continue
 		var request_data: Dictionary = pending[id]
@@ -105,12 +127,16 @@ func _prioritize_new_requests(meeple_centers: Array[Vector2i]) -> void:
 		request_data["priority_distance"] = distance
 		pending[id] = request_data
 		_next_sequence += 1
-		_heap_push({
+		var entry := {
 			"id": id,
 			"version": version,
 			"distance": distance,
 			"sequence": _next_sequence
-		})
+		}
+		if bool(request_data.get("active", false)):
+			_heap_push(_activation_heap, entry)
+		else:
+			_heap_push(_deactivation_heap, entry)
 		priority_calculation_count += 1
 	_new_request_ids.clear()
 	last_priority_insert_usec = Time.get_ticks_usec() - started_usec
@@ -125,39 +151,39 @@ func _distance_to_centers(cell: Vector2i, centers: Array[Vector2i]) -> int:
 	return nearest
 
 
-func _heap_push(entry: Dictionary) -> void:
-	_priority_heap.append(entry)
-	var index := _priority_heap.size() - 1
+func _heap_push(heap: Array[Dictionary], entry: Dictionary) -> void:
+	heap.append(entry)
+	var index := heap.size() - 1
 	while index > 0:
 		var parent: int = floori(float(index - 1) / 2.0)
-		if not _heap_entry_precedes(_priority_heap[index], _priority_heap[parent]):
+		if not _heap_entry_precedes(heap[index], heap[parent]):
 			break
-		var swap_entry := _priority_heap[parent]
-		_priority_heap[parent] = _priority_heap[index]
-		_priority_heap[index] = swap_entry
+		var swap_entry := heap[parent]
+		heap[parent] = heap[index]
+		heap[index] = swap_entry
 		index = parent
 
 
-func _heap_pop() -> Dictionary:
-	var result: Dictionary = _priority_heap[0]
-	var last_entry: Dictionary = _priority_heap.pop_back()
-	if _priority_heap.is_empty():
+func _heap_pop(heap: Array[Dictionary]) -> Dictionary:
+	var result: Dictionary = heap[0]
+	var last_entry: Dictionary = heap.pop_back()
+	if heap.is_empty():
 		return result
-	_priority_heap[0] = last_entry
+	heap[0] = last_entry
 	var index := 0
 	while true:
 		var left := index * 2 + 1
 		var right := left + 1
 		var smallest := index
-		if left < _priority_heap.size() and _heap_entry_precedes(_priority_heap[left], _priority_heap[smallest]):
+		if left < heap.size() and _heap_entry_precedes(heap[left], heap[smallest]):
 			smallest = left
-		if right < _priority_heap.size() and _heap_entry_precedes(_priority_heap[right], _priority_heap[smallest]):
+		if right < heap.size() and _heap_entry_precedes(heap[right], heap[smallest]):
 			smallest = right
 		if smallest == index:
 			break
-		var swap_entry := _priority_heap[index]
-		_priority_heap[index] = _priority_heap[smallest]
-		_priority_heap[smallest] = swap_entry
+		var swap_entry := heap[index]
+		heap[index] = heap[smallest]
+		heap[smallest] = swap_entry
 		index = smallest
 	return result
 
@@ -171,14 +197,27 @@ func _heap_entry_precedes(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _clear_order() -> void:
-	_priority_heap.clear()
+	_activation_heap.clear()
+	_deactivation_heap.clear()
 	_new_request_ids.clear()
+	_new_request_id_set.clear()
+	_consecutive_activations = 0
 
 
 func get_diagnostics() -> Dictionary:
+	var pending_activations := 0
+	var pending_deactivations := 0
+	for request_data in pending.values():
+		if bool(request_data.get("active", false)):
+			pending_activations += 1
+		else:
+			pending_deactivations += 1
 	return {
 		"pending": pending.size(),
-		"heap_entries": _priority_heap.size(),
+		"pending_activations": pending_activations,
+		"pending_deactivations": pending_deactivations,
+		"activation_heap_entries": _activation_heap.size(),
+		"deactivation_heap_entries": _deactivation_heap.size(),
 		"last_priority_insert_usec": last_priority_insert_usec,
 		"priority_calculation_count": priority_calculation_count,
 		"last_pop_usec": last_pop_usec,

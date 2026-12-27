@@ -63,6 +63,8 @@ class FakeWorld:
 class FakeKnowledge:
 	extends Node
 
+	var world: Node3D
+
 	func attempt_pickup(profile: CharacterProfile, object: Node3D, _maximum_items: int) -> int:
 		var material_id := str(object.get_meta("resource_material_id", ""))
 		if material_id.is_empty():
@@ -74,8 +76,19 @@ class FakeKnowledge:
 	func observe_object(_profile: CharacterProfile, _object: Node3D) -> Dictionary:
 		return {}
 
-	func attempt_break(_profile: CharacterProfile, _object: Node3D, _strength: float) -> bool:
-		return false
+	func attempt_break(_profile: CharacterProfile, object: Node3D, _strength: float) -> bool:
+		var yields: Dictionary = object.get_meta("break_yields", {})
+		if world == null or yields.is_empty():
+			return false
+		for material_id in yields:
+			for index in range(int(yields[material_id])):
+				var pickup := Node3D.new()
+				pickup.set_meta("resource_material_id", str(material_id))
+				pickup.add_to_group("resource_pickup")
+				world.add_child(pickup)
+				pickup.global_position = object.global_position + Vector3(float(index) * 0.1, 0.0, 0.0)
+		object.queue_free()
+		return true
 
 
 class FakeMeeple:
@@ -137,6 +150,7 @@ func _run() -> void:
 	world.add_child(fake_meeple)
 
 	var knowledge := FakeKnowledge.new()
+	knowledge.world = world
 	world.world_knowledge = knowledge
 	world.add_child(knowledge)
 
@@ -144,15 +158,19 @@ func _run() -> void:
 	fake_meeple.add_child(controller)
 	controller.call("setup", fake_meeple, world, profile, CharacterState.new())
 
-	var pickup := Node3D.new()
-	pickup.set_meta("resource_material_id", "sticks")
-	pickup.add_to_group("resource_pickup")
-	pickup.position = Vector3(1.0, 0.0, 0.0)
-	world.add_child(pickup)
+	var resource_bush := Node3D.new()
+	resource_bush.set_meta("object_type_id", "berry_bush")
+	resource_bush.set_meta("break_yields", {"sticks": 3, "plant_fiber": 5})
+	resource_bush.add_to_group("perceivable")
+	resource_bush.position = Vector3(1.0, 0.0, 0.0)
+	world.add_child(resource_bush)
 	var gather_plan: Dictionary = controller.call("evaluate_next_action")
 	_check(gather_plan.get("action", "") == "gather" and gather_plan.get("material_id", "") == "sticks", "planner identifies missing raw ingredients and chooses a matching resource", failures)
 	controller.call("update", 2.0)
-	_check(int(profile.inventory.get("sticks", 0)) == 1, "Meeple autonomously collects a nearby loose ingredient", failures)
+	_check(resource_bush.is_queued_for_deletion(), "Meeple autonomously breaks an environmental source for raw materials", failures)
+	_check(world.get_tree().get_nodes_in_group("resource_pickup").size() >= 3, "breaking the source releases loose ingredient pickups", failures)
+	controller.call("update", 2.0)
+	_check(int(profile.inventory.get("sticks", 0)) == 1, "Meeple autonomously collects a released loose ingredient", failures)
 
 	profile.inventory["plant_fiber"] = 3
 	var craft_plan: Dictionary = controller.call("evaluate_next_action")

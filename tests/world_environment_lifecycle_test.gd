@@ -90,9 +90,10 @@ func _run() -> void:
 		"position": Vector3(unrelated_center.x, float(world.call("get_terrain_height", unrelated_center.x, unrelated_center.y)), unrelated_center.y)
 	}
 	var environment_cache := world.get("environment_data_cache") as RefCounted
-	environment_cache.call("register_persistent_records", [
+	var persistent_records: Array[Dictionary] = [
 		tree_record, stale_tree_record, stale_rock_record, unrelated_record
-	])
+	]
+	environment_cache.call("register_persistent_records", persistent_records)
 	var persistent_tree := world.call("_get_or_create_persistent_tree", tree_record) as Node3D
 	if not _assert(persistent_tree != null and is_instance_valid(persistent_tree), "first-discovered tree is created as a persistent world object"):
 		return

@@ -53,7 +53,7 @@ func _run() -> void:
 		"activation acquires one environment-cache cell reference"
 	):
 		return
-	if not _assert(not bool(renderer.call("is_cell_remembered", cell)), "activation marks the terrain cell active"):
+	if not _assert(not renderer.call("is_cell_remembered", cell), "activation marks the terrain cell active"):
 		return
 
 	var pickup := world.call("spawn_resource_pickup", "sticks", original_position) as Node3D
@@ -113,6 +113,7 @@ func _run() -> void:
 	world.call("_remember_hex", cell)
 	await process_frame
 	var tree_registry: Dictionary = lifecycle_service.get("persistent_tree_nodes_by_id")
+	var rock_registry: Dictionary = lifecycle_service.get("persistent_rock_nodes_by_id")
 	if not _assert(not tree_registry.has("lifecycle_test_freed_tree"), "deactivation prunes a freed persistent-tree registry entry"):
 		return
 	if not _assert(not rock_registry.has("lifecycle_test_freed_rock"), "deactivation prunes a freed persistent-rock registry entry"):

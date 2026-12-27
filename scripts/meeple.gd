@@ -291,10 +291,10 @@ func refresh_held_item() -> void:
 		handheld_item_controller.call("sync_inventory", true)
 
 
-func use_held_item(action: String) -> Dictionary:
+func use_held_item(action: String, item_id: String = "") -> Dictionary:
 	if handheld_item_controller == null:
 		return {"success": false, "error": "Held-item controller is unavailable."}
-	var result: Dictionary = handheld_item_controller.call("begin_use")
+	var result: Dictionary = handheld_item_controller.call("begin_use", item_id)
 	if bool(result.get("success", false)):
 		play_action_animation(action)
 	return result
@@ -305,10 +305,10 @@ func finish_using_held_item() -> void:
 		handheld_item_controller.call("end_use")
 
 
-func drop_held_item() -> bool:
+func drop_held_item(item_id: String = "") -> bool:
 	if handheld_item_controller == null:
 		return false
-	return bool(handheld_item_controller.call("drop_held_item"))
+	return bool(handheld_item_controller.call("drop_held_item", item_id))
 
 
 func _get_physical_strength() -> float:

@@ -40,13 +40,13 @@ func _run() -> void:
 	queue.call("request", Vector2i(5, 0), false)
 	var coalesced_centers: Array[Vector2i] = [Vector2i(5, 0)]
 	var coalesced: Dictionary = queue.call("pop_nearest", coalesced_centers)
-	if coalesced.is_empty() or coalesced["cell"] != Vector2i(5, 0) or bool(coalesced["active"]):
-		_fail("Coalescing did not preserve the latest desired state.")
+	if coalesced.is_empty() or coalesced["cell"] != Vector2i(8, 0) or not bool(coalesced["active"]):
+		_fail("The activation heap did not prioritize the still-active request.")
 		return
-	var remaining_centers: Array[Vector2i] = [Vector2i(8, 0)]
+	var remaining_centers: Array[Vector2i] = [Vector2i(5, 0)]
 	var remaining: Dictionary = queue.call("pop_nearest", remaining_centers)
-	if remaining.is_empty() or remaining["cell"] != Vector2i(8, 0):
-		_fail("The heap lost a second request while coalescing the first.")
+	if remaining.is_empty() or remaining["cell"] != Vector2i(5, 0) or bool(remaining["active"]):
+		_fail("Coalescing did not preserve the latest desired state.")
 		return
 
 	# Newly visible terrain must not wait behind old deactivation requests.
@@ -92,6 +92,7 @@ func _run() -> void:
 	var final_activation: Dictionary = queue.call("pop_nearest", fairness_centers)
 	if final_activation.is_empty() or not bool(final_activation["active"]):
 		_fail("The queue did not resume activation service after a deactivation.")
+		return
 
 	# Stress a large pending set and verify every request is returned exactly once.
 	var expected := {}

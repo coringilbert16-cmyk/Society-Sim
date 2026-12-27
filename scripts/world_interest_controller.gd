@@ -164,23 +164,39 @@ func _get_vision_footprint(
 	var result: Array[Vector2i] = []
 	if vision_range <= 0.0 or facing.length_squared() < 0.0001:
 		return result
+
 	var origin := Vector2(world_position.x, world_position.z)
 	var forward := Vector2(facing.x, facing.z).normalized()
 	var center := WorldHexGridScript.world_to_hex(world_position)
-	var axial_radius := int(ceil(vision_range / WorldHexGridScript.HEX_X_STEP_METRES)) + 2
 	var max_distance := vision_range + WorldHexGridScript.HEX_WIDTH_METRES * 0.65
+	var max_distance_squared := max_distance * max_distance
 	var minimum_dot := cos(deg_to_rad(clampf(vision_angle_degrees * 0.5 + 5.0, 0.0, 180.0)))
-	for dq in range(-axial_radius, axial_radius + 1):
-		var minimum_dr := maxi(-axial_radius, -dq - axial_radius)
-		var maximum_dr := mini(axial_radius, -dq + axial_radius)
+	var x_step := WorldHexGridScript.HEX_X_STEP_METRES
+	var z_step := WorldHexGridScript.HEX_Z_STEP_METRES
+
+	# Enumerate only axial columns whose world-space X coordinate can intersect
+	# the vision circle. For each column, derive the exact integer row interval
+	# intersecting that circle instead of scanning a much larger hexagon.
+	var maximum_column_offset := int(floor(max_distance / x_step))
+	for dq in range(-maximum_column_offset, maximum_column_offset + 1):
+		var offset_x := float(dq) * x_step
+		var remaining_z_squared := max_distance_squared - offset_x * offset_x
+		if remaining_z_squared < 0.0:
+			continue
+		var z_extent := sqrt(remaining_z_squared)
+		var row_center_offset := float(dq) * 0.5
+		var minimum_dr := int(ceil(-z_extent / z_step - row_center_offset))
+		var maximum_dr := int(floor(z_extent / z_step - row_center_offset))
 		for dr in range(minimum_dr, maximum_dr + 1):
 			var cell := center + Vector2i(dq, dr)
 			var offset := WorldHexGridScript.cell_center(cell) - origin
-			var distance := offset.length()
-			if distance > max_distance:
+			var distance_squared := offset.length_squared()
+			if distance_squared > max_distance_squared:
 				continue
-			if distance > 0.001 and forward.dot(offset / distance) < minimum_dot:
-				continue
+			if distance_squared > 0.000001:
+				var forward_projection := forward.dot(offset)
+				if forward_projection < 0.0 or forward_projection * forward_projection < minimum_dot * minimum_dot * distance_squared:
+					continue
 			result.append(cell)
 	return result
 

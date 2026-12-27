@@ -1,0 +1,211 @@
+extends Node
+## Individual decision loop for immediate needs and feasible environmental goals.
+## Candidate generation is separate from selection; execution uses existing APIs.
+
+const DECISION_INTERVAL_SECONDS := 1.0
+const FOOD_SEEK_THRESHOLD := 30.0
+const FOOD_INTERACTION_DISTANCE := 1.5
+const REST_START_THRESHOLD := 65.0
+const REST_FINISH_THRESHOLD := 10.0
+const REST_RECOVERY_PER_SECOND := 1.0
+const CRITICAL_NEED_THRESHOLD := 80.0
+
+var meeple: Node3D
+var world: Node3D
+var vision: Node3D
+var profile: CharacterProfile
+var state: CharacterState
+var decision_clock := 0.0
+var active_objective: Dictionary = {}
+var failed_food_targets: Dictionary = {}
+var resting := false
+
+
+func setup(meeple_node: Node3D, world_node: Node3D, vision_node: Node3D,
+		character_profile: CharacterProfile, character_state: CharacterState) -> void:
+	meeple = meeple_node
+	world = world_node
+	vision = vision_node
+	profile = character_profile
+	state = character_state
+
+
+func update(delta: float) -> void:
+	if meeple == null or world == null or profile == null or state == null:
+		return
+	if not str(meeple.get("active_crafting_job_id")).is_empty():
+		_clear_objective()
+		return
+	if resting:
+		_update_rest(delta)
+		return
+	if not active_objective.is_empty():
+		_update_active_objective()
+		return
+	decision_clock -= delta
+	if decision_clock > 0.0:
+		return
+	decision_clock = DECISION_INTERVAL_SECONDS
+	var candidates := generate_candidates()
+	var selected := select_candidate(candidates)
+	if selected.is_empty():
+		# No feasible need objective: the existing low-priority exploration
+		# movement remains available instead of freezing the individual.
+		return
+	_begin_objective(selected)
+
+
+## Candidate generation never executes an action or changes the selected goal.
+func generate_candidates() -> Array[Dictionary]:
+	var candidates: Array[Dictionary] = []
+	if state.fatigue >= REST_START_THRESHOLD:
+		candidates.append(_need_candidate(
+			"rest", state.fatigue, {"action": "rest"}
+		))
+	if state.hunger >= FOOD_SEEK_THRESHOLD:
+		var food := _find_known_food_target()
+		if food != null:
+			candidates.append(_need_candidate(
+				"eat", state.hunger, {"action": "eat", "target": food}
+			))
+	return candidates
+
+
+## Critical tier always outranks Routine; scores only compare candidates in a tier.
+func select_candidate(candidates: Array[Dictionary]) -> Dictionary:
+	var selected: Dictionary = {}
+	for candidate in candidates:
+		if not bool(candidate.get("feasible", false)):
+			continue
+		if selected.is_empty():
+			selected = candidate
+			continue
+		var candidate_tier := int(candidate.get("tier", 0))
+		var selected_tier := int(selected.get("tier", 0))
+		if candidate_tier > selected_tier:
+			selected = candidate
+		elif candidate_tier == selected_tier:
+			var candidate_score := float(candidate.get("score", 0.0))
+			var selected_score := float(selected.get("score", 0.0))
+			if candidate_score > selected_score:
+				selected = candidate
+	return selected.duplicate()
+
+
+func has_active_need_objective() -> bool:
+	return not active_objective.is_empty() or resting
+
+
+func _need_candidate(kind: String, severity: float, objective: Dictionary) -> Dictionary:
+	var normalized := clampf(severity / 100.0, 0.0, 1.0)
+	var score := 100.0 * (0.7 * normalized + 0.3 * normalized * normalized)
+	return {
+		"id": "need_" + kind,
+		"kind": kind,
+		"tier": 2 if severity >= CRITICAL_NEED_THRESHOLD else 1,
+		"score": score,
+		"severity": severity,
+		"feasible": true,
+		"objective": objective
+	}
+
+
+func _find_known_food_target() -> Node3D:
+	if vision == null:
+		return null
+	var visible_objects: Array[Node3D] = vision.call("get_visible_objects")
+	var nearest: Node3D
+	var nearest_distance := INF
+	for candidate in visible_objects:
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if not candidate.has_meta("consumption_effect"):
+			continue
+		var effect: Dictionary = candidate.get_meta("consumption_effect", {})
+		if float(effect.get("nutrition", 0.0)) <= 0.0:
+			continue
+		if float(effect.get("damage", 0.0)) > 0.0 or bool(effect.get("poisonous", false)):
+			continue
+		var type_id := str(candidate.get_meta("object_type_id", ""))
+		var instance_id := str(candidate.get_meta("discovery_instance_id", candidate.get_instance_id()))
+		if failed_food_targets.has(instance_id):
+			continue
+		var personal_record: Dictionary = profile.knowledge.get(type_id, {})
+		var observed: Array = personal_record.get("observed_instances", [])
+		if not observed.has(instance_id):
+			continue
+		var distance := meeple.global_position.distance_to(candidate.global_position)
+		if distance < nearest_distance:
+			nearest = candidate
+			nearest_distance = distance
+	return nearest
+
+
+func _begin_objective(candidate: Dictionary) -> void:
+	var objective: Dictionary = candidate.get("objective", {}).duplicate()
+	var action := str(objective.get("action", ""))
+	match action:
+		"eat":
+			var target := objective.get("target") as Node3D
+			if target == null:
+				return
+			active_objective = {
+				"id": str(candidate.get("id", "")),
+				"action": "eat",
+				"target": target,
+				"target_id": str(target.get_meta("discovery_instance_id", target.get_instance_id()))
+			}
+			meeple.set("is_pursuing_need", true)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", target.global_position)
+			meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
+			meeple.call("_record_activity", "Seeking food")
+		"rest":
+			resting = true
+			active_objective = {"id": str(candidate.get("id", "")), "action": "rest"}
+			meeple.set("is_pursuing_need", true)
+			meeple.call("stop_moving")
+			meeple.call("_record_activity", "Resting")
+
+
+func _update_active_objective() -> void:
+	if str(active_objective.get("action", "")) != "eat":
+		return
+	var target := active_objective.get("target") as Node3D
+	if target == null or not is_instance_valid(target) or target.is_queued_for_deletion():
+		_clear_objective()
+		return
+	var distance := meeple.global_position.distance_to(target.global_position)
+	if distance > FOOD_INTERACTION_DISTANCE:
+		meeple.set_movement_enabled(true)
+		meeple.set("wander_target", target.global_position)
+		meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
+		return
+	meeple.call("stop_moving")
+	var knowledge: Node = world.get("world_knowledge") as Node
+	var ate := false
+	if knowledge != null:
+		ate = bool(knowledge.call("attempt_eat", profile, state, target))
+	if ate:
+		meeple.call("play_action_animation", "eat")
+		meeple.call("_record_activity", "Ate berries")
+	else:
+		failed_food_targets[str(active_objective.get("target_id", ""))] = true
+		meeple.call("_record_activity", "Could not eat from that food source")
+	_clear_objective()
+
+
+func _update_rest(delta: float) -> void:
+	state.fatigue = maxf(0.0, state.fatigue - REST_RECOVERY_PER_SECOND * delta)
+	if state.fatigue > REST_FINISH_THRESHOLD:
+		return
+	resting = false
+	_clear_objective()
+	meeple.call("_record_activity", "Finished resting")
+	meeple.call("resume_moving")
+
+
+func _clear_objective() -> void:
+	active_objective.clear()
+	if meeple != null:
+		meeple.set("is_pursuing_need", false)

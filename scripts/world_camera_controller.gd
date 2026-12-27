@@ -19,6 +19,8 @@ var world_half_length: float
 var camera_dragging: bool = false
 var camera_pitch: float = 0.0
 var camera_distance: float = 132.0
+var follow_target: Node3D
+var follow_offset := Vector3.ZERO
 
 
 func setup(
@@ -60,6 +62,19 @@ func get_camera() -> Camera3D:
 	return world_camera
 
 
+func follow_meeple(target: Node3D) -> void:
+	if target == null or not is_instance_valid(target):
+		clear_follow_target()
+		return
+	follow_target = target
+	follow_offset = camera_rig.global_position - target.global_position
+
+
+func clear_follow_target() -> void:
+	follow_target = null
+	follow_offset = Vector3.ZERO
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
@@ -80,6 +95,8 @@ func _input(event: InputEvent) -> void:
 func _zoom_camera(amount: float) -> void:
 	camera_distance = clampf(camera_distance + amount, MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE)
 	camera_rig.global_position += world_camera.global_basis * Vector3(0.0, 0.0, amount)
+	if follow_target != null and is_instance_valid(follow_target):
+		follow_offset = camera_rig.global_position - follow_target.global_position
 
 
 func _process(delta: float) -> void:
@@ -114,3 +131,10 @@ func _process(delta: float) -> void:
 		camera_rig.position.x = clampf(camera_rig.position.x, -world_half_width + 8.0, world_half_width - 8.0)
 	if world_half_length > 0.0:
 		camera_rig.position.z = clampf(camera_rig.position.z, -world_half_length + 8.0, world_half_length - 8.0)
+	if follow_target != null:
+		if not is_instance_valid(follow_target):
+			clear_follow_target()
+		else:
+			var follow_destination := follow_target.global_position + follow_offset
+			var follow_weight := 1.0 - exp(-8.0 * delta)
+			camera_rig.global_position = camera_rig.global_position.lerp(follow_destination, follow_weight)

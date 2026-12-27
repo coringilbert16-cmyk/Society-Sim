@@ -14,6 +14,7 @@ func configure(world_node: Node) -> void:
 func _ready() -> void:
 	var canvas := CanvasLayer.new()
 	canvas.name = "RuntimeDiagnosticOverlay"
+	canvas.add_to_group("hud_overlay")
 	canvas.layer = 100
 	add_child(canvas)
 	diagnostic_label = Label.new()

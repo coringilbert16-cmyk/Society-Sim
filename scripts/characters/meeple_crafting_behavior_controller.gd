@@ -43,6 +43,9 @@ func update(delta: float) -> void:
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
 	decision_clock = DECISION_INTERVAL_SECONDS
+	if bool(meeple.get("is_pursuing_need")):
+		pursuing_material = false
+		return
 	if _is_busy():
 		pursuing_material = false
 		intentionally_idle = false
@@ -196,11 +199,9 @@ func _has_critical_need() -> bool:
 
 func _enter_idle() -> void:
 	pursuing_material = false
-	if intentionally_idle:
-		return
+	# Idle means no crafting objective is currently feasible. It does not
+	# disable low-priority exploration; need objectives can still take control.
 	intentionally_idle = true
-	if meeple.has_method("stop_moving"):
-		meeple.call("stop_moving")
 
 
 func _start_crafting(recipe_id: String) -> void:

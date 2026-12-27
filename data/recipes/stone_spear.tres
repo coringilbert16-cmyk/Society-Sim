@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting/crafting_recipe.gd" id="1_recipe"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_ingredient.gd" id="2_ingredient"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_requirement.gd" id="3_requirement"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_output_definition.gd" id="4_output"]
+
+[sub_resource type="Resource" id="Ingredient_1"]
+script = ExtResource("2_ingredient")
+material_id = "stone"
+quantity = 1
+
+[sub_resource type="Resource" id="Ingredient_2"]
+script = ExtResource("2_ingredient")
+material_id = "sticks"
+quantity = 1
+
+[sub_resource type="Resource" id="Ingredient_3"]
+script = ExtResource("2_ingredient")
+material_id = "rope"
+quantity = 1
+
+[sub_resource type="Resource" id="ToolRequirement_1"]
+script = ExtResource("3_requirement")
+requirement_type = "tool"
+requirement_id = "stone_hammer"
+required_value = 1
+mandatory = true
+description = "Requires an available stone hammer; the tool is not consumed."
+
+[sub_resource type="Resource" id="CraftingOutput"]
+script = ExtResource("4_output")
+output_type = "inventory_item"
+output_id = "stone_spear"
+quantity = 1
+category = "weapon"
+configuration = {}
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "stone_spear"
+display_name = "Stone Spear"
+description = "A shaped stone point bound to a long stick."
+ingredients = Array[ExtResource("2_ingredient")]([SubResource("Ingredient_1"), SubResource("Ingredient_2"), SubResource("Ingredient_3")])
+requirements = Array[ExtResource("3_requirement")]([SubResource("ToolRequirement_1")])
+method_id = "stone_shaping_binding"
+required_knowledge_id = "stone_spear"
+participation_mode = "either"
+output = SubResource("CraftingOutput")

@@ -1,0 +1,278 @@
+extends Node
+## Presents inventory-owned items in the Meeple's left and right hand sockets.
+## The visual never owns or mutates inventory quantities; the profile remains authoritative.
+
+const ITEM_CONFIGS := {
+	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.32, "priority": 100},
+	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.12, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.30, "priority": 95},
+	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.32, "priority": 90},
+	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.28, "priority": 85},
+	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 80, "play_animation": true, "loop_animation": true},
+	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 70},
+	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.24, "priority": 65},
+	"rope": {"model_path": "res://blender/rope_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.22, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 60},
+	"sticks": {"model_path": "res://blender/Sticks/stick_01.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.28, "priority": 20},
+	"plant_fiber": {"model_path": "res://blender/plant_fiber_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.20, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.28, "priority": 15},
+	"stone": {"model_path": "res://blender/rocks/small/rock_01_small.glb", "hand": "right", "position": Vector3(0.0, -0.16, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.25, "priority": 10},
+	"stones": {"model_path": "res://blender/rocks/small/rock_01_small.glb", "hand": "right", "position": Vector3(0.0, -0.16, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.25, "priority": 10}
+}
+const PRIORITY_ORDER: Array[String] = [
+	"stone_axe", "stone_spear", "stone_hammer", "stone_knife", "torch",
+	"woven_basket", "sleeping_pad", "rope", "sticks", "plant_fiber", "stone", "stones"
+]
+
+var model_root: Node3D
+var profile: CharacterProfile
+var world: Node3D
+var meeple: Node3D
+var skeleton: Skeleton3D
+var left_attachment: BoneAttachment3D
+var right_attachment: BoneAttachment3D
+var left_socket: Node3D
+var right_socket: Node3D
+## item ID -> {visual: Node3D, hand: String}
+var held_items: Dictionary = {}
+## Compatibility/primary-item accessors used by action and drop APIs.
+var held_visual: Node3D
+var held_item_id := ""
+var held_hand := ""
+var is_using := false
+var _inventory_signature := ""
+
+
+func setup(visual_root: Node3D, character_profile: CharacterProfile, world_node: Node3D, meeple_node: Node3D) -> void:
+	model_root = visual_root
+	profile = character_profile
+	world = world_node
+	meeple = meeple_node
+	_create_hand_sockets()
+	sync_inventory(true)
+
+
+func _create_hand_sockets() -> void:
+	if model_root == null:
+		return
+	skeleton = _find_skeleton(model_root)
+	if skeleton == null:
+		push_warning("Meeple handheld items: model has no Skeleton3D; held visuals are unavailable.")
+		return
+	left_attachment = _create_bone_attachment("LeftHandAttachment", "Shoulder_L")
+	right_attachment = _create_bone_attachment("RightHandAttachment", "Shoulder_R")
+	if left_attachment == null or right_attachment == null:
+		return
+	left_socket = Node3D.new()
+	left_socket.name = "LeftHandSocket"
+	left_socket.position = Vector3(0.0, -0.42, 0.02)
+	left_attachment.add_child(left_socket)
+	right_socket = Node3D.new()
+	right_socket.name = "RightHandSocket"
+	right_socket.position = Vector3(0.0, -0.42, 0.02)
+	right_attachment.add_child(right_socket)
+
+
+func _create_bone_attachment(attachment_name: String, target_bone: String) -> BoneAttachment3D:
+	if skeleton.find_bone(target_bone) < 0:
+		push_warning("Meeple handheld items: rig is missing expected shoulder bone %s." % target_bone)
+		return null
+	var attachment := BoneAttachment3D.new()
+	attachment.name = attachment_name
+	attachment.bone_name = target_bone
+	skeleton.add_child(attachment)
+	return attachment
+
+
+func _find_skeleton(root: Node) -> Skeleton3D:
+	if root is Skeleton3D:
+		return root as Skeleton3D
+	for child in root.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+func get_socket(hand: String) -> Node3D:
+	if hand == "left":
+		return left_socket
+	if hand == "right":
+		return right_socket
+	return null
+
+
+func get_occupied_hands() -> PackedStringArray:
+	var occupied := PackedStringArray()
+	for item_id in held_items:
+		var hand := str(held_items[item_id].get("hand", ""))
+		if hand in ["left", "both"] and not occupied.has("left"):
+			occupied.append("left")
+		if hand in ["right", "both"] and not occupied.has("right"):
+			occupied.append("right")
+	occupied.sort()
+	return occupied
+
+
+func get_held_item_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for item_id in held_items:
+		ids.append(str(item_id))
+	ids.sort()
+	return ids
+
+
+func sync_inventory(force: bool = false) -> void:
+	if profile == null:
+		return
+	var signature := _build_inventory_signature()
+	if not force and signature == _inventory_signature:
+		return
+	_inventory_signature = signature
+	for item_id in held_items.keys():
+		if int(profile.inventory.get(item_id, 0)) <= 0:
+			detach_item(str(item_id))
+	for item_id in PRIORITY_ORDER:
+		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id) and not held_items.has(item_id):
+			attach_item(item_id)
+
+
+func _build_inventory_signature() -> String:
+	var keys: Array = profile.inventory.keys()
+	keys.sort()
+	var parts: Array[String] = []
+	for key in keys:
+		parts.append("%s=%d" % [str(key), int(profile.inventory[key])])
+	return ";".join(parts)
+
+
+func _hand_is_available(hand: String) -> bool:
+	var occupied := get_occupied_hands()
+	if hand == "both":
+		return occupied.is_empty()
+	if hand == "left" or hand == "right":
+		return not occupied.has(hand)
+	return false
+
+
+func attach_item(item_id: String) -> bool:
+	if profile == null or int(profile.inventory.get(item_id, 0)) <= 0 or not ITEM_CONFIGS.has(item_id):
+		return false
+	if held_items.has(item_id):
+		return true
+	var configuration: Dictionary = ITEM_CONFIGS[item_id]
+	var hand := str(configuration.get("hand", "right"))
+	if not _hand_is_available(hand):
+		return false
+	var primary_hand := str(configuration.get("primary_hand", "right" if hand == "both" else hand))
+	var socket := get_socket(primary_hand)
+	if socket == null:
+		return false
+	var model_path := str(configuration.get("model_path", ""))
+	if model_path.is_empty():
+		return false
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_file(model_path, state) != OK:
+		push_warning("Meeple handheld item model could not be loaded: %s" % model_path)
+		return false
+	var model := document.generate_scene(state) as Node3D
+	if model == null:
+		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)
+		return false
+	model.name = "HeldItem_" + item_id
+	model.position = configuration.get("position", Vector3.ZERO)
+	model.rotation_degrees = configuration.get("rotation_degrees", Vector3.ZERO)
+	model.scale = Vector3.ONE * float(configuration.get("scale", 1.0))
+	model.set_meta("held_item_id", item_id)
+	socket.add_child(model)
+	_configure_item_animation(model, configuration)
+	held_items[item_id] = {"visual": model, "hand": hand}
+	_refresh_primary_item()
+	return true
+
+
+func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
+	if not bool(configuration.get("play_animation", false)):
+		return
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	for candidate in players:
+		var player := candidate as AnimationPlayer
+		if player == null:
+			continue
+		var animations := player.get_animation_list()
+		if animations.is_empty():
+			continue
+		var animation_name := str(animations[0])
+		var animation := player.get_animation(animation_name)
+		if animation != null and bool(configuration.get("loop_animation", false)):
+			animation.loop_mode = Animation.LOOP_LINEAR
+		player.play(animation_name)
+		return
+	push_warning("Meeple handheld item has no playable embedded animation.")
+
+
+func detach_item(item_id: String = "") -> void:
+	if item_id.is_empty():
+		for held_id in held_items.keys():
+			var record: Dictionary = held_items[held_id]
+			var visual: Node3D = record.get("visual") as Node3D
+			if visual != null and is_instance_valid(visual):
+				visual.queue_free()
+		held_items.clear()
+	else:
+		if not held_items.has(item_id):
+			return
+		var record: Dictionary = held_items[item_id]
+		var visual: Node3D = record.get("visual") as Node3D
+		if visual != null and is_instance_valid(visual):
+			visual.queue_free()
+		held_items.erase(item_id)
+	_refresh_primary_item()
+
+
+func _refresh_primary_item() -> void:
+	held_item_id = ""
+	held_visual = null
+	held_hand = ""
+	for item_id in PRIORITY_ORDER:
+		if not held_items.has(item_id):
+			continue
+		var record: Dictionary = held_items[item_id]
+		held_item_id = item_id
+		held_visual = record.get("visual") as Node3D
+		held_hand = str(record.get("hand", ""))
+		break
+	is_using = false
+
+
+func begin_use(item_id: String = "") -> Dictionary:
+	var target_id := item_id if not item_id.is_empty() else held_item_id
+	if not held_items.has(target_id) or is_using:
+		return {"success": false, "error": "No available held item."}
+	is_using = true
+	return {"success": true, "item_id": target_id}
+
+
+func end_use() -> void:
+	is_using = false
+
+
+func drop_held_item(item_id: String = "") -> bool:
+	if profile == null or world == null or meeple == null:
+		return false
+	var target_id := item_id if not item_id.is_empty() else held_item_id
+	if not held_items.has(target_id) or int(profile.inventory.get(target_id, 0)) <= 0:
+		return false
+	if not world.has_method("spawn_resource_pickup"):
+		return false
+	var drop_position := meeple.global_position + (-meeple.global_transform.basis.z * 0.85) + Vector3.UP * 0.25
+	var dropped: Node3D = world.call("spawn_resource_pickup", target_id, drop_position) as Node3D
+	if dropped == null:
+		return false
+	var remaining := int(profile.inventory.get(target_id, 0)) - 1
+	if remaining > 0:
+		profile.inventory[target_id] = remaining
+	else:
+		profile.inventory.erase(target_id)
+	detach_item(target_id)
+	_inventory_signature = _build_inventory_signature()
+	sync_inventory(true)
+	return true

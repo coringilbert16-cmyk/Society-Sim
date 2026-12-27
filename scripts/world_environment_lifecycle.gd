@@ -122,38 +122,32 @@ func remember_hex(cell: Vector2i) -> void:
 				for child in object.find_children("*", "Node3D", true, false):
 					if child is Node3D and child.has_meta("discovery_instance_id"):
 						persist_object_state_callback.call(child)
-	# Persistent records are already indexed by their owning hex in the data cache.
-	# Use that local index instead of scanning every discovered tree and rock in
-	# the world on every deactivation (which becomes O(total explored objects)).
-	var persistent_records: Array[Dictionary] = environment_data_cache.call(
-		"get_persistent_records_for_cell", cell
-	) if environment_data_cache != null else []
-	var persistent_records_examined := 0
-	for record in persistent_records:
-		var object_type := str(record.get("type", ""))
-		var object_id := str(record.get("id", ""))
-		var registry: Dictionary
-		if object_type == "tree":
-			registry = persistent_tree_nodes_by_id
-		elif object_type == "rock":
-			registry = persistent_rock_nodes_by_id
-		else:
+	# World-resident trees and rocks are persisted by owning hex but remain alive and indexed.
+	# Registry entries can outlive their nodes when another system queues a
+	# persistent object for deletion. Validate the Variant before casting, and
+	# prune stale entries so later lifecycle passes do not revisit freed objects.
+	for tree_id_variant in persistent_tree_nodes_by_id.keys():
+		var tree_variant: Variant = persistent_tree_nodes_by_id.get(tree_id_variant)
+		if not is_instance_valid(tree_variant):
+			persistent_tree_nodes_by_id.erase(tree_id_variant)
 			continue
-		if object_id.is_empty() or not registry.has(object_id):
+		var tree := tree_variant as Node3D
+		if tree == null:
+			persistent_tree_nodes_by_id.erase(tree_id_variant)
 			continue
-		persistent_records_examined += 1
-		var object_variant: Variant = registry.get(object_id)
-		# A record may outlive its Node after external deletion. Validate before
-		# casting and remove stale registry entries without revisiting other cells.
-		if not is_instance_valid(object_variant):
-			registry.erase(object_id)
+		if HEX_GRID.world_to_hex(tree.global_position) == cell:
+			persist_object_state_callback.call(tree)
+	for rock_id_variant in persistent_rock_nodes_by_id.keys():
+		var rock_variant: Variant = persistent_rock_nodes_by_id.get(rock_id_variant)
+		if not is_instance_valid(rock_variant):
+			persistent_rock_nodes_by_id.erase(rock_id_variant)
 			continue
-		var persistent_object := object_variant as Node3D
-		if persistent_object == null:
-			registry.erase(object_id)
+		var rock := rock_variant as Node3D
+		if rock == null:
+			persistent_rock_nodes_by_id.erase(rock_id_variant)
 			continue
-		persist_object_state_callback.call(persistent_object)
-	performance_metrics["stream_last_persistent_records_examined"] = persistent_records_examined
+		if HEX_GRID.world_to_hex(rock.global_position) == cell:
+			persist_object_state_callback.call(rock)
 	_record_performance("stream_state_persistence", Time.get_ticks_usec() - persistence_started)
 	var cleanup_started := Time.get_ticks_usec()
 	for object_variant in live_objects:

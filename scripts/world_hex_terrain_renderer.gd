@@ -16,6 +16,7 @@ const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
 const BASE_BRIGHTNESS := 0.85
+const TREE_UNILLUMINATED_BRIGHTNESS := 0.38
 const VISION_BRIGHTNESS := 1.0
 const MEEPLE_LIGHT_RADIUS := 5.0
 
@@ -285,7 +286,7 @@ func _update_tree_illumination(sources: Array) -> void:
 				if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
 					illuminated = true
 					break
-		var brightness := VISION_BRIGHTNESS if illuminated else BASE_BRIGHTNESS
+		var brightness := VISION_BRIGHTNESS if illuminated else TREE_UNILLUMINATED_BRIGHTNESS
 		var mesh_nodes: Array[Node] = []
 		if tree_root is MeshInstance3D:
 			mesh_nodes.append(tree_root)
@@ -448,6 +449,7 @@ func get_diagnostics() -> Dictionary:
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
 		"base_brightness": BASE_BRIGHTNESS,
+		"tree_unilluminated_brightness": TREE_UNILLUMINATED_BRIGHTNESS,
 		"vision_brightness": VISION_BRIGHTNESS,
 		"meeple_light_radius_m": MEEPLE_LIGHT_RADIUS,
 		"tree_illumination_updates": tree_illumination_updates,

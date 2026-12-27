@@ -1,6 +1,6 @@
 extends RefCounted
 
-const MEEPLE_SCENE_PATH := "res://blender/Meeple/Meeple Base.glb"
+const MEEPLE_SCENE_PATH := "res://blender/Meeple/meeple_holding.glb"
 
 
 func create_visual() -> Dictionary:
@@ -32,6 +32,9 @@ func create_visual() -> Dictionary:
 		visual.name = "MeepleVisual"
 		visual.scale = Vector3.ONE * 0.7
 		visual.position = Vector3.ZERO
+
+	if model_source == "blender_glb":
+		visual.set_script(load("res://scripts/characters/meeple_holding_rig_adapter.gd"))
 
 	# Imported scenes can contain hidden nodes inherited from the source file.
 	# Explicitly enable the complete visual hierarchy before returning it.

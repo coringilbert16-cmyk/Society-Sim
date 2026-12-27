@@ -80,9 +80,16 @@ func _run() -> void:
 	var stale_rock_record := tree_record.duplicate(true)
 	stale_rock_record["id"] = "lifecycle_test_freed_rock"
 	stale_rock_record["type"] = "rock"
+	var unrelated_cell := cell + Vector2i(40, 0)
+	var unrelated_center: Vector2 = HEX_GRID.cell_center(unrelated_cell)
+	var unrelated_record := {
+		"id": "lifecycle_test_unrelated_tree",
+		"type": "tree",
+		"position": Vector3(unrelated_center.x, float(world.call("get_terrain_height", unrelated_center.x, unrelated_center.y)), unrelated_center.y)
+	}
 	var environment_cache := world.get("environment_data_cache") as RefCounted
-	var persistent_test_records: Array[Dictionary] = [tree_record, stale_tree_record, stale_rock_record]
-	environment_cache.call("register_persistent_records", persistent_test_records)
+	var persistent_records: Array[Dictionary] = [tree_record, stale_tree_record, stale_rock_record, unrelated_record]
+	environment_cache.call("register_persistent_records", persistent_records)
 	var persistent_tree := world.call("_get_or_create_persistent_tree", tree_record) as Node3D
 	if not _assert(persistent_tree != null and is_instance_valid(persistent_tree), "first-discovered tree is created as a persistent world object"):
 		return
@@ -101,6 +108,11 @@ func _run() -> void:
 	var stale_tree := world.call("_get_or_create_persistent_tree", stale_tree_record) as Node3D
 	var lifecycle_service := world.get("environment_lifecycle") as RefCounted
 	var stale_rock := world.call("_get_or_create_persistent_rock", stale_rock_record) as Node3D
+	var tree_registry_fixture: Dictionary = lifecycle_service.get("persistent_tree_nodes_by_id")
+	var unrelated_tree := Node3D.new()
+	unrelated_tree.name = "lifecycle_test_unrelated_tree"
+	world.add_child(unrelated_tree)
+	tree_registry_fixture["lifecycle_test_unrelated_tree"] = unrelated_tree
 	if not _assert(stale_tree != null, "persistent tree test fixture is created"):
 		return
 	stale_tree.queue_free()
@@ -127,6 +139,9 @@ func _run() -> void:
 		return
 	if not _assert(not rock_registry.has("lifecycle_test_freed_rock"), "deactivation prunes a freed persistent-rock registry entry"):
 		return
+	var persistence_examined := int(world.get("performance_metrics").get("stream_last_persistent_records_examined", -1))
+	if not _assert(persistence_examined == 3, "deactivation examines only tree and rock records owned by this hex"):
+		return
 	if not _assert(not is_instance_valid(pickup), "deactivation disposes the active-cell pickup after persistence"):
 		return
 	if not _assert(is_instance_valid(persistent_tree), "deactivation retains the persistent tree node"):
@@ -147,6 +162,8 @@ func _run() -> void:
 		return
 	var object_states: Dictionary = state_store.get("object_states")
 	if not _assert(object_states.has(tree_id), "deactivation persists state for the world-resident tree"):
+		return
+	if not _assert(not object_states.has("lifecycle_test_unrelated_tree"), "deactivation does not persist objects owned by another hex"):
 		return
 
 	var cache_released: Dictionary = world.call("get_environment_cache_diagnostics")

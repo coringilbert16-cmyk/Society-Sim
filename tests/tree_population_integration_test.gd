@@ -230,7 +230,7 @@ func _run_tests() -> void:
 	)
 	_check(
 		first_bush_count_again == first_bush_count
-		and world.starting_berry_bush_nodes.size() == first_bush_count,
+		and world.persistent_berry_bush_nodes_by_id.size() == first_bush_count,
 		"repeated visual discovery reuses existing berry bush nodes without duplicates"
 	)
 	var persistent_bush_nearby: Array[Node3D] = perception_index.get_objects_near(

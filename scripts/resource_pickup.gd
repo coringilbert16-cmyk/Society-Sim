@@ -12,6 +12,7 @@ const STICK_MODEL_PATHS: Array[String] = [
 	"res://blender/Sticks/stick_06.glb"
 ]
 const LOOSE_FIBER_MODEL_PATH := "res://blender/plant_fiber_loose.glb"
+const BERRY_PILE_MODEL_PATH := "res://blender/berry_pile.glb"
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _ready() -> void:
 			model_path = STICK_MODEL_PATHS[randi_range(0, STICK_MODEL_PATHS.size() - 1)]
 		"plant_fiber":
 			model_path = LOOSE_FIBER_MODEL_PATH
+		"berries":
+			model_path = BERRY_PILE_MODEL_PATH
 		"stone_axe":
 			model_path = "res://blender/stone_axe.glb"
 		"stone_hammer":

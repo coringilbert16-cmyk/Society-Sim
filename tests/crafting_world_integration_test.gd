@@ -27,6 +27,23 @@ func _initialize() -> void:
 		failures
 	)
 	crafting_object.free()
+
+	var lean_to_object: Node = load("res://scripts/crafting/crafting_world_object.gd").new()
+	lean_to_object.call("setup_from_record", {
+		"id": "crafted_lean_to_visual_test",
+		"output_id": "lean_to",
+		"position": Vector3.ZERO,
+		"configuration": {"model_path": "res://blender/lean_to_shelter.glb"}
+	})
+	var lean_to_visual := lean_to_object.get_node_or_null("CraftedVisual")
+	_check(lean_to_visual != null, "crafted Lean-to loads its authored GLB model", failures)
+	_check(
+		lean_to_visual != null and lean_to_visual.find_children("*", "MeshInstance3D", true, false).size() > 0,
+		"crafted Lean-to model contains visible mesh geometry",
+		failures
+	)
+	lean_to_object.free()
+
 	var world: Node3D = load("res://scripts/world.gd").new()
 	world.call("_setup_crafting")
 	var registry: RefCounted = world.get("crafting_recipe_registry")

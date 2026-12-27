@@ -60,6 +60,7 @@ var right_outward_deg := 0.0:
 		_dirty = true
 
 var _skeleton: Skeleton3D
+var _has_authored_hand_rig := false
 var _waist := -1
 var _shoulder_l := -1
 var _shoulder_r := -1
@@ -70,6 +71,7 @@ var _tweens := {}
 
 func _ready() -> void:
 	var root := model_root if model_root else get_parent()
+	_has_authored_hand_rig = root.has_method("hold_item")
 	_skeleton = _find_skeleton(root)
 	if _skeleton == null:
 		push_error("MeepleArticulation: no Skeleton3D found under %s" % root.name)
@@ -163,8 +165,9 @@ func _clamped(prop: StringName, v: float) -> float:
 
 func _apply() -> void:
 	_set_bone_rotation(_waist, Basis(_bend_axis, deg_to_rad(waist_deg)))
-	_set_bone_rotation(_shoulder_l, _shoulder_basis(1.0, left_forward_deg, left_outward_deg))
-	_set_bone_rotation(_shoulder_r, _shoulder_basis(-1.0, right_forward_deg, right_outward_deg))
+	if not _has_authored_hand_rig:
+		_set_bone_rotation(_shoulder_l, _shoulder_basis(1.0, left_forward_deg, left_outward_deg))
+		_set_bone_rotation(_shoulder_r, _shoulder_basis(-1.0, right_forward_deg, right_outward_deg))
 
 
 func _shoulder_basis(side_sign: float, forward_deg: float, outward_deg: float) -> Basis:

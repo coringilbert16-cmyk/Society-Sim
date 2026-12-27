@@ -42,16 +42,17 @@ func _initialize() -> void:
 	if created_object != null:
 		_check(str(created_object.get_meta("crafting_output_id", "")) == "campfire", "world object retains its output identity", failures)
 		_check(created_object.get_meta("crafting_output_configuration", {}).get("initial_state", "") == "ignited", "world object retains its configured initial state", failures)
-		created_object.free()
 
 	var restored_objects: Array[Node3D] = []
 	var chunk_coordinates: Array[Vector2i] = [Vector2i.ZERO]
 	var target_cell: Vector2i = WorldHexGridScript.world_to_hex(Vector3(2.0, 0.0, 3.0))
 	var restored_count: int = world.call("_restore_dynamic_objects_for_cell", target_cell, chunk_coordinates, restored_objects)
-	_check(restored_count == 1 and restored_objects.size() == 1, "crafted world object is recreated when its streamed hex is restored", failures)
-	if not restored_objects.is_empty():
-		_check(str(restored_objects[0].get_meta("discovery_instance_id", "")) == object_id, "stream restoration preserves the same object identity", failures)
-		world.call("remove_world_object", restored_objects[0])
+	_check(restored_count == 1, "stream restoration recognizes the persistent crafted world object", failures)
+	_check(restored_objects.is_empty(), "world-resident crafted objects are not re-added to streamed-cell ownership", failures)
+	_check(is_instance_valid(created_object), "stream restoration retains the original crafted object instance", failures)
+	if is_instance_valid(created_object):
+		_check(str(created_object.get_meta("discovery_instance_id", "")) == object_id, "stream restoration preserves the same object identity", failures)
+		world.call("remove_world_object", created_object)
 	_check(not state_store.get("persistent_world_objects").has(object_id), "removing a crafted object deletes its persistent record", failures)
 	_check(bool(state_store.call("is_object_removed", object_id)), "removed crafted object is marked so streaming cannot duplicate it", failures)
 

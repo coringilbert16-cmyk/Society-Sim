@@ -168,7 +168,9 @@ func _apply() -> void:
 
 
 func _shoulder_basis(side_sign: float, forward_deg: float, outward_deg: float) -> Basis:
-	var outward := Basis(forward_axis.normalized(), side_sign * deg_to_rad(outward_deg))
+	# This imported rig's shoulder rest axes are mirrored from the generic
+	# convention: negate the side sign so positive outward lifts arms away.
+	var outward := Basis(forward_axis.normalized(), -side_sign * deg_to_rad(outward_deg))
 	var forward := Basis(_bend_axis, -deg_to_rad(forward_deg))
 	return forward * outward
 

@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting/crafting_recipe.gd" id="1_recipe"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_ingredient.gd" id="2_ingredient"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_requirement.gd" id="3_requirement"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_output_definition.gd" id="4_output"]
+
+[sub_resource type="Resource" id="Ingredient_1"]
+script = ExtResource("2_ingredient")
+material_id = "sticks"
+quantity = 1
+
+[sub_resource type="Resource" id="Ingredient_2"]
+script = ExtResource("2_ingredient")
+material_id = "plant_fiber"
+quantity = 3
+
+[sub_resource type="Resource" id="CraftingOutput"]
+script = ExtResource("4_output")
+output_type = "inventory_item"
+output_id = "torch"
+quantity = 1
+category = "lighting"
+configuration = {}
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "torch"
+display_name = "Torch"
+description = "Plant fibers wrapped around a stick and ignited."
+ingredients = Array[ExtResource("2_ingredient")]([SubResource("Ingredient_1"), SubResource("Ingredient_2")])
+method_id = "wrapping_ignition"
+required_knowledge_id = "torch"
+participation_mode = "either"
+output = SubResource("CraftingOutput")

@@ -416,16 +416,59 @@ func _update_hex_visibility() -> void:
 	)
 	if transitions.is_empty():
 		return
+
+	var stage_timings: Dictionary = transitions.get("visibility_stages_usec", {})
+	for stage_name in stage_timings:
+		_record_performance_sample("visibility_" + str(stage_name), int(stage_timings[stage_name]))
+	var stage_counts: Dictionary = transitions.get("visibility_stage_counts", {})
+	performance_metrics["visibility_cells_visited"] = int(stage_counts.get("vision_cells_visited", 0))
+	performance_metrics["visibility_new_cells"] = int(stage_counts.get("newly_vision_discovered", 0))
+	performance_metrics["visibility_registry_writes"] = int(stage_counts.get("registry_discovery_writes", 0))
+
+	var terrain_state_usec := 0
+	var tree_discovery_usec := 0
+	var bush_discovery_usec := 0
+	var rock_discovery_usec := 0
+	var discovered_cell_count := 0
+	var discovered_tree_count := 0
+	var discovered_bush_count := 0
+	var discovered_rock_count := 0
 	for cell in transitions.get("vision_discovered", []):
+		discovered_cell_count += 1
+		var terrain_started := Time.get_ticks_usec()
 		var cell_state := str(interest_controller.call("get_cell_state", cell))
 		_set_hex_terrain(cell, cell_state != "active")
-		_discover_trees_in_hex(cell)
-		_discover_berry_bushes_in_hex(cell)
-		_discover_rocks_in_hex(cell)
+		terrain_state_usec += Time.get_ticks_usec() - terrain_started
+
+		var tree_started := Time.get_ticks_usec()
+		discovered_tree_count += _discover_trees_in_hex(cell)
+		tree_discovery_usec += Time.get_ticks_usec() - tree_started
+
+		var bush_started := Time.get_ticks_usec()
+		discovered_bush_count += _discover_berry_bushes_in_hex(cell)
+		bush_discovery_usec += Time.get_ticks_usec() - bush_started
+
+		var rock_started := Time.get_ticks_usec()
+		discovered_rock_count += _discover_rocks_in_hex(cell)
+		rock_discovery_usec += Time.get_ticks_usec() - rock_started
+
+	_record_performance_sample("visibility_terrain_state", terrain_state_usec)
+	_record_performance_sample("visibility_tree_discovery", tree_discovery_usec)
+	_record_performance_sample("visibility_bush_discovery", bush_discovery_usec)
+	_record_performance_sample("visibility_rock_discovery", rock_discovery_usec)
+	performance_metrics["visibility_discovered_cells_processed"] = discovered_cell_count
+	performance_metrics["visibility_trees_created_or_reused"] = discovered_tree_count
+	performance_metrics["visibility_bushes_created_or_reused"] = discovered_bush_count
+	performance_metrics["visibility_rocks_created_or_reused"] = discovered_rock_count
+
+	var queue_request_started := Time.get_ticks_usec()
 	for cell in transitions.get("activated", []):
 		streaming_scheduler.call("request", cell, true)
 	for cell in transitions.get("deactivated", []):
 		streaming_scheduler.call("request", cell, false)
+	_record_performance_sample("visibility_queue_requests", Time.get_ticks_usec() - queue_request_started)
+	performance_metrics["visibility_activation_requests"] = transitions.get("activated", []).size()
+	performance_metrics["visibility_deactivation_requests"] = transitions.get("deactivated", []).size()
 
 
 func _get_current_meeple_hex_centers() -> Array[Vector2i]:

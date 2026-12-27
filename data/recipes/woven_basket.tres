@@ -21,7 +21,7 @@ output_type = "inventory_item"
 output_id = "woven_basket"
 quantity = 1
 category = "tool"
-configuration = {}
+configuration = {"model_path":"res://blender/woven_basket.glb"}
 
 [resource]
 script = ExtResource("1_recipe")

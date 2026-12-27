@@ -141,3 +141,8 @@ The world coordinator previously held both ID-keyed dictionaries and parallel ar
 ### Runtime diagnostics component
 
 The on-screen runtime snapshot and its two-second refresh loop now live in `scripts/world_runtime_diagnostic_overlay.gd`, a dedicated child component configured by the world at startup. The world retains ownership of the underlying diagnostic queries and performance counters; the overlay is a presentation consumer. This keeps diagnostic UI construction, formatting, and refresh scheduling out of the world composition/streaming coordinator without duplicating the metrics source. The live terrain integration test now checks that the component and label are created.
+
+
+### Meeple visual asset boundary
+
+GLB loading, direct runtime glTF parsing, fallback geometry construction, imported-visibility normalization, mesh counting, and skeleton detection now live in `scripts/characters/meeple_visual_factory.gd`. `meeple.gd` consumes the returned visual and metadata, then remains responsible for attaching the existing articulation, action-animation, and movement controllers. Model diagnostics and world-space bounds remain on Meeple because they inspect the live instantiated node hierarchy. This is a presentation/asset-loading extraction; it does not change the authored model, scale, fallback shape, controller setup, or movement behavior.

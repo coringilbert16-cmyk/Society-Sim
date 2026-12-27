@@ -20,7 +20,7 @@ const DISPLAY_LAYOUT: Array[Dictionary] = [
 	{
 		"name": "Meeple 3",
 		"inventory": {"woven_basket": 1, "torch": 1},
-		"expected_items": ["woven_basket", "torch"],
+			"expected_items": ["woven_basket", "torch"],
 		"label": "Left: Woven Basket     Right: Torch"
 	},
 	{
@@ -38,11 +38,71 @@ const DISPLAY_LAYOUT: Array[Dictionary] = [
 ]
 
 const MEEPLE_SPACING := 3.4
+const CAMERA_MOUSE_SENSITIVITY := 0.003
+const CAMERA_MOVE_SPEED := 9.0
+const CAMERA_ZOOM_STEP := 2.0
+const CAMERA_MIN_DISTANCE := 5.0
+const CAMERA_MAX_DISTANCE := 35.0
+
+var _camera_pivot: Node3D
+var _display_camera: Camera3D
+var _camera_distance := 21.0
+var _camera_look_active := false
 
 
 func _ready() -> void:
 	_create_display_environment()
 	_spawn_display_meeples()
+
+
+func _process(delta: float) -> void:
+	if _camera_pivot == null or _display_camera == null:
+		return
+
+	var movement := Vector2.ZERO
+	movement.x = Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
+	movement.y = Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
+	var move_direction := Vector3(movement.x, 0.0, movement.y)
+	if move_direction.length_squared() > 1.0:
+		move_direction = move_direction.normalized()
+
+	var horizontal_direction := Vector3(move_direction.x, 0.0, move_direction.z)
+	horizontal_direction = horizontal_direction.rotated(Vector3.UP, _camera_pivot.rotation.y)
+	_camera_pivot.position += horizontal_direction * CAMERA_MOVE_SPEED * delta
+
+	var vertical := 0.0
+	if Input.is_key_pressed(KEY_E):
+		vertical += 1.0
+	if Input.is_key_pressed(KEY_Q):
+		vertical -= 1.0
+	_camera_pivot.position.y += vertical * CAMERA_MOVE_SPEED * delta
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse_button := event as InputEventMouseButton
+		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
+			_camera_look_active = mouse_button.pressed
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if _camera_look_active else Input.MOUSE_MODE_VISIBLE
+		elif mouse_button.pressed and _display_camera != null:
+			if mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_set_camera_distance(_camera_distance - CAMERA_ZOOM_STEP)
+			elif mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_set_camera_distance(_camera_distance + CAMERA_ZOOM_STEP)
+	elif event is InputEventMouseMotion and _camera_look_active and _camera_pivot != null:
+		var motion := event as InputEventMouseMotion
+		_camera_pivot.rotation.y -= motion.relative.x * CAMERA_MOUSE_SENSITIVITY
+		_camera_pivot.rotation.x = clampf(
+			_camera_pivot.rotation.x - motion.relative.y * CAMERA_MOUSE_SENSITIVITY,
+			deg_to_rad(-80.0),
+			deg_to_rad(35.0)
+		)
+
+
+func _set_camera_distance(distance: float) -> void:
+	_camera_distance = clampf(distance, CAMERA_MIN_DISTANCE, CAMERA_MAX_DISTANCE)
+	if _display_camera != null:
+		_display_camera.position.z = _camera_distance
 
 
 func _create_display_environment() -> void:
@@ -74,13 +134,18 @@ func _create_display_environment() -> void:
 	key_light.light_energy = 1.35
 	add_child(key_light)
 
-	var camera := Camera3D.new()
-	camera.name = "DisplayCamera"
-	camera.position = Vector3(0.0, 4.0, 21.0)
-	camera.fov = 38.0
-	add_child(camera)
-	camera.look_at(Vector3(0.0, 1.1, 0.0), Vector3.UP)
-	camera.current = true
+	_camera_pivot = Node3D.new()
+	_camera_pivot.name = "DisplayCameraPivot"
+	_camera_pivot.position = Vector3(0.0, 1.1, 0.0)
+	_camera_pivot.rotation.x = deg_to_rad(-7.5)
+	add_child(_camera_pivot)
+
+	_display_camera = Camera3D.new()
+	_display_camera.name = "DisplayCamera"
+	_display_camera.fov = 38.0
+	_display_camera.position = Vector3(0.0, 0.0, _camera_distance)
+	_camera_pivot.add_child(_display_camera)
+	_display_camera.current = true
 
 	var title := Label3D.new()
 	title.name = "TestTitle"
@@ -96,7 +161,7 @@ func _create_display_environment() -> void:
 
 	var note := Label3D.new()
 	note.name = "TestNote"
-	note.text = "Eight handheld craftables shown. Lean-to is a placeable structure."
+	note.text = "Right-drag: look | WASD: move | Q/E: down/up | Wheel: zoom"
 	note.position = Vector3(0.0, 3.35, 0.0)
 	note.font_size = 24
 	note.pixel_size = 0.006

@@ -89,6 +89,10 @@ func _run() -> void:
 	var controller: Node = DecisionControllerScript.new()
 	root.add_child(controller)
 	controller.call("setup", meeple, world, vision, profile, state)
+	_check(float(controller.get("decision_interval_seconds")) >= 1.5 and float(controller.get("decision_interval_seconds")) <= 2.5, "decision checks use a slower per-Meeple cadence", failures)
+	_check(float(controller.get("decision_clock")) >= 0.0 and float(controller.get("decision_clock")) <= float(controller.get("decision_interval_seconds")), "initial decision phase is staggered", failures)
+	# Force the first evaluation here so the functional objective tests remain deterministic.
+	controller.set("decision_clock", 0.0)
 
 	var candidates: Array[Dictionary] = controller.call("generate_candidates")
 	_check(candidates.size() == 1 and candidates[0].get("kind", "") == "eat", "hunger generates a feasible food objective from a known edible source", failures)

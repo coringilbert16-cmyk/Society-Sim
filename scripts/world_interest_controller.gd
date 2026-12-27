@@ -178,8 +178,11 @@ func _get_vision_footprint(
 	# Enumerate only axial columns whose world-space X coordinate can intersect
 	# the vision circle. For each column, derive the exact integer row interval
 	# intersecting that circle instead of scanning a much larger hexagon.
-	var minimum_column_offset := int(ceil((-max_distance - center_offset.x) / x_step))
-	var maximum_column_offset := int(floor((max_distance - center_offset.x) / x_step))
+	# Expand the derived bounds by one cell to avoid dropping a boundary
+	# candidate from floating-point rounding; the original distance check below
+	# remains authoritative, so this cannot add cells outside the old footprint.
+	var minimum_column_offset := int(ceil((-max_distance - center_offset.x) / x_step)) - 1
+	var maximum_column_offset := int(floor((max_distance - center_offset.x) / x_step)) + 1
 	for dq in range(minimum_column_offset, maximum_column_offset + 1):
 		var offset_x := center_offset.x + float(dq) * x_step
 		var remaining_z_squared := max_distance_squared - offset_x * offset_x
@@ -187,18 +190,16 @@ func _get_vision_footprint(
 			continue
 		var z_extent := sqrt(remaining_z_squared)
 		var row_center_offset := center_offset.y / z_step + float(dq) * 0.5
-		var minimum_dr := int(ceil(-z_extent / z_step - row_center_offset))
-		var maximum_dr := int(floor(z_extent / z_step - row_center_offset))
+		var minimum_dr := int(ceil(-z_extent / z_step - row_center_offset)) - 1
+		var maximum_dr := int(floor(z_extent / z_step - row_center_offset)) + 1
 		for dr in range(minimum_dr, maximum_dr + 1):
 			var cell := center + Vector2i(dq, dr)
 			var offset := WorldHexGridScript.cell_center(cell) - origin
-			var distance_squared := offset.length_squared()
-			if distance_squared > max_distance_squared:
+			var distance := offset.length()
+			if distance > max_distance:
 				continue
-			if distance_squared > 0.000001:
-				var distance := sqrt(distance_squared)
-				if forward.dot(offset / distance) < minimum_dot:
-					continue
+			if distance > 0.001 and forward.dot(offset / distance) < minimum_dot:
+				continue
 			result.append(cell)
 	return result
 

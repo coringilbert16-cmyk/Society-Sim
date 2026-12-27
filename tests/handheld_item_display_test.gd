@@ -60,8 +60,14 @@ func _process(delta: float) -> void:
 		return
 
 	var movement := Vector2.ZERO
-	movement.x = Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
-	movement.y = Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
+	if Input.is_key_pressed(KEY_D):
+		movement.x += 1.0
+	if Input.is_key_pressed(KEY_A):
+		movement.x -= 1.0
+	if Input.is_key_pressed(KEY_S):
+		movement.y += 1.0
+	if Input.is_key_pressed(KEY_W):
+		movement.y -= 1.0
 	var move_direction := Vector3(movement.x, 0.0, movement.y)
 	if move_direction.length_squared() > 1.0:
 		move_direction = move_direction.normalized()

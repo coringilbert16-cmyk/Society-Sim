@@ -27,6 +27,8 @@ var decision_clock := 0.0
 var last_plan: Dictionary = {}
 var last_failure := ""
 var pursuing_material := false
+var intentionally_idle := false
+var failed_source_attempts: Dictionary = {}
 
 
 func setup(meeple_node: Node3D, world_node: Node3D, character_profile: CharacterProfile, character_state: CharacterState) -> void:
@@ -43,6 +45,7 @@ func update(delta: float) -> void:
 	decision_clock = DECISION_INTERVAL_SECONDS
 	if _is_busy():
 		pursuing_material = false
+		intentionally_idle = false
 		return
 	if _has_critical_need():
 		pursuing_material = false
@@ -51,9 +54,13 @@ func update(delta: float) -> void:
 	last_plan = plan.duplicate(true)
 	match str(plan.get("action", "wait")):
 		"craft":
+			intentionally_idle = false
 			_start_crafting(str(plan.get("recipe_id", "")))
 		"gather":
+			intentionally_idle = false
 			_pursue_material(str(plan.get("material_id", "")))
+		_:
+			_enter_idle()
 
 
 ## Public read-only planner entry point, also used by headless tests.
@@ -187,11 +194,21 @@ func _has_critical_need() -> bool:
 	return state.hunger >= 90.0 or state.thirst >= 90.0 or state.fatigue >= 90.0
 
 
+func _enter_idle() -> void:
+	pursuing_material = false
+	if intentionally_idle:
+		return
+	intentionally_idle = true
+	if meeple.has_method("stop_moving"):
+		meeple.call("stop_moving")
+
+
 func _start_crafting(recipe_id: String) -> void:
 	if recipe_id.is_empty() or _recipe_is_active(recipe_id):
-		pursuing_material = false
+		_enter_idle()
 		return
 	if not meeple.has_method("request_crafting_job"):
+		_enter_idle()
 		return
 	var result: Dictionary = meeple.call("request_crafting_job", recipe_id, {
 		"auto_participate": true,
@@ -202,6 +219,7 @@ func _start_crafting(recipe_id: String) -> void:
 		if failure != last_failure:
 			last_failure = failure
 			push_warning("%s could not start %s: %s" % [profile.character_id, recipe_id, failure])
+			_enter_idle()
 		return
 	last_failure = ""
 	var job: CraftingJob = result.get("job") as CraftingJob
@@ -226,10 +244,11 @@ func _recipe_is_active(recipe_id: String) -> bool:
 
 func _pursue_material(material_id: String) -> void:
 	if material_id.is_empty() or get_tree() == null:
+		_enter_idle()
 		return
 	var target := _find_material_source(material_id)
 	if target == null:
-		pursuing_material = false
+		_enter_idle()
 		return
 	var distance := meeple.global_position.distance_to(target.global_position)
 	if distance > INTERACTION_DISTANCE_METRES:
@@ -237,27 +256,43 @@ func _pursue_material(material_id: String) -> void:
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
 		meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
-		meeple.call("_record_activity", "Gathering " + material_id.replace("_", " "))
 		return
 	pursuing_material = false
 	meeple.call("stop_moving")
 	var knowledge: Node = world.get("world_knowledge") as Node
 	if knowledge == null:
-		meeple.call("resume_moving")
+		_enter_idle()
 		return
+	var attempt_key := _source_attempt_key(target, material_id)
+	if failed_source_attempts.has(attempt_key):
+		_enter_idle()
+		return
+	var success := false
 	if target.is_in_group("resource_pickup"):
 		var gathered := int(knowledge.call("attempt_pickup", profile, target, 1 + int(floor(maxf(0.0, float(profile.get_strength()) / 25.0 - 1.0)))))
-		if gathered > 0:
+		success = gathered > 0
+		if success:
 			meeple.call("refresh_held_item")
 			meeple.call("play_action_animation", "gather")
 			meeple.call("_record_activity", "Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 	else:
 		knowledge.call("observe_object", profile, target)
 		var strength := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
-		if bool(knowledge.call("attempt_break", profile, target, strength)):
+		success = bool(knowledge.call("attempt_break", profile, target, strength))
+		if success:
 			meeple.call("play_action_animation", "break")
 			meeple.call("_record_activity", "Gathered raw materials from the environment")
+	if not success:
+		failed_source_attempts[attempt_key] = true
 	meeple.call("resume_moving")
+
+
+func _source_attempt_key(source: Node3D, material_id: String) -> String:
+	var instance_id := str(source.get_meta("discovery_instance_id", source.get_instance_id()))
+	var stage := str(source.get_meta("break_stage", "intact"))
+	var resistance := float(source.get_meta("break_resistance", 0.0))
+	var strength := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
+	return "%s:%s:%s:%.3f:%.3f" % [instance_id, material_id, stage, resistance, strength]
 
 
 func _find_material_source(material_id: String) -> Node3D:
@@ -267,6 +302,8 @@ func _find_material_source(material_id: String) -> Node3D:
 		if not candidate is Node3D or not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
 			continue
 		if str(candidate.get_meta("resource_material_id", "")) != material_id:
+			continue
+		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue
 		var distance := meeple.global_position.distance_to((candidate as Node3D).global_position)
 		if distance < nearest_distance:
@@ -280,15 +317,23 @@ func _find_material_source(material_id: String) -> Node3D:
 		if candidate == meeple or candidate.is_in_group("resource_pickup"):
 			continue
 		var yields: Dictionary = candidate.get_meta("break_yields", {})
-		if not yields.has(material_id):
-			continue
 		var type_id := str(candidate.get_meta("object_type_id", ""))
+		var is_knockdown_target := type_id == "tree" and str(candidate.get_meta("break_stage", "intact")) == "standing_tree"
+		if not is_knockdown_target and int(yields.get(material_id, 0)) <= 0:
+			continue
 		if material_id == "stone" and (type_id != "rock" or not bool(candidate.get_meta("inventory_eligible", false))):
 			continue
 		if material_id in ["sticks", "plant_fiber"] and type_id != "berry_bush":
 			continue
 		if material_id not in ["stone", "sticks", "plant_fiber"]:
 			continue
+		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
+			continue
+		if is_knockdown_target:
+			var required_force := float(candidate.get_meta("break_resistance", 0.0))
+			var applied_force := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
+			if applied_force < required_force:
+				continue
 		var distance := meeple.global_position.distance_to((candidate as Node3D).global_position)
 		if distance < nearest_distance:
 			nearest = candidate as Node3D

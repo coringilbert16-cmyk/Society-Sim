@@ -39,7 +39,8 @@ func _run() -> void:
 		var rig_item := Node3D.new()
 		_check(bool(rig_visual.call("hold_item", rig_item, "stone_axe", "right", 0.82)), "adapter attaches an item to the right hand", failures)
 		_check(rig_item.get_parent() != null and rig_item.get_parent().name == "Hand_RItemAttachment", "held item is parented to the animated right hand", failures)
-		var rig_skeleton := rig_visual.find_child("*", "Skeleton3D", true, false) as Skeleton3D
+		var rig_skeletons := rig_visual.find_children("*", "Skeleton3D", true, false)
+		var rig_skeleton := rig_skeletons[0] as Skeleton3D if not rig_skeletons.is_empty() else null
 		var right_shoulder_index := rig_skeleton.find_bone("Shoulder_R") if rig_skeleton != null else -1
 		_check(right_shoulder_index >= 0 and not rig_skeleton.get_bone_pose_rotation(right_shoulder_index).is_equal_approx(Quaternion.IDENTITY), "right shoulder receives the right-hand authored grip animation", failures)
 		var right_mitt := rig_visual.find_child("Mitt_R", true, false) as Node3D

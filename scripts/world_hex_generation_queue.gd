@@ -2,22 +2,21 @@ extends RefCounted
 ## Pending per-hex visibility work. Requests are coalesced by cell so the
 ## latest desired state wins while a cell is waiting for its generation turn.
 ##
-## Pending work is grouped into integer-distance buckets. This preserves
-## nearest-Meeple-first scheduling without sorting the entire queue or running
-## a distance calculation repeatedly inside a comparison callback.
+## Each request receives a nearest-Meeple distance when it first enters the
+## queue. Existing requests keep that priority while Meeples move; newly
+## queued requests are prioritized against the latest centers at the next pop.
+## This avoids rebuilding thousands of pending entries every movement update.
 
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 
 var pending: Dictionary = {}
 var _ordered_buckets: Array = []
-var _ordered_centers: Array[Vector2i] = []
+var _new_request_ids: Array[String] = []
 var _ordered_distance_index := 0
 var _ordered_bucket_index := 0
 var _ordered_entry_count := 0
-var _order_dirty := true
-var _order_built := false
-var last_order_rebuild_usec := 0
-var order_rebuild_count := 0
+var last_priority_insert_usec := 0
+var priority_calculation_count := 0
 var _next_request_version := 0
 
 
@@ -29,16 +28,14 @@ func request(cell: Vector2i, active: bool) -> void:
 			existing["active"] = active
 			pending[id] = existing
 		return
+
 	_next_request_version += 1
 	pending[id] = {
 		"cell": cell,
 		"active": active,
 		"version": _next_request_version
 	}
-	if _order_built and not _order_dirty:
-		_insert_ordered_request(id, cell, _next_request_version)
-	else:
-		_order_dirty = true
+	_new_request_ids.append(id)
 
 
 func has_request(cell: Vector2i) -> bool:
@@ -57,17 +54,14 @@ func get_pending_cells() -> Array[Vector2i]:
 	return cells
 
 
-## Rebuild in O(n * Meeple count): calculate each cell's nearest distance once,
-## then append it to that distance bucket. Popping work is O(1) amortized.
-## Unlike comparison sorting, the rebuild does not repeatedly calculate
-## nearest-center distance for the same cell.
+## Prioritize only requests added since the previous pop, then pop in
+## amortized O(1). Movement never triggers a scan of the existing backlog.
 func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 	if pending.is_empty():
 		_clear_order()
 		return {}
 
-	if _order_dirty or meeple_centers != _ordered_centers:
-		_rebuild_order(meeple_centers)
+	_prioritize_new_requests(meeple_centers)
 
 	while _ordered_distance_index < _ordered_buckets.size():
 		var bucket: Array = _ordered_buckets[_ordered_distance_index]
@@ -89,43 +83,35 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 	return {}
 
 
-func _insert_ordered_request(id: String, cell: Vector2i, version: int) -> void:
-	var distance := _distance_to_centers(cell, _ordered_centers)
-	while _ordered_buckets.size() <= distance:
-		_ordered_buckets.append([])
-	var bucket: Array = _ordered_buckets[distance]
-	bucket.append({"id": id, "version": version})
-	_ordered_buckets[distance] = bucket
-	_ordered_entry_count += 1
-	# A newly queued cell can be closer than the current cursor. Revisit that
-	# bucket; stale IDs are skipped because popped requests leave pending.
-	if distance < _ordered_distance_index:
-		_ordered_distance_index = distance
-		_ordered_bucket_index = 0
+func _prioritize_new_requests(meeple_centers: Array[Vector2i]) -> void:
+	if _new_request_ids.is_empty():
+		last_priority_insert_usec = 0
+		return
 
-
-func _rebuild_order(meeple_centers: Array[Vector2i]) -> void:
-	var rebuild_started := Time.get_ticks_usec()
-	_ordered_buckets.clear()
-	_ordered_centers = meeple_centers.duplicate()
-	_ordered_entry_count = 0
-	for id_variant in pending.keys():
-		var id := str(id_variant)
+	var started_usec := Time.get_ticks_usec()
+	for id in _new_request_ids:
+		if not pending.has(id):
+			continue
 		var request_data: Dictionary = pending[id]
 		var cell: Vector2i = request_data["cell"]
-		var distance := _distance_to_centers(cell, _ordered_centers)
+		var distance := _distance_to_centers(cell, meeple_centers)
+		var version := int(request_data.get("version", -1))
+		request_data["priority_distance"] = distance
+		pending[id] = request_data
 		while _ordered_buckets.size() <= distance:
 			_ordered_buckets.append([])
 		var bucket: Array = _ordered_buckets[distance]
-		bucket.append({"id": id, "version": int(request_data.get("version", -1))})
+		bucket.append({"id": id, "version": version})
 		_ordered_buckets[distance] = bucket
 		_ordered_entry_count += 1
-	_ordered_distance_index = 0
-	_ordered_bucket_index = 0
-	_order_dirty = false
-	_order_built = true
-	last_order_rebuild_usec = Time.get_ticks_usec() - rebuild_started
-	order_rebuild_count += 1
+		priority_calculation_count += 1
+		# A new request can be closer than the current cursor. Revisit that
+		# bucket; stale entries are skipped by their request version.
+		if distance < _ordered_distance_index:
+			_ordered_distance_index = distance
+			_ordered_bucket_index = 0
+	_new_request_ids.clear()
+	last_priority_insert_usec = Time.get_ticks_usec() - started_usec
 
 
 func _distance_to_centers(cell: Vector2i, centers: Array[Vector2i]) -> int:
@@ -139,12 +125,10 @@ func _distance_to_centers(cell: Vector2i, centers: Array[Vector2i]) -> int:
 
 func _clear_order() -> void:
 	_ordered_buckets.clear()
-	_ordered_centers.clear()
+	_new_request_ids.clear()
 	_ordered_distance_index = 0
 	_ordered_bucket_index = 0
 	_ordered_entry_count = 0
-	_order_dirty = true
-	_order_built = false
 
 
 func get_diagnostics() -> Dictionary:
@@ -153,8 +137,9 @@ func get_diagnostics() -> Dictionary:
 		"ordered_entries": _ordered_entry_count,
 		"ordered_distance_buckets": _ordered_buckets.size(),
 		"ordered_distance_index": _ordered_distance_index,
-		"order_dirty": _order_dirty,
-		"order_built": _order_built,
-		"last_order_rebuild_usec": last_order_rebuild_usec,
-		"order_rebuild_count": order_rebuild_count
+		"last_priority_insert_usec": last_priority_insert_usec,
+		"priority_calculation_count": priority_calculation_count,
+		# Kept for the existing runtime overlay while full rebuilds are removed.
+		"last_order_rebuild_usec": 0,
+		"order_rebuild_count": 0
 	}

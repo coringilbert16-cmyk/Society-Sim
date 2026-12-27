@@ -7,6 +7,8 @@ const WorldHexRegistryScript = preload("res://scripts/world_hex_registry.gd")
 
 var registry: RefCounted = WorldHexRegistryScript.new()
 var last_meeple_signatures: Dictionary = {}
+var last_meeple_active_signatures: Dictionary = {}
+var last_meeple_active_footprints: Dictionary = {}
 var last_meeple_vision_footprints: Dictionary = {}
 ## Separate from general hex discovery: active simulation range is not visual sight.
 var vision_discovered_cells: Dictionary = {}
@@ -50,12 +52,25 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		return {}
 
 	var footprints: Dictionary = {}
+	var next_active_signatures: Dictionary = {}
+	var next_active_footprints: Dictionary = {}
+	var active_footprints_changed := false
 	var next_vision_footprints: Dictionary = {}
 	var newly_discovered_by_vision: Array[Vector2i] = []
 	for owner_id in current_signatures:
 		var data: Dictionary = meeple_data[owner_id]
 		var center: Vector2i = data["center"]
-		footprints[owner_id] = WorldHexGridScript.hex_footprint(center, reveal_radius)
+		var active_signature := "%d,%d|%d" % [center.x, center.y, reveal_radius]
+		next_active_signatures[owner_id] = active_signature
+		var active_footprint: Array[Vector2i]
+		if last_meeple_active_signatures.get(owner_id, "") == active_signature and last_meeple_active_footprints.has(owner_id):
+			active_footprint = last_meeple_active_footprints[owner_id]
+		else:
+			active_footprint = WorldHexGridScript.hex_footprint(center, reveal_radius)
+			active_footprints_changed = true
+		next_active_footprints[owner_id] = active_footprint
+		footprints[owner_id] = active_footprint
+
 		var cone_cells: Array[Vector2i]
 		if last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id] and last_meeple_vision_footprints.has(owner_id):
 			cone_cells = last_meeple_vision_footprints[owner_id]
@@ -70,14 +85,24 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 			if not vision_discovered_cells.has(cell_id):
 				vision_discovered_cells[cell_id] = true
 				newly_discovered_by_vision.append(cell)
-			# General discovery can happen earlier through the active simulation
-			# footprint; track visual discovery independently so that it still
-			# emits its first-seen transition later.
+			# Keep general discovery independent from active simulation ownership.
 			registry.call("mark_discovered", cell)
 
+	# Remove cached footprints for Meeples that left the live population.
+	for previous_owner_id in last_meeple_active_signatures:
+		if not current_signatures.has(previous_owner_id):
+			active_footprints_changed = true
+	for previous_owner_id in last_meeple_vision_footprints:
+		if not current_signatures.has(previous_owner_id):
+			next_vision_footprints.erase(previous_owner_id)
+
 	last_meeple_signatures = current_signatures.duplicate()
+	last_meeple_active_signatures = next_active_signatures
+	last_meeple_active_footprints = next_active_footprints
 	last_meeple_vision_footprints = next_vision_footprints
-	var transitions: Dictionary = registry.call("reconcile_active_footprints", footprints)
+	var transitions: Dictionary = {"activated": [], "deactivated": []}
+	if active_footprints_changed:
+		transitions = registry.call("reconcile_active_footprints", footprints, false)
 	transitions["vision_discovered"] = newly_discovered_by_vision
 	return transitions
 

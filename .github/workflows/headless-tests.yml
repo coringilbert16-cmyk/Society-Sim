@@ -24,6 +24,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_environment_lifecycle_test.gd
       - name: Run world interest controller visibility tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_interest_controller_test.gd
+      - name: Run world hex generation queue tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_hex_generation_queue_test.gd
       - name: Run crafting architecture tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_architecture_test.gd
       - name: Run crafting knowledge tests
@@ -54,7 +56,6 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
       - name: Run tree population integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/tree_population_integration_test.gd
-
       - name: Run rock model integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/rock_model_integration_test.gd
       - name: Run terrain renderer prototype tests

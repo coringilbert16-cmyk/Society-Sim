@@ -1,7 +1,6 @@
 extends Node3D
 
 const MeepleScript = preload("res://scripts/meeple.gd")
-const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
@@ -39,7 +38,6 @@ var crafting_method_registry: RefCounted
 var crafting_job_manager: RefCounted
 var crafting_output_handler_registry: RefCounted
 var world_camera: Camera3D
-var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
 var interest_controller: RefCounted
 var terrain_generator: RefCounted
@@ -261,11 +259,6 @@ func _setup_lighting() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-
-func _create_terrain() -> void:
-	voxel_terrain = VoxelTerrainScript.new() as Node3D
-	voxel_terrain.name = "HexPrismTerrain"
-	add_child(voxel_terrain)
 
 
 func _create_terrain_renderer() -> void:

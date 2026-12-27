@@ -103,6 +103,11 @@ func _run() -> void:
 		return
 	for i in range(200):
 		queue.call("request", Vector2i(77, 0), i % 2 == 0)
+		queue.call("request", Vector2i(0, 0), true)
+		var churn_sentinel_next: Dictionary = queue.call("pop_nearest", initial_centers)
+		if churn_sentinel_next.is_empty() or churn_sentinel_next["cell"] != Vector2i(0, 0):
+			_fail("The queue did not prioritize the nearby sentinel during repeated retargeting.")
+			return
 	var churn_diagnostics: Dictionary = queue.call("get_diagnostics")
 	if int(churn_diagnostics.get("pending_activations", -1)) + int(churn_diagnostics.get("pending_deactivations", -1)) != int(churn_diagnostics.get("pending", -2)):
 		_fail("Incremental pending-state counters do not match the queue size.")

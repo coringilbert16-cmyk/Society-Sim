@@ -118,10 +118,24 @@ func _process(delta: float) -> void:
 		camera_rig.position.y += CAMERA_MOVE_SPEED * delta
 	if Input.is_key_pressed(KEY_PAGEDOWN):
 		camera_rig.position.y -= CAMERA_MOVE_SPEED * delta
+	var rotation_input := 0.0
 	if Input.is_key_pressed(KEY_Q):
-		camera_rig.rotate_y(CAMERA_ROTATE_SPEED * delta)
+		rotation_input += 1.0
 	if Input.is_key_pressed(KEY_E):
-		camera_rig.rotate_y(-CAMERA_ROTATE_SPEED * delta)
+		rotation_input -= 1.0
+	if rotation_input != 0.0:
+		var rotation_amount := rotation_input * CAMERA_ROTATE_SPEED * delta
+		if follow_target != null and is_instance_valid(follow_target):
+			# While locked, orbit the rig around the target and rotate the rig
+			# by the same amount so the camera continues looking at the target.
+			var target_position := follow_target.global_position
+			var target_relative_position := camera_rig.global_position - target_position
+			camera_rig.global_position = target_position + target_relative_position.rotated(Vector3.UP, rotation_amount)
+			camera_rig.rotate_y(rotation_amount)
+			follow_offset = camera_rig.global_position - target_position
+		else:
+			# Without a lock target, retain the existing in-place yaw behavior.
+			camera_rig.rotate_y(rotation_amount)
 
 	var camera_position: Vector3 = world_camera.global_position
 	var ground_height := float(terrain_height_callback.call(camera_position.x, camera_position.z))

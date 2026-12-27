@@ -9,7 +9,7 @@ Before starting a recipe, it resolves dependencies:
 - Missing non-consumable tools are pursued through the recipe that creates the tool.
 - Raw sticks and plant fibers are gathered from nearby loose pickups or by breaking suitable berry bushes.
 - Small inventory-eligible rocks can be broken to release stone.
-- Nearby Meeples pool ingredient quantities through the existing cooperative job manager. Tool requirements remain on the initiating Meeple, matching the crafting eligibility rules.
+- Nearby Meeples pool ingredient and non-consumable tool availability through the existing cooperative job manager. Tools are never reserved or consumed as recipe ingredients.
 
 The behavior respects recipe knowledge, existing outputs, active jobs, reserved inventory, and critical hunger, thirst, and fatigue. It uses the existing world-owned crafting job lifecycle; it does not bypass eligibility, reservations, work progress, or output handlers.
 

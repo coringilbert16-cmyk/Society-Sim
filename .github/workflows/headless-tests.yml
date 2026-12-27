@@ -24,6 +24,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_environment_lifecycle_test.gd
       - name: Run crafting architecture tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_architecture_test.gd
+      - name: Run crafted item model and animation tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_item_visual_factory_test.gd
       - name: Run crafting knowledge tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/crafting_knowledge_test.gd
       - name: Run crafting eligibility tests

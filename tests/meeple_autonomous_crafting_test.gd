@@ -166,6 +166,7 @@ func _run() -> void:
 	_check(active_job != null and active_job.state == "completed", "autonomous crafting job completes through the shared job manager", failures)
 	_check(int(profile.inventory.get("torch", 0)) == 1, "completed autonomous crafting delivers the crafted item into inventory", failures)
 	_check(profile.inventory_item_metadata.has("torch"), "crafted output retains its authored visual metadata for hand presentation", failures)
+	_check(profile.last_crafted_item_id == "torch", "crafted output is marked as the preferred item for visible hand presentation", failures)
 
 	var dependency_pool := {"stone": 1, "sticks": 1, "plant_fiber": 5}
 	var rope_plan: Dictionary = controller.call("_resolve_recipe", "stone_hammer", 1, dependency_pool, 0)

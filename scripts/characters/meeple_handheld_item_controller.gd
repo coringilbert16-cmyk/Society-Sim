@@ -3,18 +3,18 @@ extends Node
 ## The visual never owns or mutates inventory quantities; the profile remains authoritative.
 
 const ITEM_CONFIGS := {
-	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.32, "priority": 100},
-	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.12, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.30, "priority": 95},
-	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.32, "priority": 90},
-	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.28, "priority": 85},
-	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 80, "play_animation": true, "loop_animation": true},
-	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 70},
-	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.24, "priority": 65},
-	"rope": {"model_path": "res://blender/rope_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.22, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 60},
-	"sticks": {"model_path": "res://blender/Sticks/stick_01.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.28, "priority": 20},
-	"plant_fiber": {"model_path": "res://blender/plant_fiber_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.20, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.28, "priority": 15},
-	"stone": {"model_path": "res://blender/rocks/small/rock_01_small.glb", "hand": "right", "position": Vector3(0.0, -0.16, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.25, "priority": 10},
-	"stones": {"model_path": "res://blender/rocks/small/rock_01_small.glb", "hand": "right", "position": Vector3(0.0, -0.16, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.25, "priority": 10}
+	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
+	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.12, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.78, "priority": 95},
+	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
+	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
+	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 80, "play_animation": true, "loop_animation": true},
+	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 70},
+	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.62, "priority": 65},
+	"rope": {"model_path": "res://blender/rope_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.22, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.75, "priority": 60},
+	"sticks": {"model_path": "res://blender/Sticks/stick_01.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 20},
+	"plant_fiber": {"model_path": "res://blender/plant_fiber_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.20, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.72, "priority": 15},
+	"stone": {"model_path": "res://blender/rocks/small/rock_01_small.glb", "hand": "right", "position": Vector3(0.0, -0.16, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.65, "priority": 10},
+	"stones": {"model_path": "res://blender/rocks/small/rock_01_small.glb", "hand": "right", "position": Vector3(0.0, -0.16, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.65, "priority": 10}
 }
 const PRIORITY_ORDER: Array[String] = [
 	"stone_axe", "stone_spear", "stone_hammer", "stone_knife", "torch",
@@ -193,9 +193,18 @@ func attach_item(item_id: String) -> bool:
 		push_warning("Meeple handheld item model generated no Node3D: %s" % model_path)
 		return false
 	model.name = "HeldItem_" + item_id
-	model.position = configuration.get("position", Vector3.ZERO)
-	model.rotation_degrees = configuration.get("rotation_degrees", Vector3.ZERO)
-	model.scale = Vector3.ONE * float(configuration.get("scale", 1.0))
+	var item_position: Vector3 = configuration.get("position", Vector3.ZERO)
+	var item_rotation: Vector3 = configuration.get("rotation_degrees", Vector3.ZERO)
+	var item_scale := float(configuration.get("scale", 1.0))
+	# Imported GLTF roots can carry a degenerate initial basis. Assign a fresh,
+	# explicitly valid transform instead of asking Godot to extract a quaternion
+	# from that basis via rotation_degrees.
+	var item_basis := Basis.from_euler(Vector3(
+		deg_to_rad(item_rotation.x),
+		deg_to_rad(item_rotation.y),
+		deg_to_rad(item_rotation.z)
+	))
+	model.transform = Transform3D(item_basis.scaled(Vector3.ONE * item_scale), item_position)
 	model.set_meta("held_item_id", item_id)
 	socket.add_child(model)
 	_configure_item_animation(model, configuration)

@@ -119,6 +119,10 @@ func _run() -> void:
 	var critical_competition := controller.call("generate_candidates") as Array[Dictionary]
 	selected = controller.call("select_candidate", critical_competition)
 	_check(selected.get("kind", "") == "eat" and int(selected.get("tier", 0)) == 2, "critical hunger outranks routine fatigue", failures)
+	controller.call("_begin_objective", selected)
+	second_berry.free()
+	controller.call("update", 0.1)
+	_check(not bool(controller.call("has_active_need_objective")) and meeple.movement_enabled, "freed food target safely cancels its objective and resumes movement", failures)
 
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")

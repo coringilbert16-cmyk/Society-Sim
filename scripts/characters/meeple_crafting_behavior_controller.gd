@@ -219,7 +219,7 @@ func _start_crafting(recipe_id: String) -> void:
 		if failure != last_failure:
 			last_failure = failure
 			push_warning("%s could not start %s: %s" % [profile.character_id, recipe_id, failure])
-			_enter_idle()
+		_enter_idle()
 		return
 	last_failure = ""
 	var job: CraftingJob = result.get("job") as CraftingJob

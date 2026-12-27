@@ -131,3 +131,8 @@ The largest safe next extraction is the environment lifecycle, but it must prese
 ### Measurement guardrail
 
 The terrain renderer currently uploads Meeple illumination uniforms every frame and scans illuminated tree nodes on a 0.2-second cadence. The tree scan also lazily duplicates imported surface materials once per mesh and then updates cached material colors. These are candidates for profiling, not confirmed bottlenecks. No scheduling or rendering behavior has been changed as part of this pass.
+
+
+### Redundant persistent-node registries removed
+
+The world coordinator previously held both ID-keyed dictionaries and parallel arrays for persistent berry bushes and trees. The arrays duplicated the same node references: the berry-bush array had no readers, and the tree array was used only for deactivation-time persistence. The unused berry-bush array was removed; tree persistence now iterates the authoritative ID-keyed tree registry directly. This removes redundant mutable state without changing object ownership, IDs, creation, discovery, or persistence order.

@@ -39,7 +39,7 @@ func _run() -> void:
 	get_root().add_child(world)
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "handheld_test"
-	profile.inventory = {"stone_axe": 1, "stone_spear": 1, "rope": 2}
+	profile.inventory = {"stone_axe": 1, "stone_spear": 1, "rope": 2, "torch": 1}
 	var controller: Node = ControllerScript.new()
 	root.add_child(controller)
 	controller.call("setup", visual, profile, world, root)
@@ -68,7 +68,19 @@ func _run() -> void:
 	_check(int(profile.inventory.get("rope", 0)) == 1, "dropping decrements exactly one inventory unit", failures)
 	_check(str(controller.get("held_item_id")) == "stone_axe", "controller selects remaining items after dropping", failures)
 	controller.call("detach_item")
-	_check(profile.inventory == {"stone_axe": 1, "stone_spear": 1, "rope": 1}, "final detachment leaves inventory quantities unchanged", failures)
+	_check(bool(controller.call("attach_item", "torch")), "animated torch model attaches to the hand", failures)
+	var torch_visual: Node3D = controller.get("held_visual") as Node3D
+	var animation_players: Array[Node] = torch_visual.find_children("*", "AnimationPlayer", true, false)
+	_check(not animation_players.is_empty(), "torch model exposes its embedded AnimationPlayer", failures)
+	if not animation_players.is_empty():
+		var torch_player := animation_players[0] as AnimationPlayer
+		var animation_names := torch_player.get_animation_list()
+		_check(torch_player.is_playing(), "held torch animation starts automatically", failures)
+		if not animation_names.is_empty():
+			var torch_animation := torch_player.get_animation(str(animation_names[0]))
+			_check(torch_animation.loop_mode == Animation.LOOP_LINEAR, "held torch animation loops", failures)
+	controller.call("detach_item")
+	_check(profile.inventory == {"stone_axe": 1, "stone_spear": 1, "rope": 1, "torch": 1}, "final detachment leaves inventory quantities unchanged", failures)
 	root.queue_free()
 	world.queue_free()
 	await process_frame

@@ -6,7 +6,7 @@ The controller loads GLB models from a centralized item configuration table. Eac
 
 Inventory remains authoritative. The controller presents supported items from the highest-priority inventory stacks and never changes quantities merely by attaching or detaching a visual. It synchronizes after resource pickup and periodically catches crafting output changes. Dropping an item creates a normal world resource pickup using that item's inventory ID, then decrements exactly one inventory unit. The same pickup path can collect it again. A caller can target a particular held item when using or dropping it; omitting the ID targets the primary held item.
 
-`use_held_item(action, item_id)` and `finish_using_held_item()` expose a distinct use lifecycle. Starting use can trigger an existing action animation, but does not yet implement item-specific tool effects or autonomous combat behavior.
+`use_held_item(action, item_id)` and `finish_using_held_item()` expose a distinct use lifecycle. The Torch configuration also starts and loops its embedded GLB animation when attached. Starting use can trigger an existing action animation, but does not yet implement item-specific tool effects or autonomous combat behavior.
 
 ## Current configuration
 

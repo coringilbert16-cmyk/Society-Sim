@@ -94,6 +94,22 @@ func _run() -> void:
 		_fail("The queue did not resume activation service after a deactivation.")
 		return
 
+	# Repeated retargeting must not let stale heap entries grow without bound.
+	queue.call("request", Vector2i(77, 0), true)
+	for i in range(200):
+		queue.call("request", Vector2i(77, 0), i % 2 == 0)
+	var churn_diagnostics: Dictionary = queue.call("get_diagnostics")
+	if int(churn_diagnostics.get("pending_activations", -1)) + int(churn_diagnostics.get("pending_deactivations", -1)) != int(churn_diagnostics.get("pending", -2)):
+		_fail("Incremental pending-state counters do not match the queue size.")
+		return
+	if int(churn_diagnostics.get("activation_heap_entries", 0)) + int(churn_diagnostics.get("deactivation_heap_entries", 0)) > 128:
+		_fail("Stale heap compaction did not bound repeated-retarget growth.")
+		return
+	var churn_result: Dictionary = queue.call("pop_nearest", initial_centers)
+	if churn_result.is_empty() or not bool(churn_result.get("active", false)):
+		_fail("Heap compaction lost the latest desired state for a retargeted request.")
+		return
+
 	# Stress a large pending set and verify every request is returned exactly once.
 	var expected := {}
 	for i in range(1000):

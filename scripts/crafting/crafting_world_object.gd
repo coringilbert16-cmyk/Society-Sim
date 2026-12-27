@@ -28,6 +28,29 @@ func setup_from_record(record: Dictionary) -> void:
 	if output_id == "campfire":
 		add_to_group("campfire")
 		_create_campfire_visual()
+	else:
+		_create_configured_visual()
+
+
+func _create_configured_visual() -> void:
+	var model_path := str(configuration.get("model_path", "")).strip_edges()
+	if model_path.is_empty():
+		return
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var parse_error := document.append_from_file(model_path, state)
+	if parse_error != OK:
+		push_error("Could not load crafted model %s (GLTF error %d)." % [model_path, parse_error])
+		return
+	for gltf_node in state.get_nodes():
+		_sanitize_gltf_node_transform(gltf_node)
+	var visual := document.generate_scene(state) as Node3D
+	if visual == null:
+		push_error("Crafted model %s did not generate a Node3D scene." % model_path)
+		return
+	_repair_degenerate_visual_transforms(visual)
+	visual.name = "CraftedVisual"
+	add_child(visual)
 
 
 func _create_campfire_visual() -> void:
@@ -79,6 +102,6 @@ func _repair_degenerate_visual_transforms(visual: Node3D) -> void:
 func _sanitize_gltf_node_transform(gltf_node: GLTFNode) -> void:
 	var node_transform: Transform3D = gltf_node.xform
 	if absf(node_transform.basis.determinant()) < 0.000001:
-		push_warning("Campfire GLB contained a degenerate source transform on %s; restored a valid basis." % gltf_node.original_name)
+		push_warning("Crafted GLB contained a degenerate source transform on %s; restored a valid basis." % gltf_node.original_name)
 		node_transform.basis = Basis.IDENTITY
 	gltf_node.xform = node_transform

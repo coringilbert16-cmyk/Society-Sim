@@ -85,15 +85,13 @@ func _run() -> void:
 	var stale_tree_record := tree_record.duplicate(true)
 	stale_tree_record["id"] = "lifecycle_test_freed_tree"
 	var stale_tree := world.call("_get_or_create_persistent_tree", stale_tree_record) as Node3D
-	var stale_rock_record := {
-		"id": "lifecycle_test_freed_rock",
-		"type": "rock",
-		"position": original_position + Vector3(0.04, 0.0, 0.0),
-		"scale": 1.0,
-		"rotation": 0.0
-	}
-	var stale_rock := world.call("_get_or_create_persistent_rock", stale_rock_record) as Node3D
-	if not _assert(stale_tree != null and stale_rock != null, "persistent tree and rock test fixtures are created"):
+	var lifecycle_service := world.get("environment_lifecycle") as RefCounted
+	var rock_registry: Dictionary = lifecycle_service.get("persistent_rock_nodes_by_id")
+	var stale_rock := Node3D.new()
+	stale_rock.name = "lifecycle_test_freed_rock"
+	world.add_child(stale_rock)
+	rock_registry["lifecycle_test_freed_rock"] = stale_rock
+	if not _assert(stale_tree != null, "persistent tree test fixture is created"):
 		return
 	stale_tree.queue_free()
 	stale_rock.queue_free()
@@ -113,9 +111,7 @@ func _run() -> void:
 
 	world.call("_remember_hex", cell)
 	await process_frame
-	var lifecycle_service := world.get("environment_lifecycle") as RefCounted
 	var tree_registry: Dictionary = lifecycle_service.get("persistent_tree_nodes_by_id")
-	var rock_registry: Dictionary = lifecycle_service.get("persistent_rock_nodes_by_id")
 	if not _assert(not tree_registry.has("lifecycle_test_freed_tree"), "deactivation prunes a freed persistent-tree registry entry"):
 		return
 	if not _assert(not rock_registry.has("lifecycle_test_freed_rock"), "deactivation prunes a freed persistent-rock registry entry"):

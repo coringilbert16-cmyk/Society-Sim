@@ -180,29 +180,9 @@ func _merge_animations(base_id: String, left_id: String, right_id: String) -> An
 	var merged := Animation.new()
 	merged.length = maxf(base.length, maxf(left.length, right.length))
 	_copy_animation_tracks(base, merged, ["MeepleRoot", "Waist"])
-	# The authored right-hand pose is the canonical one. Build the left-hand
-	# pose by mirroring those same right-arm tracks instead of trusting the
-	# independently authored left-arm tracks, which do not match the grip.
-	_copy_mirrored_right_arm_tracks(left, merged)
+	_copy_animation_tracks(left, merged, ["Shoulder_L", "Elbow_L", "Hand_L"])
 	_copy_animation_tracks(right, merged, ["Shoulder_R", "Elbow_R", "Hand_R"])
 	return merged
-
-func _copy_mirrored_right_arm_tracks(source: Animation, destination: Animation) -> void:
-	for track_index in range(source.get_track_count()):
-		var path_text := str(source.track_get_path(track_index))
-		if not (path_text.contains("Shoulder_R") or path_text.contains("Elbow_R") or path_text.contains("Hand_R")):
-			continue
-		var new_track := destination.add_track(source.track_get_type(track_index))
-		var mirrored_path := path_text.replace("Shoulder_R", "Shoulder_L").replace("Elbow_R", "Elbow_L").replace("Hand_R", "Hand_L")
-		destination.track_set_path(new_track, NodePath(mirrored_path))
-		destination.track_set_interpolation_type(new_track, source.track_get_interpolation_type(track_index))
-		for key_index in range(source.track_get_key_count(track_index)):
-			var value: Variant = source.track_get_key_value(track_index, key_index)
-			if value is Vector3:
-				value.x = -value.x
-			elif value is Quaternion:
-				value = Quaternion(value.x, -value.y, -value.z, value.w).normalized()
-			destination.track_insert_key(new_track, source.track_get_key_time(track_index, key_index), value, source.track_get_key_transition(track_index, key_index))
 
 func _get_animation(animation_id: String) -> Animation:
 	if not _animation_player.has_animation(animation_id):

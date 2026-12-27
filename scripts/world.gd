@@ -908,8 +908,22 @@ func _update_runtime_diagnostic_overlay() -> void:
 		int(performance_metrics.get("stream_last_activation_objects", 0)) + int(performance_metrics.get("stream_last_deactivation_objects", 0)),
 		int(performance_metrics.get("stream_last_dynamic_restored", 0))
 	]
-	diagnostic_label.text = "%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, first_position, camera_state]
+	var visibility_stages := "VISIBILITY STAGES cone_build_ms=%.2f cell_process_ms=%.2f active_reconcile_ms=%.2f terrain_state_ms=%.2f trees_ms=%.2f bushes_ms=%.2f rocks_ms=%.2f queue_request_ms=%.2f cells=%d new=%d registry_writes=%d" % [
+		float(performance_metrics.get("visibility_vision_footprint_build", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_vision_cell_processing", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_active_registry_reconcile", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_terrain_state", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_tree_discovery", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_bush_discovery", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_rock_discovery", {}).get("last_usec", 0)) / 1000.0,
+		float(performance_metrics.get("visibility_queue_requests", {}).get("last_usec", 0)) / 1000.0,
+		int(performance_metrics.get("visibility_cells_visited", 0)),
+		int(performance_metrics.get("visibility_new_cells", 0)),
+		int(performance_metrics.get("visibility_registry_writes", 0))
+	]
+	diagnostic_label.text = "%s\n%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, visibility_stages, first_position, camera_state]
 	print(snapshot)
+	print(visibility_stages)
 	var spread: Dictionary = _get_meeple_spread_diagnostics()
 	print("MEEPLE_SPREAD count=%d avg_pair_m=%.2f max_pair_m=%.2f footprint_cells=%d unique_active=%d overlap_pct=%.1f" % [int(spread.get("meeple_count", 0)), float(spread.get("average_pair_distance_m", 0.0)), float(spread.get("maximum_pair_distance_m", 0.0)), int(spread.get("theoretical_footprint_cells", 0)), int(spread.get("unique_active_cells", 0)), float(spread.get("overlap_fraction", 0.0)) * 100.0])
 

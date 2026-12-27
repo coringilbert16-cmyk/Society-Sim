@@ -18,8 +18,8 @@ The world script remains a broad integration point. Its long-term role is compos
 |---|---|---|
 | World composition | `scripts/world.gd` | Constructs systems, connects dependencies, coordinates high-level runtime lifecycle |
 | Canonical world coordinates | `scripts/world_hex_grid.gd` and related hex registry code | Hex identity and coordinate conversion |
-| Terrain data | `scripts/world_terrain_generator.gd`, `scripts/voxel_terrain.gd` | Deterministic terrain sampling and terrain data/geometry inputs |
-| Live terrain presentation | `scripts/world_hex_terrain_renderer.gd` | Streamed terrain sections, mesh presentation, LOD and terrain visual state |
+| Terrain data | `scripts/world_terrain_generator.gd` | Deterministic terrain sampling and terrain data inputs |
+| Live terrain presentation | `scripts/world_hex_terrain_renderer.gd`, `scripts/world_hex_terrain_mesh_builder.gd` | Streamed terrain sections, shared mesh construction, LOD and terrain visual state |
 | Interest and discovery state | `scripts/world_interest_controller.gd` | Meeple interest reconciliation and hex state transitions |
 | Streaming work | `scripts/world_streaming_scheduler.gd` | Prioritized, bounded dispatch of world transition work |
 | Environment records | `scripts/world_environment_data_cache.gd` | Deterministic plain-data environment records and cell/chunk indexing |
@@ -55,22 +55,23 @@ The intended separation is:
 Scene nodes and render meshes are projections of world data, not the authority for persistent world state. See [World Streaming and Rendering Architecture](world-streaming-architecture.md) for the detailed contract and regression requirements.
 
 
-### Renderer and articulation comparison (2026-12-26)
+### Renderer and articulation comparison (2026-12-27)
 
-A targeted source comparison confirms the production renderer selection and narrows the remaining cleanup decisions:
+The complete tracked source-tree consumer check resolved the renderer duplication:
 
-- `scripts/world.gd` preloads `scripts/world_hex_terrain_renderer.gd`; this is the renderer constructed by the live world. The main scene starts `world.gd`.
-- `scripts/terrain_renderer_prototype.gd` remains an isolated camera/LOD benchmark implementation. Its documented standalone scene and benchmark telemetry are intentional; it is not the live world's renderer.
-- `scripts/world_terrain_renderer.gd` is not preloaded or called by `world.gd`. It is a separate retained-section/remembered-overlay implementation. Its repository-wide scene, test, and tooling consumers have not yet been conclusively inventoried, so it remains untouched.
-- The two articulation files have equivalent executable logic after excluding comments and the runtime-only `class_name MeepleArticulation` declaration. The Blender-tree copy is therefore not currently a distinct implementation; however, its actual Blender authoring/tooling use has not been established. Keep the copy until that workflow is confirmed, rather than deleting a potentially useful authoring-side reference.
+- `scripts/world.gd` constructs `scripts/world_hex_terrain_renderer.gd` for the live world.
+- `scripts/terrain_renderer_prototype.gd` is loaded only by `scenes/terrain_renderer_prototype.tscn` and its benchmark test; it remains an intentional isolated benchmark.
+- Both renderers use `scripts/world_hex_terrain_mesh_builder.gd`. The builder was renamed from `terrain_prototype_mesh_builder.gd` because it is shared by production and benchmark paths.
+- `scripts/world_terrain_renderer.gd` and `scripts/voxel_terrain.gd` were referenced only by a legacy test block in `tests/headless_discovery_resources.gd`. That test exercised a retired renderer rather than the live renderer and was removed. Dedicated live-renderer and prototype tests remain.
+- The two articulation files have equivalent executable logic after excluding comments and the runtime-only `class_name MeepleArticulation` declaration. The Blender-tree copy is a GDScript file, not a Blender Python script; the repository contains Blender model assets but no evidence that Blender executes this copy. Retain it for now pending confirmation that it is not part of an external/manual authoring workflow.
 
-**Disposition:** the live renderer is unambiguous, and the standalone benchmark has a clear purpose. The full renderer/build-path consumer audit and Blender-side articulation workflow audit remain open; no candidate implementation was deleted in this comparison. The related Issue #99 checklist items should remain unchecked until those remaining consumers are verified.
+**Disposition:** one production renderer, one isolated benchmark renderer, and one shared mesh builder remain. The renderer/build-path audit is complete. The articulation-copy workflow audit remains open.
 
 ## Terrain renderer status
 
-`scripts/world_hex_terrain_renderer.gd` is the live renderer referenced by the world composition script. `scripts/terrain_renderer_prototype.gd` and `scripts/terrain_prototype_mesh_builder.gd` support the isolated prototype scene and its tests. They must not be treated as alternate live renderers without an explicit integration change.
+`scripts/world_hex_terrain_renderer.gd` is the live renderer referenced by the world composition script. It shares `scripts/world_hex_terrain_mesh_builder.gd` with the isolated `scripts/terrain_renderer_prototype.gd` benchmark scene. The builder is production code despite the benchmark's separate scene and telemetry; the prototype renderer itself is not part of the live world.
 
-`scripts/world_terrain_renderer.gd` is a separate renderer implementation that remains in the repository. Its current consumers and test value must be verified before deciding whether it should be retained, adapted, or retired. Do not delete it solely because another renderer is live.
+The former `scripts/world_terrain_renderer.gd` and `scripts/voxel_terrain.gd` path was retired after a complete source-tree consumer check found only an obsolete test block using it. That test block was removed; current live-renderer and prototype tests remain.
 
 ## Character responsibilities
 
@@ -122,7 +123,7 @@ The first source-level pass confirmed the following:
 - `scenes/terrain_renderer_prototype.tscn` explicitly instantiates `terrain_renderer_prototype.gd`. The prototype is therefore an intentional standalone benchmark scene, not a second live-world renderer.
 - `world.gd` also contained a legacy `_create_terrain()` path that instantiated `voxel_terrain.gd`, but startup never called it and no other reference to its private field/helper existed in that script. The unused preload, field, and helper have been removed.
 - `_flush_terrain_render_work()` was an empty method called once after each streaming scheduler pass. The live renderer owns and processes its own bounded chunk-build queue, so the no-op call and method have been removed.
-- `world_terrain_renderer.gd` remains in the repository pending a complete consumer/reference inventory. It is not selected by the main scene's production startup path; absence from that one path is not sufficient evidence to delete it.
+- The unused `world_terrain_renderer.gd` and its `voxel_terrain.gd` geometry dependency were removed after the full scene/script/test consumer inventory found only an obsolete legacy-renderer test block. That block was removed; live-renderer and standalone-prototype coverage remain.
 - The Blender-tree articulation copy and runtime articulation script are near-duplicates, but their small differences and possible Blender-side consumers have not yet been resolved. Neither copy has been deleted.
 
 ### Coordinator responsibility map

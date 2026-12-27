@@ -43,11 +43,13 @@ func _run() -> void:
 	queue.call("request", Vector2i(5, 0), true)
 	queue.call("request", Vector2i(8, 0), true)
 	queue.call("request", Vector2i(5, 0), false)
-	var coalesced: Dictionary = queue.call("pop_nearest", [Vector2i(5, 0)])
+	var coalesced_centers: Array[Vector2i] = [Vector2i(5, 0)]
+	var coalesced: Dictionary = queue.call("pop_nearest", coalesced_centers)
 	if coalesced.is_empty() or coalesced["cell"] != Vector2i(5, 0) or bool(coalesced["active"]):
 		_fail("Coalescing did not preserve the latest desired state.")
 		return
-	var remaining: Dictionary = queue.call("pop_nearest", [Vector2i(8, 0)])
+	var remaining_centers: Array[Vector2i] = [Vector2i(8, 0)]
+	var remaining: Dictionary = queue.call("pop_nearest", remaining_centers)
 	if remaining.is_empty() or remaining["cell"] != Vector2i(8, 0):
 		_fail("The heap lost a second request while coalescing the first.")
 		return
@@ -58,9 +60,10 @@ func _run() -> void:
 		var cell := Vector2i(i - 500, (i * 7) % 31)
 		queue.call("request", cell, true)
 		expected[str(cell)] = true
+	var stress_centers: Array[Vector2i] = [Vector2i.ZERO]
 	var consumed := {}
 	while int(queue.call("get_pending_count")) > 0:
-		var request_data: Dictionary = queue.call("pop_nearest", [Vector2i.ZERO])
+		var request_data: Dictionary = queue.call("pop_nearest", stress_centers)
 		if request_data.is_empty():
 			_fail("The heap stopped before all queued requests were returned.")
 			return

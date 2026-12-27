@@ -54,6 +54,18 @@ The intended separation is:
 
 Scene nodes and render meshes are projections of world data, not the authority for persistent world state. See [World Streaming and Rendering Architecture](world-streaming-architecture.md) for the detailed contract and regression requirements.
 
+
+### Renderer and articulation comparison (2026-12-26)
+
+A targeted source comparison confirms the production renderer selection and narrows the remaining cleanup decisions:
+
+- `scripts/world.gd` preloads `scripts/world_hex_terrain_renderer.gd`; this is the renderer constructed by the live world. The main scene starts `world.gd`.
+- `scripts/terrain_renderer_prototype.gd` remains an isolated camera/LOD benchmark implementation. Its documented standalone scene and benchmark telemetry are intentional; it is not the live world's renderer.
+- `scripts/world_terrain_renderer.gd` is not preloaded or called by `world.gd`. It is a separate retained-section/remembered-overlay implementation. Its repository-wide scene, test, and tooling consumers have not yet been conclusively inventoried, so it remains untouched.
+- The two articulation files have equivalent executable logic after excluding comments and the runtime-only `class_name MeepleArticulation` declaration. The Blender-tree copy is therefore not currently a distinct implementation; however, its actual Blender authoring/tooling use has not been established. Keep the copy until that workflow is confirmed, rather than deleting a potentially useful authoring-side reference.
+
+**Disposition:** the live renderer is unambiguous, and the standalone benchmark has a clear purpose. The full renderer/build-path consumer audit and Blender-side articulation workflow audit remain open; no candidate implementation was deleted in this comparison. The related Issue #99 checklist items should remain unchecked until those remaining consumers are verified.
+
 ## Terrain renderer status
 
 `scripts/world_hex_terrain_renderer.gd` is the live renderer referenced by the world composition script. `scripts/terrain_renderer_prototype.gd` and `scripts/terrain_prototype_mesh_builder.gd` support the isolated prototype scene and its tests. They must not be treated as alternate live renderers without an explicit integration change.

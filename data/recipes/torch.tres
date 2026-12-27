@@ -21,7 +21,7 @@ output_type = "inventory_item"
 output_id = "torch"
 quantity = 1
 category = "lighting"
-configuration = {}
+configuration = {"model_path":"res://blender/torch.glb","play_animation":true,"loop_animation":true}
 
 [resource]
 script = ExtResource("1_recipe")

@@ -283,7 +283,11 @@ func _pursue_material(material_id: String) -> void:
 			meeple.call("play_action_animation", "break")
 			meeple.call("_record_activity", "Gathered raw materials from the environment")
 	if not success:
-		failed_source_attempts[attempt_key] = true
+		failed_source_attempts[attempt_key] = {
+			"reason": "pickup_rejected" if target.is_in_group("resource_pickup") else "break_rejected",
+			"source_instance_id": str(target.get_meta("discovery_instance_id", target.get_instance_id())),
+			"material_id": material_id
+		}
 	meeple.call("resume_moving")
 
 

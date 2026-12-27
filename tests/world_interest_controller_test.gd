@@ -61,10 +61,9 @@ func _run() -> void:
 		return
 
 	var permanent_cell: Vector2i = a_footprint.values()[0]
-	var permanent_cell_id := HEX_GRID.cell_id(permanent_cell)
 	controller.call("reconcile_meeples", [], 6)
 	var permanent_discoveries: Dictionary = controller.get("vision_discovered_cells")
-	if not _assert(permanent_discoveries.has(permanent_cell_id), "removing all Meeples does not erase permanent discoveries"):
+	if not _assert(permanent_discoveries.has(permanent_cell), "removing all Meeples does not erase permanent discoveries"):
 		return
 	if not _assert(
 		controller.call("get_cell_state", permanent_cell) == "remembered",

@@ -8,6 +8,8 @@ extends RefCounted
 
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const MAX_CONSECUTIVE_ACTIVATIONS := 3
+const HEAP_COMPACTION_MIN_STALE := 64
+const HEAP_COMPACTION_RATIO := 2
 
 var pending: Dictionary = {}
 var _activation_heap: Array[Dictionary] = []
@@ -27,6 +29,8 @@ var total_requests_retargeted := 0
 var total_requests_processed_activations := 0
 var total_requests_processed_deactivations := 0
 var maximum_pending_count := 0
+var pending_activation_count := 0
+var pending_deactivation_count := 0
 
 
 func request(cell: Vector2i, active: bool) -> void:
@@ -35,12 +39,19 @@ func request(cell: Vector2i, active: bool) -> void:
 		var existing: Dictionary = pending[id]
 		if bool(existing.get("active", false)) == active:
 			return
+		if bool(existing.get("active", false)):
+			pending_activation_count -= 1
+			pending_deactivation_count += 1
+		else:
+			pending_deactivation_count -= 1
+			pending_activation_count += 1
 		existing["active"] = active
 		total_requests_retargeted += 1
 		_next_request_version += 1
 		existing["version"] = _next_request_version
 		pending[id] = existing
 		_queue_for_priority(id)
+		_compact_heaps_if_needed()
 		return
 
 	total_requests_added += 1
@@ -51,6 +62,10 @@ func request(cell: Vector2i, active: bool) -> void:
 		"version": _next_request_version
 	}
 	maximum_pending_count = maxi(maximum_pending_count, pending.size())
+	if active:
+		pending_activation_count += 1
+	else:
+		pending_deactivation_count += 1
 	_queue_for_priority(id)
 
 
@@ -105,9 +120,11 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 			continue
 		pending.erase(id)
 		if bool(request_data.get("active", false)):
+			pending_activation_count -= 1
 			total_requests_processed_activations += 1
 			_consecutive_activations += 1
 		else:
+			pending_deactivation_count -= 1
 			total_requests_processed_deactivations += 1
 			_consecutive_activations = 0
 		if pending.is_empty():
@@ -206,6 +223,53 @@ func _heap_entry_precedes(a: Dictionary, b: Dictionary) -> bool:
 	return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
 
 
+
+func _compact_heaps_if_needed() -> void:
+	var activation_limit := maxi(HEAP_COMPACTION_MIN_STALE, pending_activation_count * HEAP_COMPACTION_RATIO + HEAP_COMPACTION_MIN_STALE)
+	if _activation_heap.size() > activation_limit:
+		_activation_heap = _rebuild_heap_for_state(true)
+	var deactivation_limit := maxi(HEAP_COMPACTION_MIN_STALE, pending_deactivation_count * HEAP_COMPACTION_RATIO + HEAP_COMPACTION_MIN_STALE)
+	if _deactivation_heap.size() > deactivation_limit:
+		_deactivation_heap = _rebuild_heap_for_state(false)
+
+
+func _rebuild_heap_for_state(active: bool) -> Array[Dictionary]:
+	var rebuilt: Array[Dictionary] = []
+	for id_variant in pending:
+		var id := str(id_variant)
+		var request_data: Dictionary = pending[id]
+		if bool(request_data.get("active", false)) != active:
+			continue
+		_next_sequence += 1
+		rebuilt.append({
+			"id": id,
+			"version": int(request_data.get("version", -1)),
+			"distance": int(request_data.get("priority_distance", 0)),
+			"sequence": _next_sequence
+		})
+	for index in range(rebuilt.size() / 2 - 1, -1, -1):
+		_heap_sift_down(rebuilt, index)
+	return rebuilt
+
+
+func _heap_sift_down(heap: Array[Dictionary], start_index: int) -> void:
+	var index := start_index
+	while true:
+		var left := index * 2 + 1
+		var right := left + 1
+		var smallest := index
+		if left < heap.size() and _heap_entry_precedes(heap[left], heap[smallest]):
+			smallest = left
+		if right < heap.size() and _heap_entry_precedes(heap[right], heap[smallest]):
+			smallest = right
+		if smallest == index:
+			break
+		var swap_entry := heap[index]
+		heap[index] = heap[smallest]
+		heap[smallest] = swap_entry
+		index = smallest
+
+
 func _clear_order() -> void:
 	_activation_heap.clear()
 	_deactivation_heap.clear()
@@ -215,17 +279,10 @@ func _clear_order() -> void:
 
 
 func get_diagnostics() -> Dictionary:
-	var pending_activations := 0
-	var pending_deactivations := 0
-	for request_data in pending.values():
-		if bool(request_data.get("active", false)):
-			pending_activations += 1
-		else:
-			pending_deactivations += 1
 	return {
 		"pending": pending.size(),
-		"pending_activations": pending_activations,
-		"pending_deactivations": pending_deactivations,
+		"pending_activations": pending_activation_count,
+		"pending_deactivations": pending_deactivation_count,
 		"activation_heap_entries": _activation_heap.size(),
 		"deactivation_heap_entries": _deactivation_heap.size(),
 		"last_priority_insert_usec": last_priority_insert_usec,

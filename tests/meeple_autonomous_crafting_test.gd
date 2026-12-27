@@ -190,6 +190,9 @@ func _run() -> void:
 	_check(profile.inventory_item_metadata.has("torch"), "crafted output retains its authored visual metadata for hand presentation", failures)
 	_check(profile.last_crafted_item_id == "torch", "crafted output is marked as the preferred item for visible hand presentation", failures)
 
+	for pickup in world.get_tree().get_nodes_in_group("resource_pickup"):
+		pickup.queue_free()
+	await process_frame
 	var failed_source := Node3D.new()
 	failed_source.set_meta("object_type_id", "berry_bush")
 	failed_source.set_meta("break_yields", {"sticks": 3})

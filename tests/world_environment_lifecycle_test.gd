@@ -81,7 +81,8 @@ func _run() -> void:
 	stale_rock_record["id"] = "lifecycle_test_freed_rock"
 	stale_rock_record["type"] = "rock"
 	var environment_cache := world.get("environment_data_cache") as RefCounted
-	environment_cache.call("register_persistent_records", [tree_record, stale_tree_record, stale_rock_record])
+	var persistent_test_records: Array[Dictionary] = [tree_record, stale_tree_record, stale_rock_record]
+	environment_cache.call("register_persistent_records", persistent_test_records)
 	var persistent_tree := world.call("_get_or_create_persistent_tree", tree_record) as Node3D
 	if not _assert(persistent_tree != null and is_instance_valid(persistent_tree), "first-discovered tree is created as a persistent world object"):
 		return

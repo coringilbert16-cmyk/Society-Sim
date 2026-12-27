@@ -2,6 +2,7 @@ extends SceneTree
 
 const ControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
+const VisualFactoryScript = preload("res://scripts/characters/meeple_visual_factory.gd")
 
 
 class FakeWorld:
@@ -24,6 +25,25 @@ func _run() -> void:
 	var root := Node3D.new()
 	root.name = "TestMeeple"
 	get_root().add_child(root)
+
+	# Exercise the committed authored rig and adapter, not just the generic fallback sockets.
+	var visual_factory: RefCounted = VisualFactoryScript.new()
+	var rig_result: Dictionary = visual_factory.create_visual()
+	var rig_visual := rig_result.get("visual") as Node3D
+	_check(rig_visual != null, "authored Meeple holding model loads", failures)
+	if rig_visual != null:
+		root.add_child(rig_visual)
+		await process_frame
+		_check(rig_visual.has_method("hold_item"), "authored model has the holding rig adapter", failures)
+		_check(bool(rig_visual.call("can_hold", "stone_axe")), "adapter recognizes the stone axe grip", failures)
+		var rig_item := Node3D.new()
+		_check(bool(rig_visual.call("hold_item", rig_item, "stone_axe", "right", 0.82)), "adapter attaches an item to the right hand", failures)
+		_check(rig_item.get_parent() != null and rig_item.get_parent().name == "Hand_RItemAttachment", "held item is parented to the animated right hand", failures)
+		var right_mitt := rig_visual.find_child("Mitt_R", true, false) as Node3D
+		_check(right_mitt != null and right_mitt.visible, "right hand mitt becomes visible while holding", failures)
+		rig_visual.call("release_item", "stone_axe")
+		_check(rig_item.get_parent() == null, "adapter releases the held visual cleanly", failures)
+
 	var visual := Node3D.new()
 	visual.name = "MeepleVisual"
 	root.add_child(visual)
@@ -47,20 +67,19 @@ func _run() -> void:
 	_check(controller.get("left_socket") != null, "left shoulder socket is created", failures)
 	_check(controller.get("right_socket") != null, "right shoulder socket is created", failures)
 	_check(str(controller.get("held_item_id")) == "stone_axe", "highest-priority inventory item is primary", failures)
-	_check(controller.get("held_items").size() == 2, "inventory fills both independent hand slots when possible", failures)
-	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two one-handed items occupy both hands", failures)
+	_check(controller.get("held_items").size() == 1, "only one right-hand item is equipped at a time", failures)
+	_check(controller.call("get_occupied_hands") == PackedStringArray(["right"]), "equipped item occupies only the right hand", failures)
 	var inventory_before: Dictionary = profile.inventory.duplicate(true)
 	controller.call("detach_item")
 	_check(profile.inventory == inventory_before, "detaching visuals does not mutate inventory", failures)
 	_check(str(controller.get("held_item_id")).is_empty(), "detachment clears held visual state", failures)
 	_check(not bool(controller.call("attach_item", "missing_item")), "unknown item IDs fail safely", failures)
 	_check(profile.inventory == inventory_before, "failed attachment leaves inventory unchanged", failures)
-	_check(bool(controller.call("attach_item", "stone_spear")), "two-handed item attaches when both hands are free", failures)
-	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two-handed item reserves both sockets", failures)
-	_check(not bool(controller.call("attach_item", "rope")), "a second item cannot occupy a reserved two-handed grip", failures)
-	controller.call("detach_item")
-	_check(bool(controller.call("attach_item", "rope")), "left-hand item attaches to left socket", failures)
-	_check(controller.get("held_visual").get_parent() == controller.get("left_socket"), "left-hand model is parented to left socket", failures)
+	_check(not bool(controller.call("attach_item", "stone_spear")), "two-handed items remain unequipped while two-handed holding is disabled", failures)
+	_check(controller.call("get_occupied_hands").is_empty(), "a rejected two-handed item does not occupy either hand", failures)
+	_check(int(profile.inventory.get("stone_spear", 0)) == 1, "disabling two-handed holding preserves the inventory item", failures)
+	_check(bool(controller.call("attach_item", "rope")), "one-handed item attaches to the right socket", failures)
+	_check(controller.get("held_visual").get_parent() == controller.get("right_socket"), "held model is parented to right socket", failures)
 	_check(bool(controller.call("begin_use").get("success", false)), "held item can enter its separate use state", failures)
 	controller.call("end_use")
 	_check(not bool(controller.get("is_using")), "held item exits its use state", failures)

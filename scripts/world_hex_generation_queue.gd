@@ -129,7 +129,7 @@ func _heap_push(entry: Dictionary) -> void:
 	_priority_heap.append(entry)
 	var index := _priority_heap.size() - 1
 	while index > 0:
-		var parent := (index - 1) / 2
+		var parent: int = floori(float(index - 1) / 2.0)
 		if not _heap_entry_precedes(_priority_heap[index], _priority_heap[parent]):
 			break
 		var swap_entry := _priority_heap[parent]

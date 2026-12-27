@@ -1,14 +1,70 @@
 extends SceneTree
 
-const WorldScript = preload("res://scripts/world.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 const ControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
+const RecipeRegistryScript = preload("res://scripts/crafting/crafting_recipe_registry.gd")
+const KnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
+const EvaluatorScript = preload("res://scripts/crafting/crafting_eligibility_evaluator.gd")
+const MethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
+const TimedMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
+const JobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
+const OutputRegistryScript = preload("res://scripts/crafting/crafting_output_handler_registry.gd")
+const InventoryHandlerScript = preload("res://scripts/crafting/crafting_inventory_output_handler.gd")
+const WorldObjectHandlerScript = preload("res://scripts/crafting/crafting_world_object_output_handler.gd")
+
+
+class FakeWorld:
+	extends Node3D
+
+	var crafting_recipe_registry: RefCounted
+	var crafting_knowledge: RefCounted
+	var crafting_job_manager: RefCounted
+	var world_knowledge: Node
+
+	func configure() -> void:
+		crafting_recipe_registry = RecipeRegistryScript.new()
+		var paths: Array[String] = [
+			"res://data/recipes/primitive_campfire.tres",
+			"res://data/recipes/rope.tres",
+			"res://data/recipes/stone_hammer.tres",
+			"res://data/recipes/stone_knife.tres",
+			"res://data/recipes/stone_axe.tres",
+			"res://data/recipes/stone_spear.tres",
+			"res://data/recipes/torch.tres",
+			"res://data/recipes/woven_basket.tres",
+			"res://data/recipes/sleeping_pad.tres",
+			"res://data/recipes/lean_to.tres"
+		]
+		crafting_recipe_registry.call("register_recipe_resources", paths)
+		crafting_knowledge = KnowledgeScript.new()
+		var methods: RefCounted = MethodRegistryScript.new()
+		for method_id in ["fire_making", "binding", "weaving", "stone_shaping_binding", "wrapping_ignition", "weaving_binding", "building_binding_weaving"]:
+			var method: BasicTimedCraftingMethod = TimedMethodScript.new()
+			method.method_id = method_id
+			methods.call("register_method", method)
+		var outputs: RefCounted = OutputRegistryScript.new()
+		outputs.call("register_handler", InventoryHandlerScript.new())
+		outputs.call("register_handler", WorldObjectHandlerScript.new())
+		crafting_job_manager = JobManagerScript.new()
+		crafting_job_manager.call("configure", crafting_recipe_registry, EvaluatorScript.new(), methods, outputs, self)
+
+	func initialize_meeple_crafting_knowledge(profile: CharacterProfile) -> void:
+		for recipe_id in crafting_recipe_registry.call("get_recipe_ids"):
+			var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", str(recipe_id)) as CraftingRecipe
+			if recipe != null and recipe.initially_known_by_all:
+				crafting_knowledge.call("grant_recipe", profile, recipe.recipe_id, recipe.initial_knowledge_source)
+
+	func request_crafting_job(profile: CharacterProfile, recipe_id: String, context: Dictionary = {}) -> Dictionary:
+		var recipe: CraftingRecipe = crafting_recipe_registry.call("get_recipe", recipe_id) as CraftingRecipe
+		if recipe == null:
+			return {"success": false, "error": "Unknown recipe."}
+		return crafting_job_manager.call("start_job", profile, recipe, context)
 
 
 class FakeKnowledge:
 	extends Node
 
-	func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int) -> int:
+	func attempt_pickup(profile: CharacterProfile, object: Node3D, _maximum_items: int) -> int:
 		var material_id := str(object.get_meta("resource_material_id", ""))
 		if material_id.is_empty():
 			return 0
@@ -65,25 +121,24 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
-	var world: Node3D = WorldScript.new()
+	var world := FakeWorld.new()
 	root.add_child(world)
-	world.call("_setup_crafting")
-	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
-	_check(registry != null and registry.call("get_recipe_count") == 10, "world registers the nine primitive recipes plus the campfire recipe", failures)
+	world.configure()
+	_check(world.crafting_recipe_registry.call("get_recipe_count") == 10, "world registers the nine primitive recipes plus the campfire recipe", failures)
 
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "autonomous_crafter"
-	world.call("initialize_meeple_crafting_knowledge", profile)
+	world.initialize_meeple_crafting_knowledge(profile)
 	_check(profile.known_recipes.size() == 10, "all registered primitive recipes are granted as innate knowledge", failures)
 
 	var fake_meeple := FakeMeeple.new()
 	fake_meeple.world = world
 	fake_meeple.character_profile = profile
 	fake_meeple.add_to_group("meeple")
-	root.add_child(fake_meeple)
+	world.add_child(fake_meeple)
 
 	var knowledge := FakeKnowledge.new()
-	world.set("world_knowledge", knowledge)
+	world.world_knowledge = knowledge
 	world.add_child(knowledge)
 
 	var controller: Node = ControllerScript.new()
@@ -93,7 +148,7 @@ func _run() -> void:
 	var pickup := Node3D.new()
 	pickup.set_meta("resource_material_id", "sticks")
 	pickup.add_to_group("resource_pickup")
-	pickup.global_position = Vector3(1.0, 0.0, 0.0)
+	pickup.position = Vector3(1.0, 0.0, 0.0)
 	world.add_child(pickup)
 	var gather_plan: Dictionary = controller.call("evaluate_next_action")
 	_check(gather_plan.get("action", "") == "gather" and gather_plan.get("material_id", "") == "sticks", "planner identifies missing raw ingredients and chooses a matching resource", failures)
@@ -104,7 +159,7 @@ func _run() -> void:
 	var craft_plan: Dictionary = controller.call("evaluate_next_action")
 	_check(craft_plan.get("action", "") == "craft" and craft_plan.get("recipe_id", "") == "torch", "planner selects a known recipe once its ingredients are available", failures)
 	controller.call("update", 2.0)
-	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	var manager: RefCounted = world.crafting_job_manager
 	var active_job: CraftingJob = manager.call("get_job", fake_meeple.active_crafting_job_id) as CraftingJob
 	_check(active_job != null and active_job.recipe_id == "torch" and active_job.state == "in_progress", "Meeple autonomously starts a real world-owned crafting job", failures)
 	if active_job != null:

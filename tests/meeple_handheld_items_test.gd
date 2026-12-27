@@ -81,6 +81,11 @@ func _run() -> void:
 			_check(torch_animation.loop_mode == Animation.LOOP_LINEAR, "held torch animation loops", failures)
 	controller.call("detach_item")
 	_check(profile.inventory == {"stone_axe": 1, "stone_spear": 1, "rope": 1, "torch": 1}, "final detachment leaves inventory quantities unchanged", failures)
+	profile.inventory = {"stone_axe": 1, "torch": 1}
+	profile.last_crafted_item_id = "torch"
+	controller.call("sync_inventory", true)
+	_check(str(controller.get("held_item_id")) == "torch", "most recently crafted item takes priority over an older item in the same hand", failures)
+	controller.call("detach_item")
 	root.queue_free()
 	world.queue_free()
 	await process_frame

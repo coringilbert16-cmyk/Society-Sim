@@ -135,6 +135,7 @@ func _spawn_display_meeples() -> void:
 		# (including the torch AnimationPlayer) active.
 		meeple.set_process(false)
 		meeple.set_physics_process(false)
+		meeple.process_mode = Node.PROCESS_MODE_DISABLED
 
 		var controller := meeple.get("handheld_item_controller") as Node
 		var actual_items: PackedStringArray = controller.call("get_held_item_ids")

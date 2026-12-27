@@ -95,10 +95,8 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 		var required_count := 1
 		if requirement.required_value is int or requirement.required_value is float:
 			required_count = maxi(1, int(requirement.required_value))
-		if int(profile.inventory.get(tool_id, 0)) >= required_count:
+		if int(pooled_inventory.get(tool_id, 0)) >= required_count:
 			continue
-		if int(pooled_inventory.get(tool_id, 0)) > 0:
-			return {"action": "delegate", "reason": "tool_held_by_nearby_meeple", "tool_id": tool_id}
 		var tool_recipe := _find_recipe_for_output(tool_id)
 		if tool_recipe != null:
 			return _resolve_recipe(tool_recipe.recipe_id, required_count, pooled_inventory, depth + 1)

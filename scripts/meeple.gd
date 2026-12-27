@@ -139,7 +139,9 @@ func _sync_active_crafting_job() -> bool:
 		if job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
 			active_crafting_job_id = job.job_id
 			var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
-			var recipe: CraftingRecipe = registry.call("get_recipe", job.recipe_id) as CraftingRecipe if registry != null else null
+			var recipe: CraftingRecipe
+			if registry != null:
+				recipe = registry.call("get_recipe", job.recipe_id) as CraftingRecipe
 			_record_activity("Crafting " + (recipe.display_name if recipe != null else job.recipe_id.replace("_", " ")))
 			return true
 	return false

@@ -829,7 +829,7 @@ func _update_runtime_diagnostic_overlay() -> void:
 	var streaming_data: Dictionary = timing_data.get("streaming_work", {})
 	var scheduler_data: Dictionary = diagnostics.get("streaming_scheduler", {})
 	var queue_data: Dictionary = scheduler_data.get("queue_diagnostics", {})
-	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f q_pending=%d q_processed=%d q_pop_ms=%.2f q_sort_ms=%.2f handler_ms=%.2f handler_max_ms=%.2f act_cache_ms=%.2f act_create_ms=%.2f act_dynamic_ms=%.2f act_index_ms=%.2f deact_vision_ms=%.2f deact_persist_ms=%.2f deact_cleanup_ms=%.2f deact_unindex_ms=%.2f deact_release_ms=%.2f last_objects=%d last_dynamic=%d" % [
+	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f q_pending=%d q_processed=%d q_pop_ms=%.2f q_priority_ms=%.2f handler_ms=%.2f handler_max_ms=%.2f act_cache_ms=%.2f act_create_ms=%.2f act_dynamic_ms=%.2f act_index_ms=%.2f deact_vision_ms=%.2f deact_persist_ms=%.2f deact_cleanup_ms=%.2f deact_unindex_ms=%.2f deact_release_ms=%.2f last_objects=%d last_dynamic=%d" % [
 		Time.get_ticks_msec() / 1000.0,
 		Engine.get_frames_per_second(),
 		get_tree().get_node_count(),
@@ -850,7 +850,7 @@ func _update_runtime_diagnostic_overlay() -> void:
 		int(scheduler_data.get("remaining", 0)),
 		int(scheduler_data.get("processed", 0)),
 		float(scheduler_data.get("queue_pop_usec", 0)) / 1000.0,
-		float(queue_data.get("last_order_rebuild_usec", 0)) / 1000.0,
+		float(queue_data.get("last_priority_insert_usec", 0)) / 1000.0,
 		float(scheduler_data.get("handler_usec", 0)) / 1000.0,
 		float(scheduler_data.get("maximum_handler_usec", 0)) / 1000.0,
 		float(performance_metrics.get("stream_cache_acquire", {}).get("last_usec", 0)) / 1000.0,

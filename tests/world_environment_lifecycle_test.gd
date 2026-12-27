@@ -79,6 +79,26 @@ func _run() -> void:
 	if not _assert(persistent_tree != null and is_instance_valid(persistent_tree), "first-discovered tree is created as a persistent world object"):
 		return
 	var tree_id := str(persistent_tree.get_meta("discovery_instance_id", ""))
+
+	# Simulate external deletion while stale references remain in the persistent
+	# registries. Deactivation must validate before casting and prune both entries.
+	var stale_tree_record := tree_record.duplicate(true)
+	stale_tree_record["id"] = "lifecycle_test_freed_tree"
+	var stale_tree := world.call("_get_or_create_persistent_tree", stale_tree_record) as Node3D
+	var stale_rock_record := {
+		"id": "lifecycle_test_freed_rock",
+		"type": "rock",
+		"position": original_position + Vector3(0.04, 0.0, 0.0),
+		"scale": 1.0,
+		"rotation": 0.0
+	}
+	var stale_rock := world.call("_get_or_create_persistent_rock", stale_rock_record) as Node3D
+	if not _assert(stale_tree != null and stale_rock != null, "persistent tree and rock test fixtures are created"):
+		return
+	stale_tree.queue_free()
+	stale_rock.queue_free()
+	await process_frame
+
 	var nearby_before: Array[Node3D] = world.call("get_active_perceivable_objects_near", moved_position, 1.0)
 	if not _assert(nearby_before.has(pickup) and nearby_before.has(persistent_tree), "active pickup and persistent tree are both indexed for perception"):
 		return
@@ -93,6 +113,13 @@ func _run() -> void:
 
 	world.call("_remember_hex", cell)
 	await process_frame
+	var lifecycle_service := world.get("environment_lifecycle") as RefCounted
+	var tree_registry: Dictionary = lifecycle_service.get("persistent_tree_nodes_by_id")
+	var rock_registry: Dictionary = lifecycle_service.get("persistent_rock_nodes_by_id")
+	if not _assert(not tree_registry.has("lifecycle_test_freed_tree"), "deactivation prunes a freed persistent-tree registry entry"):
+		return
+	if not _assert(not rock_registry.has("lifecycle_test_freed_rock"), "deactivation prunes a freed persistent-rock registry entry"):
+		return
 	if not _assert(not is_instance_valid(pickup), "deactivation disposes the active-cell pickup after persistence"):
 		return
 	if not _assert(is_instance_valid(persistent_tree), "deactivation retains the persistent tree node"):

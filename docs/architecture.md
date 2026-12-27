@@ -36,6 +36,7 @@ The world script remains a broad integration point. Its long-term role is compos
 | Camera | `scripts/world_camera_controller.gd` | Shared world camera, input, movement, zoom, and terrain clearance |
 | Selection and HUD | `scripts/meeple_selection_controller.gd` | Meeple hit testing, selection, highlighting, and information panel |
 | Environment visuals | `scripts/berry_bush.gd`, `scripts/resource_pickup.gd`, and environment library/factory | Live environmental object behavior and presentation |
+| Meeple interactions | `scripts/characters/meeple_interaction_controller.gd` | Per-Meeple visible-object discovery, target selection, gathering/eating/breaking attempts, and interaction cooldown/state |
 
 The table is an ownership guide, not an exhaustive call graph. Verify actual call sites before moving or deleting code.
 
@@ -75,7 +76,7 @@ The former `scripts/world_terrain_renderer.gd` and `scripts/voxel_terrain.gd` pa
 
 ## Character responsibilities
 
-`scripts/meeple.gd` represents an individual Meeple and coordinates multiple concerns. Its long-term role should be limited to owning individual state, initializing its controllers, and providing a narrow public interface. Cohesive responsibilities may be delegated to controllers/services where doing so reduces coupling.
+`scripts/meeple.gd` represents an individual Meeple and coordinates its authoritative profile/state, movement, crafting participation, fire-rest behavior, activity history, and controller setup. Visible-object discovery and environmental interaction decisions live in `scripts/characters/meeple_interaction_controller.gd`; movement and presentation remain in their existing controllers/factory. The interaction controller owns its per-individual scan cursor, cooldown, and attempted-interaction history while using the Meeple's authoritative profile/state and public activity/animation methods.
 
 Avoid creating a separate script for every action or trivial helper. Keep individual profile/state/experience authoritative and preserve existing behavior and animation contracts.
 
@@ -221,3 +222,8 @@ The new `tests/world_environment_lifecycle_test.gd` exercises activation and rea
 
 The headless Godot 4.8 workflow passed after the lifecycle extraction (run #1652). This establishes source/import and automated regression coverage, not a substitute for testing the live renderer and simulation in the Windows Godot editor. Runtime profiling remains intentionally pending; no scheduling or illumination cadence was changed without measured evidence.
 
+
+
+### Meeple interaction boundary (2026-12-27)
+
+Visible-object discovery and interaction selection have been extracted from `meeple.gd` into `scripts/characters/meeple_interaction_controller.gd`. The controller owns the scan cursor, interaction cooldown, per-instance attempted-method tracking, target selection, and calls to the world-knowledge registry for gathering, eating, and breaking. It receives the owning Meeple, vision component, world, profile, and state during setup; it does not duplicate character data. The Meeple remains the composition point and exposes activity recording and action-animation entry points. This is one cohesive interaction subsystem, not a separate script per action. The headless discovery/resource test verifies controller construction and that it uses the authoritative character profile. No interaction rules, scan cadence, animation names, or resource effects were intentionally changed.

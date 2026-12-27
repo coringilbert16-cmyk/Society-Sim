@@ -249,7 +249,7 @@ func _rebuild_heap_for_state(active: bool) -> Array[Dictionary]:
 			"distance": int(request_data.get("priority_distance", 0)),
 			"sequence": _next_sequence
 		})
-	for index in range(rebuilt.size() / 2 - 1, -1, -1):
+	for index in range(floori(float(rebuilt.size()) / 2.0) - 1, -1, -1):
 		_heap_sift_down(rebuilt, index)
 	return rebuilt
 

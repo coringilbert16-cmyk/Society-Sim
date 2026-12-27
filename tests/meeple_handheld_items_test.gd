@@ -4,6 +4,17 @@ const ControllerScript = preload("res://scripts/characters/meeple_handheld_item_
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 
 
+class FakeWorld:
+	extends Node3D
+
+	func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
+		var pickup := Node3D.new()
+		pickup.set_meta("resource_material_id", material_id)
+		pickup.position = at
+		add_child(pickup)
+		return pickup
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -11,7 +22,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures: Array[String] = []
 	var root := Node3D.new()
-	root.name = "TestRoot"
+	root.name = "TestMeeple"
 	get_root().add_child(root)
 	var visual := Node3D.new()
 	visual.name = "MeepleVisual"
@@ -19,18 +30,19 @@ func _run() -> void:
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "Skeleton3D"
 	visual.add_child(skeleton)
-	var left_bone := skeleton.add_bone("Shoulder_L")
-	var right_bone := skeleton.add_bone("Shoulder_R")
-	skeleton.set_bone_parent(left_bone, -1)
-	skeleton.set_bone_parent(right_bone, -1)
+	skeleton.add_bone("Shoulder_L")
+	skeleton.add_bone("Shoulder_R")
 	await process_frame
 
+	var world := FakeWorld.new()
+	world.name = "FakeWorld"
+	get_root().add_child(world)
 	var profile: CharacterProfile = ProfileScript.new()
 	profile.character_id = "handheld_test"
-	profile.inventory = {"stone_axe": 1, "rope": 2}
+	profile.inventory = {"stone_axe": 1, "stone_spear": 1, "rope": 2}
 	var controller: Node = ControllerScript.new()
 	root.add_child(controller)
-	controller.call("setup", visual, profile, null, root)
+	controller.call("setup", visual, profile, world, root)
 	await process_frame
 	_check(controller.get("left_socket") != null, "left shoulder socket is created", failures)
 	_check(controller.get("right_socket") != null, "right shoulder socket is created", failures)
@@ -45,13 +57,18 @@ func _run() -> void:
 	_check(profile.inventory == inventory_before, "failed attachment leaves inventory unchanged", failures)
 	_check(bool(controller.call("attach_item", "stone_spear")), "two-handed item attaches through its primary hand", failures)
 	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two-handed item reserves both sockets", failures)
-	_check(not bool(controller.call("attach_item", "rope")), "item cannot replace an occupied two-handed assignment without detaching", failures)
-	controller.call("detach_item")
-	_check(bool(controller.call("attach_item", "rope")), "left-hand item attaches to left socket", failures)
+	_check(bool(controller.call("attach_item", "rope")), "replacing a held item succeeds without creating a second attachment", failures)
 	_check(controller.get("held_visual").get_parent() == controller.get("left_socket"), "left-hand model is parented to left socket", failures)
+	_check(bool(controller.call("begin_use").get("success", false)), "held item can enter its separate use state", failures)
+	controller.call("end_use")
+	_check(not bool(controller.get("is_using")), "held item exits its use state", failures)
+	_check(bool(controller.call("drop_held_item")), "dropping creates a world pickup", failures)
+	_check(int(profile.inventory.get("rope", 0)) == 1, "dropping decrements exactly one inventory unit", failures)
+	_check(str(controller.get("held_item_id")) == "stone_axe", "controller selects the next available item after dropping", failures)
 	controller.call("detach_item")
-	_check(profile.inventory == inventory_before, "all attachment/detachment operations preserve inventory quantities", failures)
+	_check(int(profile.inventory.get("stone_axe", 0)) == 1, "final detachment leaves inventory quantities unchanged", failures)
 	root.queue_free()
+	world.queue_free()
 	await process_frame
 	if failures.is_empty():
 		print("MEEPLE_HANDHELD_ITEMS_TEST_PASS")

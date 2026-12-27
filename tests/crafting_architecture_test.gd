@@ -66,6 +66,16 @@ func _initialize() -> void:
 		if recipe.output != null:
 			_check(recipe.output.output_id == spec["output_id"], "%s has the correct output ID" % recipe_id, failures)
 			_check(recipe.output.category == spec["category"], "%s has the correct item category" % recipe_id, failures)
+		var expected_model_paths := {
+			"stone_hammer": "res://blender/stone_hammer.glb",
+			"stone_knife": "res://blender/stone_cleaver.glb",
+			"torch": "res://blender/torch.glb",
+			"woven_basket": "res://blender/woven_basket.glb",
+			"sleeping_pad": "res://blender/sleeping_pad.glb",
+			"lean_to": "res://blender/lean_to_shelter.glb"
+		}
+		if expected_model_paths.has(recipe_id):
+			_check(recipe.output.configuration.get("model_path", "") == expected_model_paths[recipe_id], "%s references its authored GLB model" % recipe_id, failures)
 		var actual_tools: Array[String] = []
 		for requirement in recipe.requirements:
 			if requirement != null and requirement.requirement_type == "tool":

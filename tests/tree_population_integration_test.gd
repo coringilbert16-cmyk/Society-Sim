@@ -205,7 +205,7 @@ func _run_tests() -> void:
 	)
 	_check(
 		first_cell_tree_count_again == first_cell_tree_count
-		and world.starting_tree_nodes.size() == first_cell_tree_count,
+		and world.persistent_tree_nodes_by_id.size() == first_cell_tree_count,
 		"repeated visual discovery reuses existing tree nodes without duplicates"
 	)
 	var same_tree := world.call("_get_or_create_persistent_tree", cached_records[0]) as Node3D

@@ -3,10 +3,10 @@ extends Node
 ## The visual never owns or mutates inventory quantities; the profile remains authoritative.
 
 const ITEM_CONFIGS := {
-	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
+	"stone_axe": {"model_path": "res://blender/stone_axe.glb", "hand": "right", "position": Vector3(0.04, -0.24, 0.08), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 100},
 	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(-0.10, -0.20, 0.10), "rotation_degrees": Vector3(0.0, 0.0, 45.0), "scale": 0.78, "priority": 95},
-	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
-	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "left", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
+	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.04, -0.22, 0.08), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.82, "priority": 90},
+	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "left", "position": Vector3(-0.04, -0.16, 0.08), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.72, "priority": 85},
 	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 80, "play_animation": true, "loop_animation": true},
 	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "left", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.78, "priority": 70},
 	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.62, "priority": 65},

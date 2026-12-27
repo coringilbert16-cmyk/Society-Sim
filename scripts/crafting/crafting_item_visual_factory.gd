@@ -9,9 +9,6 @@ func create_visual(configuration: Dictionary) -> Dictionary:
 	var model_path := str(configuration.get("model_path", "")).strip_edges()
 	if model_path.is_empty():
 		return {"success": false, "error": "Crafted item configuration has no model_path."}
-	if not ResourceLoader.exists(model_path):
-		return {"success": false, "error": "Crafted item model does not exist: %s" % model_path}
-
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
 	var parse_error := document.append_from_file(model_path, state)

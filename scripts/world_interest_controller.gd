@@ -173,18 +173,20 @@ func _get_vision_footprint(
 	var minimum_dot := cos(deg_to_rad(clampf(vision_angle_degrees * 0.5 + 5.0, 0.0, 180.0)))
 	var x_step := WorldHexGridScript.HEX_X_STEP_METRES
 	var z_step := WorldHexGridScript.HEX_Z_STEP_METRES
+	var center_offset := WorldHexGridScript.cell_center(center) - origin
 
 	# Enumerate only axial columns whose world-space X coordinate can intersect
 	# the vision circle. For each column, derive the exact integer row interval
 	# intersecting that circle instead of scanning a much larger hexagon.
-	var maximum_column_offset := int(floor(max_distance / x_step))
-	for dq in range(-maximum_column_offset, maximum_column_offset + 1):
-		var offset_x := float(dq) * x_step
+	var minimum_column_offset := int(ceil((-max_distance - center_offset.x) / x_step))
+	var maximum_column_offset := int(floor((max_distance - center_offset.x) / x_step))
+	for dq in range(minimum_column_offset, maximum_column_offset + 1):
+		var offset_x := center_offset.x + float(dq) * x_step
 		var remaining_z_squared := max_distance_squared - offset_x * offset_x
 		if remaining_z_squared < 0.0:
 			continue
 		var z_extent := sqrt(remaining_z_squared)
-		var row_center_offset := float(dq) * 0.5
+		var row_center_offset := center_offset.y / z_step + float(dq) * 0.5
 		var minimum_dr := int(ceil(-z_extent / z_step - row_center_offset))
 		var maximum_dr := int(floor(z_extent / z_step - row_center_offset))
 		for dr in range(minimum_dr, maximum_dr + 1):
@@ -194,8 +196,8 @@ func _get_vision_footprint(
 			if distance_squared > max_distance_squared:
 				continue
 			if distance_squared > 0.000001:
-				var forward_projection := forward.dot(offset)
-				if forward_projection < 0.0 or forward_projection * forward_projection < minimum_dot * minimum_dot * distance_squared:
+				var distance := sqrt(distance_squared)
+				if forward.dot(offset / distance) < minimum_dot:
 					continue
 			result.append(cell)
 	return result

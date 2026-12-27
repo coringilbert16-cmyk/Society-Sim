@@ -24,6 +24,8 @@ func _run_tests() -> void:
 			configuration["play_animation"] = true
 			configuration["loop_animation"] = true
 		var result: Dictionary = factory.create_visual(configuration)
+		if not bool(result.get("success", false)):
+			print("MODEL LOAD ERROR [%s]: %s" % [item_id, str(result.get("error", "unknown error"))])
 		_check(bool(result.get("success", false)), "%s GLB loads and creates a renderable item visual" % item_id, failures)
 		if not bool(result.get("success", false)):
 			continue

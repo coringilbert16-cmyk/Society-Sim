@@ -2,7 +2,8 @@ extends Node
 ## Individual decision loop for immediate needs and feasible environmental goals.
 ## Candidate generation is separate from selection; execution uses existing APIs.
 
-const DECISION_INTERVAL_SECONDS := 1.0
+const MIN_DECISION_INTERVAL_SECONDS := 1.5
+const MAX_DECISION_INTERVAL_SECONDS := 2.5
 const FOOD_SEEK_THRESHOLD := 30.0
 const FOOD_INTERACTION_DISTANCE := 1.5
 const REST_START_THRESHOLD := 65.0
@@ -16,6 +17,7 @@ var vision: Node3D
 var profile: CharacterProfile
 var state: CharacterState
 var decision_clock := 0.0
+var decision_interval_seconds := 2.0
 var active_objective: Dictionary = {}
 var failed_food_targets: Dictionary = {}
 var resting := false
@@ -28,6 +30,15 @@ func setup(meeple_node: Node3D, world_node: Node3D, vision_node: Node3D,
 	vision = vision_node
 	profile = character_profile
 	state = character_state
+	# Give each individual a stable, distinct decision phase and cadence.
+	# This spreads expensive perception/goal scans across frames instead of
+	# making the whole population reconsider actions simultaneously.
+	var schedule_rng := RandomNumberGenerator.new()
+	schedule_rng.seed = absi(profile.character_id.hash())
+	decision_interval_seconds = schedule_rng.randf_range(
+		MIN_DECISION_INTERVAL_SECONDS, MAX_DECISION_INTERVAL_SECONDS
+	)
+	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
 
 
 func update(delta: float) -> void:
@@ -45,7 +56,7 @@ func update(delta: float) -> void:
 	decision_clock -= delta
 	if decision_clock > 0.0:
 		return
-	decision_clock = DECISION_INTERVAL_SECONDS
+	decision_clock = decision_interval_seconds
 	var candidates := generate_candidates()
 	var selected := select_candidate(candidates)
 	if selected.is_empty():
@@ -161,7 +172,7 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("is_pursuing_need", true)
 			meeple.set_movement_enabled(true)
 			meeple.set("wander_target", target.global_position)
-			meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Seeking food")
 		"rest":
 			resting = true
@@ -190,7 +201,7 @@ func _update_active_objective() -> void:
 	if distance > FOOD_INTERACTION_DISTANCE:
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
-		meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
+		meeple.set("wander_clock", decision_interval_seconds + 0.5)
 		return
 	meeple.call("stop_moving")
 	var knowledge: Node = world.get("world_knowledge") as Node

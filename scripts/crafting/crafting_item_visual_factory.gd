@@ -26,7 +26,8 @@ func create_visual(configuration: Dictionary) -> Dictionary:
 	_repair_degenerate_visual_transforms(visual)
 	visual.name = "CraftedItemVisual"
 
-	var mesh_count := visual.find_children("*", "MeshInstance3D", true, false).size()
+	var mesh_count := 1 if visual is MeshInstance3D and (visual as MeshInstance3D).mesh != null else 0
+	mesh_count += visual.find_children("*", "MeshInstance3D", true, false).size()
 	if mesh_count == 0:
 		visual.free()
 		return {"success": false, "error": "Crafted item model contains no MeshInstance3D geometry: %s" % model_path}

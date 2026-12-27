@@ -271,9 +271,12 @@ func _update_arm_pose() -> void:
 		var hand := str(record.get("hand", ""))
 		left_held = left_held or hand in ["left", "both"]
 		right_held = right_held or hand in ["right", "both"]
-	# Hold each occupied arm straight out to the side (T-pose).
-	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 0.0, 90.0 if left_held else 0.0, 0.0)
-	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 0.0, 90.0 if right_held else 0.0, 0.0)
+	# With no elbow joints, angle the whole arm diagonally outward and down.
+	# This approximates the reference grip: hands clear the torso instead of
+	# extending horizontally in a T-pose. Handheld items follow the arm angle.
+	const HELD_ARM_OUTWARD_DEGREES := 45.0
+	articulation.call("set_shoulder", MeepleArticulation.Side.LEFT, 0.0, HELD_ARM_OUTWARD_DEGREES if left_held else 0.0, 0.0)
+	articulation.call("set_shoulder", MeepleArticulation.Side.RIGHT, 0.0, HELD_ARM_OUTWARD_DEGREES if right_held else 0.0, 0.0)
 	# Apply immediately: display/test scenes may pause Meeple processing after setup,
 	# which would otherwise prevent MeepleArticulation._process() from applying bones.
 	articulation.call("_apply")

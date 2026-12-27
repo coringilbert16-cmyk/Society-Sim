@@ -24,6 +24,7 @@ var cell_object_nodes: Dictionary = {}
 var persistent_tree_nodes_by_id: Dictionary = {}
 var persistent_berry_bush_nodes_by_id: Dictionary = {}
 var persistent_rock_nodes_by_id: Dictionary = {}
+var persistent_crafting_world_objects_by_id: Dictionary = {}
 
 
 func configure(
@@ -79,7 +80,7 @@ func activate_hex(cell: Vector2i) -> void:
 		var record: Dictionary = record_variant
 		# Trees are instantiated only by first visual discovery, never merely
 		# because a hex entered the active simulation footprint.
-		if str(record.get("type", "")) == "tree":
+		if str(record.get("type", "")) in ["tree", "crafting_world_object"]:
 			continue
 		var object := create_environment_object_callback.call(world_context, record) as Node3D
 		if object != null:
@@ -218,6 +219,23 @@ func discover_rocks_in_hex(cell: Vector2i) -> int:
 	)
 
 
+func get_or_create_persistent_crafting_world_object(record: Dictionary) -> Node3D:
+	var object_id := str(record.get("id", ""))
+	if object_id.is_empty():
+		return null
+	var existing: Variant = persistent_crafting_world_objects_by_id.get(object_id)
+	if is_instance_valid(existing):
+		return existing as Node3D
+	var object := create_environment_object_callback.call(world_context, record) as Node3D
+	if object == null:
+		return null
+	persistent_crafting_world_objects_by_id[object_id] = object
+	# Crafted structures are world-resident, not owned by a streamed hex.
+	if perception_index != null:
+		perception_index.call("track_cell_object", "__persistent_crafting_world_objects__", object)
+	return object
+
+
 func get_or_create_persistent_tree(record: Dictionary) -> Node3D:
 	var object_id := str(record.get("id", ""))
 	if object_id.is_empty():
@@ -288,9 +306,14 @@ func restore_dynamic_objects_for_cell(
 			var persistent_position: Vector3 = persistent_record.get("position", Vector3.ZERO)
 			if HEX_GRID.world_to_hex(persistent_position) != cell:
 				continue
-			var persistent_object := create_environment_object_callback.call(world_context, persistent_record) as Node3D
+			var persistent_object: Node3D
+			if str(persistent_record.get("type", "")) == "crafting_world_object":
+				persistent_object = get_or_create_persistent_crafting_world_object(persistent_record)
+			else:
+				persistent_object = create_environment_object_callback.call(world_context, persistent_record) as Node3D
 			if persistent_object != null:
-				live_objects.append(persistent_object)
+				if str(persistent_record.get("type", "")) != "crafting_world_object":
+					live_objects.append(persistent_object)
 				restored_count += 1
 	return restored_count
 

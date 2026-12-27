@@ -204,11 +204,10 @@ func create_persistent_crafting_world_object(output_id: String, position: Vector
 	var record: Dictionary = world_state_store.call("create_persistent_world_object", output_id, position, configuration)
 	if record.is_empty():
 		return ""
-	var object := create_environment_object(self, record)
+	var object := environment_lifecycle.call("get_or_create_persistent_crafting_world_object", record) as Node3D
 	if object == null:
 		world_state_store.call("remove_persistent_world_object", str(record.get("id", "")))
 		return ""
-	_track_cell_object(WorldHexGridScript.world_to_hex(position), object)
 	return str(record.get("id", ""))
 
 
@@ -551,6 +550,10 @@ func _get_or_create_persistent_rock(record: Dictionary) -> Node3D:
 
 func _discover_rocks_in_hex(cell: Vector2i) -> int:
 	return int(environment_lifecycle.call("discover_rocks_in_hex", cell)) if environment_lifecycle != null else 0
+
+
+func _get_or_create_persistent_crafting_world_object(record: Dictionary) -> Node3D:
+	return environment_lifecycle.call("get_or_create_persistent_crafting_world_object", record) as Node3D if environment_lifecycle != null else null
 
 
 func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:

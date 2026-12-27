@@ -60,7 +60,9 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 	var active_footprint_build_usec := 0
 	var vision_footprint_build_usec := 0
 	var vision_cell_processing_usec := 0
+	var vision_cells_considered := 0
 	var vision_cells_visited := 0
+	var vision_cells_already_discovered := 0
 	var registry_discovery_writes := 0
 	for owner_id in current_signatures:
 		var data: Dictionary = meeple_data[owner_id]
@@ -78,30 +80,44 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		next_active_footprints[owner_id] = active_footprint
 		footprints[owner_id] = active_footprint
 
-		var cone_cells: Array[Vector2i]
-		if last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id] and last_meeple_vision_footprints.has(owner_id):
-			cone_cells = last_meeple_vision_footprints[owner_id]
+		var previous_vision_footprint: Dictionary = last_meeple_vision_footprints.get(owner_id, {})
+		var vision_footprint_unchanged: bool = (
+			last_meeple_signatures.get(owner_id, "") == current_signatures[owner_id]
+			and last_meeple_vision_footprints.has(owner_id)
+		)
+		if vision_footprint_unchanged:
+			# Reuse the owner's exact cell set. Do not traverse it when another
+			# Meeple moves or turns; its contribution to shared discovery is unchanged.
+			next_vision_footprints[owner_id] = previous_vision_footprint
 		else:
 			var vision_build_started := Time.get_ticks_usec()
-			cone_cells = _get_vision_footprint(
+			var cone_cells := _get_vision_footprint(
 				data["position"], data["facing"],
 				float(data["vision_range"]), float(data["vision_angle"])
 			)
 			vision_footprint_build_usec += Time.get_ticks_usec() - vision_build_started
-		next_vision_footprints[owner_id] = cone_cells
-		var cell_processing_started := Time.get_ticks_usec()
-		for cell in cone_cells:
-			vision_cells_visited += 1
-			var cell_id := WorldHexGridScript.cell_id(cell)
-			if vision_discovered_cells.has(cell_id):
-				continue
-			vision_discovered_cells[cell_id] = true
-			newly_discovered_by_vision.append(cell)
-			# Only write to the general registry on the first visual discovery.
-			# Active footprints may already have registered this cell.
-			if registry.call("mark_discovered", cell):
-				registry_discovery_writes += 1
-		vision_cell_processing_usec += Time.get_ticks_usec() - cell_processing_started
+			var cell_processing_started := Time.get_ticks_usec()
+			var next_vision_footprint: Dictionary = {}
+			for cell in cone_cells:
+				vision_cells_considered += 1
+				var cell_id := cell
+				next_vision_footprint[cell_id] = cell
+				# Only cells newly entering this owner's cone can add new shared
+				# discoveries. Cells retained from its previous cone need no work.
+				if previous_vision_footprint.has(cell_id):
+					continue
+				vision_cells_visited += 1
+				if vision_discovered_cells.has(cell_id):
+					vision_cells_already_discovered += 1
+					continue
+				vision_discovered_cells[cell_id] = true
+				newly_discovered_by_vision.append(cell)
+				# Only write to the general registry on the first visual discovery.
+				# Active footprints may already have registered this cell.
+				if registry.call("mark_discovered", cell):
+					registry_discovery_writes += 1
+			next_vision_footprints[owner_id] = next_vision_footprint
+			vision_cell_processing_usec += Time.get_ticks_usec() - cell_processing_started
 
 	# Remove cached footprints for Meeples that left the live population.
 	for previous_owner_id in last_meeple_active_signatures:
@@ -130,7 +146,9 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		"active_registry_reconcile": int(transitions.get("active_reconcile_usec", 0))
 	}
 	transitions["visibility_stage_counts"] = {
+		"vision_cells_considered": vision_cells_considered,
 		"vision_cells_visited": vision_cells_visited,
+		"vision_cells_already_discovered": vision_cells_already_discovered,
 		"newly_vision_discovered": newly_discovered_by_vision.size(),
 		"registry_discovery_writes": registry_discovery_writes
 	}
@@ -146,26 +164,46 @@ func _get_vision_footprint(
 	var result: Array[Vector2i] = []
 	if vision_range <= 0.0 or facing.length_squared() < 0.0001:
 		return result
+
 	var origin := Vector2(world_position.x, world_position.z)
 	var forward := Vector2(facing.x, facing.z).normalized()
 	var center := WorldHexGridScript.world_to_hex(world_position)
-	var axial_radius := int(ceil(vision_range / WorldHexGridScript.HEX_X_STEP_METRES)) + 2
 	var max_distance := vision_range + WorldHexGridScript.HEX_WIDTH_METRES * 0.65
+	var max_distance_squared := max_distance * max_distance
 	var minimum_dot := cos(deg_to_rad(clampf(vision_angle_degrees * 0.5 + 5.0, 0.0, 180.0)))
-	for dq in range(-axial_radius, axial_radius + 1):
-		var minimum_dr := maxi(-axial_radius, -dq - axial_radius)
-		var maximum_dr := mini(axial_radius, -dq + axial_radius)
-		for dr in range(minimum_dr, maximum_dr + 1):
-			var cell := center + Vector2i(dq, dr)
-			var offset := WorldHexGridScript.cell_center(cell) - origin
-			var distance := offset.length()
-			if distance > max_distance:
-				continue
-			if distance > 0.001 and forward.dot(offset / distance) < minimum_dot:
-				continue
-			result.append(cell)
-	return result
+	var minimum_dot_squared := minimum_dot * minimum_dot
+	var x_step := WorldHexGridScript.HEX_X_STEP_METRES
+	var z_step := WorldHexGridScript.HEX_Z_STEP_METRES
+	var center_offset := WorldHexGridScript.cell_center(center) - origin
+	var half_z_step := z_step * 0.5
 
+	# Restrict enumeration to axial columns intersecting the vision circle.
+	# Work in squared distances and unnormalized dot products: this preserves
+	# the same circular/cone boundary without a square root and vector
+	# normalization for every candidate cell.
+	var minimum_column_offset := int(ceil((-max_distance - center_offset.x) / x_step)) - 1
+	var maximum_column_offset := int(floor((max_distance - center_offset.x) / x_step)) + 1
+	for dq in range(minimum_column_offset, maximum_column_offset + 1):
+		var offset_x := center_offset.x + float(dq) * x_step
+		var row_center_offset := center_offset.y + float(dq) * half_z_step
+		var remaining_z_squared := max_distance_squared - offset_x * offset_x
+		var z_extent := sqrt(maxf(remaining_z_squared, 0.0))
+		var minimum_dr := int(ceil((-z_extent - row_center_offset) / z_step)) - 1
+		var maximum_dr := int(floor((z_extent - row_center_offset) / z_step)) + 1
+		for dr in range(minimum_dr, maximum_dr + 1):
+			var offset_z := row_center_offset + float(dr) * z_step
+			var distance_squared := offset_x * offset_x + offset_z * offset_z
+			if distance_squared > max_distance_squared:
+				continue
+			if distance_squared > 0.000001:
+				var dot_product := forward.x * offset_x + forward.y * offset_z
+				if minimum_dot >= 0.0:
+					if dot_product < 0.0 or dot_product * dot_product < minimum_dot_squared * distance_squared:
+						continue
+				elif dot_product < 0.0 and dot_product * dot_product > minimum_dot_squared * distance_squared:
+					continue
+			result.append(center + Vector2i(dq, dr))
+	return result
 
 func get_cell_state(cell: Vector2i) -> String:
 	return str(registry.call("get_cell_state", cell))

@@ -15,7 +15,7 @@ const GOAL_RECIPE_ORDER: Array[String] = [
 	"primitive_campfire"
 ]
 const PARTICIPATION_RADIUS_METRES := 12.0
-const INTERACTION_DISTANCE_METRES := 2.2
+const INTERACTION_DISTANCE_METRES := 1.25
 const DECISION_INTERVAL_SECONDS := 1.5
 const MAX_RECIPE_DEPTH := 8
 
@@ -74,7 +74,9 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 	if depth > MAX_RECIPE_DEPTH:
 		return {"action": "wait", "reason": "dependency_depth_exceeded"}
 	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
-	var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe if registry != null else null
+	var recipe: CraftingRecipe
+	if registry != null:
+		recipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
 	if recipe == null:
 		return {"action": "wait", "reason": "recipe_missing", "recipe_id": recipe_id}
 	if recipe.output != null and recipe.output.output_type == "inventory_item":
@@ -85,7 +87,9 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 		if requirement == null or requirement.requirement_type != "tool":
 			continue
 		var tool_id := requirement.requirement_id
-		var required_count := maxi(1, int(requirement.required_value) if requirement.required_value is int or requirement.required_value is float else 1)
+		var required_count := 1
+		if requirement.required_value is int or requirement.required_value is float:
+			required_count = maxi(1, int(requirement.required_value))
 		if int(profile.inventory.get(tool_id, 0)) >= required_count:
 			continue
 		if int(pooled_inventory.get(tool_id, 0)) > 0:

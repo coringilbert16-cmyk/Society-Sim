@@ -5,6 +5,8 @@ const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_kno
 const MeepleArticulationScript = preload("res://scripts/characters/meeple_articulation.gd")
 const MeepleActionAnimationScript = preload("res://scripts/characters/meeple_action_animation.gd")
 const MeepleMovementControllerScript = preload("res://scripts/characters/meeple_movement_controller.gd")
+const MeepleVisualFactoryScript = preload("res://scripts/characters/meeple_visual_factory.gd")
+const MeepleInteractionControllerScript = preload("res://scripts/characters/meeple_interaction_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -13,8 +15,6 @@ var character_state: CharacterState
 var character_profile: CharacterProfile
 var wander_target := Vector3.ZERO
 var wander_clock := 0.0
-var interaction_clock := 0.0
-var attempted_interactions: Dictionary = {}
 var walk_speed := CharacterProfile.DEFAULT_SPEED_METRES_PER_SECOND
 var meeple_id := 0
 var current_activity: String = ""
@@ -24,7 +24,7 @@ var meeple_model_mesh_count := 0
 var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
-var last_processed_vision_scan: int = -1
+var interaction_controller: Node
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
@@ -62,13 +62,16 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
 	add_child(vision)
+	interaction_controller = MeepleInteractionControllerScript.new()
+	interaction_controller.name = "MeepleInteractionController"
+	add_child(interaction_controller)
+	interaction_controller.call("setup", self, vision, world, character_profile, character_state)
 	_choose_new_target()
 	_record_activity("Entered the world")
 
 
 func _process(delta: float) -> void:
 	character_state.advance_time(delta)
-	interaction_clock = maxf(0.0, interaction_clock - delta)
 	var crafting_in_progress := _sync_active_crafting_job()
 	if crafting_in_progress:
 		set_movement_enabled(false)
@@ -80,7 +83,8 @@ func _process(delta: float) -> void:
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)
-	_record_visible_discoveries()
+	if interaction_controller != null:
+		interaction_controller.call("update", delta)
 	_consider_fire_crafting(delta)
 
 
@@ -270,113 +274,8 @@ func play_action_animation(action: String) -> void:
 		action_animation_controller.call("play", action)
 
 
-func _record_visible_discoveries() -> void:
-	if vision == null or character_profile == null:
-		return
-	var current_scan := int(vision.call("get_scan_count"))
-	if current_scan == last_processed_vision_scan:
-		return
-	last_processed_vision_scan = current_scan
-	var registry := world.get("world_knowledge") as Node
-	if registry == null:
-		return
-
-	var visible_objects: Array[Node3D] = vision.call("get_visible_objects")
-	for object in visible_objects:
-		if is_instance_valid(object):
-			registry.observe_object(character_profile, object)
-
-	if interaction_clock > 0.0:
-		return
-
-	# Hungry meeple are drawn toward fruit-like visual cues; otherwise they
-	# investigate the nearest unfamiliar object they have not experimented on.
-	var target := _find_experiment_target(visible_objects)
-	if target == null:
-		return
-	if global_position.distance_to(target.global_position) > 2.2:
-		wander_target = target.global_position
-		wander_clock = 3.0
-		var observation: Dictionary = target.get_meta("observation_data", {})
-		_record_activity("Investigating " + str(observation.get("visible_form", "an unfamiliar object")))
-		return
-
-	# Each individual tries each method at most once per object instance.
-	if _attempt_experiment(target, registry):
-		interaction_clock = 2.0
-
-
-func _attempt_experiment(object: Node3D, registry: Node) -> bool:
-	var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
-	if object.has_meta("resource_material_id"):
-		var gather_key := instance_id + ":gathering"
-		if attempted_interactions.has(gather_key):
-			return false
-		attempted_interactions[gather_key] = true
-		var material_id := str(object.get_meta("resource_material_id"))
-		var pickup_batch := 1 + int(floor(maxf(0.0, _get_physical_strength() - 1.0)))
-		var gathered: int = registry.attempt_pickup(character_profile, object, pickup_batch)
-		if gathered > 0:
-			play_action_animation("gather")
-			_record_activity("Gathered %d %s" % [gathered, material_id.replace("_", " ")])
-			return true
-		return false
-	var preferred_method := "eating" if character_state.hunger >= 10.0 else "breaking"
-	var alternate_method := "breaking" if preferred_method == "eating" else "eating"
-	var attempts := [preferred_method, alternate_method]
-
-	for method in attempts:
-		var attempt_key: String = instance_id + ":" + method
-		if method == "breaking":
-			attempt_key += ":" + str(object.get_meta("break_stage", "intact"))
-		if attempted_interactions.has(attempt_key):
-			continue
-		attempted_interactions[attempt_key] = true
-		var observation: Dictionary = object.get_meta("observation_data", {})
-		var object_name := str(observation.get("visible_form", "an unfamiliar object"))
-		if method == "eating":
-			play_action_animation("eat")
-			var ate: bool = registry.attempt_eat(character_profile, character_state, object)
-			_record_activity("Ate " + object_name if ate else "Tried eating " + object_name)
-		else:
-			play_action_animation("break")
-			var broke: bool = registry.attempt_break(character_profile, object, _get_physical_strength())
-			_record_activity("Broke " + object_name if broke else "Tried breaking " + object_name)
-		return true
-	return false
-
-
-## Converts the 0–100 Strength rating to the prototype's existing force units.
 func _get_physical_strength() -> float:
 	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE
-
-
-func _find_experiment_target(visible_objects: Array[Node3D]) -> Node3D:
-	var nearest: Node3D
-	var nearest_distance := INF
-	var fruit_candidate: Node3D
-	var fruit_distance := INF
-	for object in visible_objects:
-		if not is_instance_valid(object) or object == self:
-			continue
-		if str(object.get_meta("object_type_id", "")) == "meeple":
-			continue
-		var instance_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
-		var eating_key := instance_id + ":eating"
-		var breaking_key := instance_id + ":breaking:" + str(object.get_meta("break_stage", "intact"))
-		if attempted_interactions.has(eating_key) and attempted_interactions.has(breaking_key):
-			continue
-		var distance := global_position.distance_to(object.global_position)
-		if distance < nearest_distance:
-			nearest = object
-			nearest_distance = distance
-		var observation: Dictionary = object.get_meta("observation_data", {})
-		var visual_hints: Array = observation.get("visual_hints", [])
-		if character_state.hunger >= 10.0 and visual_hints.has("fruit_like") and not attempted_interactions.has(eating_key):
-			if distance < fruit_distance:
-				fruit_candidate = object
-				fruit_distance = distance
-	return fruit_candidate if fruit_candidate != null else nearest
 
 
 func _record_activity(activity: String) -> void:
@@ -420,46 +319,19 @@ func _create_click_target() -> void:
 
 
 func _create_appearance() -> void:
-	const MEEPLE_SCENE_PATH := "res://blender/Meeple/Meeple Base.glb"
-	var visual: Node3D = _load_meeple_glb_directly(MEEPLE_SCENE_PATH)
-	if visual == null and ResourceLoader.exists(MEEPLE_SCENE_PATH):
-		var meeple_scene := load(MEEPLE_SCENE_PATH) as PackedScene
-		if meeple_scene != null:
-			visual = meeple_scene.instantiate() as Node3D
-	if visual != null:
-		meeple_model_mesh_count = _count_renderable_meshes(visual)
-		if meeple_model_mesh_count == 0:
-			push_error("Meeple GLB loaded but contains no MeshInstance3D geometry: %s" % MEEPLE_SCENE_PATH)
-			visual.free()
-			visual = null
+	var visual_factory: RefCounted = MeepleVisualFactoryScript.new()
+	var visual_result: Dictionary = visual_factory.call("create_visual")
+	var visual := visual_result.get("visual") as Node3D
 	if visual == null:
-		meeple_model_source = "fallback"
-		visual = _create_fallback_appearance()
-		if visual == null:
-			push_error("Meeple fallback appearance could not be created.")
-			return
-		meeple_model_mesh_count = _count_renderable_meshes(visual)
-		push_warning("Meeple GLB was not instantiated; using fallback. path=%s exists=%s" % [
-			MEEPLE_SCENE_PATH,
-			str(ResourceLoader.exists(MEEPLE_SCENE_PATH))
-		])
-	else:
-		meeple_model_source = "blender_glb"
-		visual.name = "MeepleVisual"
-		visual.scale = Vector3.ONE * 0.7
-		visual.position = Vector3.ZERO
-
-	# Imported scenes can contain hidden nodes inherited from the source file.
-	# Explicitly enable the complete visual hierarchy before adding it to the world.
-	_force_visual_hierarchy_visible(visual)
-	meeple_model_mesh_count = _count_renderable_meshes(visual)
+		return
+	meeple_model_source = str(visual_result.get("source", "unknown"))
+	meeple_model_mesh_count = int(visual_result.get("mesh_count", 0))
 	meeple_visual = visual
 	add_child(visual)
 
 	# The imported model has named skeleton bones. The fallback is a static
 	# primitive model and intentionally does not create a skeleton controller.
-	var has_skeleton := _find_skeleton(visual) != null
-	if has_skeleton:
+	if bool(visual_result.get("has_skeleton", false)):
 		meeple_articulation = MeepleArticulationScript.new()
 		meeple_articulation.name = "MeepleArticulation"
 		visual.add_child(meeple_articulation)
@@ -471,38 +343,6 @@ func _create_appearance() -> void:
 	movement_controller.name = "MeepleMovementController"
 	add_child(movement_controller)
 	movement_controller.call("setup", self, world, meeple_visual, meeple_articulation, action_animation_controller, walk_speed)
-
-
-func _load_meeple_glb_directly(path: String) -> Node3D:
-	# Load the committed GLB through Godot's runtime glTF parser. This avoids
-	# depending on an editor-generated .godot/imported cache being present.
-	var gltf_document := GLTFDocument.new()
-	var gltf_state := GLTFState.new()
-	var parse_error: Error = gltf_document.append_from_file(path, gltf_state)
-	if parse_error != OK:
-		push_warning("Direct Meeple GLB parsing failed: %s (error %d)" % [path, parse_error])
-		return null
-	var generated_scene := gltf_document.generate_scene(gltf_state)
-	if generated_scene == null:
-		push_warning("Direct Meeple GLB parsing produced no scene: %s" % path)
-		return null
-	return generated_scene as Node3D
-
-
-func _count_renderable_meshes(root: Node) -> int:
-	var count := 0
-	for candidate in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := candidate as MeshInstance3D
-		if mesh_instance != null and mesh_instance.mesh != null:
-			count += 1
-	return count
-
-
-func _force_visual_hierarchy_visible(root: Node) -> void:
-	if root is VisualInstance3D:
-		(root as VisualInstance3D).visible = true
-	for child in root.get_children():
-		_force_visual_hierarchy_visible(child)
 
 
 func get_model_diagnostics() -> Dictionary:
@@ -552,71 +392,3 @@ func _get_mesh_world_bounds(mesh_instance: MeshInstance3D) -> AABB:
 	return world_bounds
 
 
-func _create_fallback_appearance() -> Node3D:
-	var visual := Node3D.new()
-	visual.name = "MeepleVisual"
-
-	var body := MeshInstance3D.new()
-	var body_mesh := CylinderMesh.new()
-	body_mesh.top_radius = 0.34
-	body_mesh.bottom_radius = 0.22
-	body_mesh.height = 1.25
-	body_mesh.radial_segments = 8
-	body.mesh = body_mesh
-	body.position.y = 0.92
-	body.material_override = _material(Color(0.22, 0.48, 0.72))
-	visual.add_child(body)
-
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.43
-	head_mesh.height = 0.78
-	head_mesh.radial_segments = 8
-	head_mesh.rings = 4
-	head.mesh = head_mesh
-	head.position.y = 1.86
-	head.material_override = _material(Color(0.86, 0.68, 0.49))
-	visual.add_child(head)
-
-	for side in [-1.0, 1.0]:
-		var arm := MeshInstance3D.new()
-		var arm_mesh := CylinderMesh.new()
-		arm_mesh.top_radius = 0.11
-		arm_mesh.bottom_radius = 0.13
-		arm_mesh.height = 0.78
-		arm_mesh.radial_segments = 6
-		arm.mesh = arm_mesh
-		arm.position = Vector3(side * 0.43, 1.12, 0.0)
-		arm.rotation.z = side * deg_to_rad(-18.0)
-		arm.material_override = _material(Color(0.86, 0.68, 0.49))
-		visual.add_child(arm)
-
-	for side in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		var eye_mesh := SphereMesh.new()
-		eye_mesh.radius = 0.045
-		eye_mesh.height = 0.09
-		eye_mesh.radial_segments = 6
-		eye_mesh.rings = 3
-		eye.mesh = eye_mesh
-		eye.position = Vector3(side * 0.15, 1.94, -0.365)
-		eye.material_override = _material(Color(0.08, 0.07, 0.06))
-		visual.add_child(eye)
-
-	return visual
-
-
-func _find_skeleton(node: Node) -> Skeleton3D:
-	if node is Skeleton3D:
-		return node
-	for child in node.get_children():
-		var found := _find_skeleton(child)
-		if found != null:
-			return found
-	return null
-
-func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 1.0
-	return material

@@ -2,7 +2,7 @@ extends SceneTree
 
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const GENERATOR = preload("res://scripts/world_terrain_generator.gd")
-const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
+const BUILDER = preload("res://scripts/world_hex_terrain_mesh_builder.gd")
 var failures := 0
 
 

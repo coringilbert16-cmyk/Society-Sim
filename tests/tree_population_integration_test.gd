@@ -195,6 +195,7 @@ func _run_tests() -> void:
 	world.environment_factory = factory
 	world.perception_index = perception_index
 	world.environment_data_cache = cache
+	world.call("_configure_environment_lifecycle")
 	var first_cell_tree_count: int = int(world.call("_discover_trees_in_hex", target_cell))
 	var first_cell_tree_count_again: int = int(world.call("_discover_trees_in_hex", target_cell))
 	var persistent_tree_id := str(cached_records[0]["id"])
@@ -205,7 +206,7 @@ func _run_tests() -> void:
 	)
 	_check(
 		first_cell_tree_count_again == first_cell_tree_count
-		and world.starting_tree_nodes.size() == first_cell_tree_count,
+		and world.persistent_tree_nodes_by_id.size() == first_cell_tree_count,
 		"repeated visual discovery reuses existing tree nodes without duplicates"
 	)
 	var same_tree := world.call("_get_or_create_persistent_tree", cached_records[0]) as Node3D
@@ -230,7 +231,7 @@ func _run_tests() -> void:
 	)
 	_check(
 		first_bush_count_again == first_bush_count
-		and world.starting_berry_bush_nodes.size() == first_bush_count,
+		and world.persistent_berry_bush_nodes_by_id.size() == first_bush_count,
 		"repeated visual discovery reuses existing berry bush nodes without duplicates"
 	)
 	var persistent_bush_nearby: Array[Node3D] = perception_index.get_objects_near(

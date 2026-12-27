@@ -13,6 +13,15 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
+	var diagnostic_overlay := world.get_node_or_null("WorldRuntimeDiagnosticOverlay")
+	if diagnostic_overlay == null:
+		_fail("The world did not create its dedicated runtime diagnostics component.")
+		return
+	var diagnostic_label := diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay/RuntimeDiagnosticText") as Label
+	if diagnostic_label == null:
+		_fail("The dedicated runtime diagnostics component did not create its label.")
+		return
+
 	var meeples := get_nodes_in_group("meeple")
 	if meeples.size() != 5:
 		_fail("Expected 5 Meeples in the live main scene; found %d." % meeples.size())
@@ -153,7 +162,7 @@ func _run() -> void:
 	if not shader_source.contains("varying vec4 vertex_tint;") or not shader_source.contains("vertex_tint = COLOR;") or not shader_source.contains("vertex_tint.rgb"):
 		_fail("Terrain shader must pass mesh vertex colors into the fragment stage.")
 		return
-	var terrain_builder := preload("res://scripts/terrain_prototype_mesh_builder.gd").new()
+	var terrain_builder := preload("res://scripts/world_hex_terrain_mesh_builder.gd").new()
 	var grass_color: Color = terrain_builder.call("_top_color", 1.0, 0.0)
 	if grass_color.g < 0.85 or grass_color.r < 0.65 or grass_color.b > 0.35:
 		_fail("Grass terrain must use a bright yellow-green color.")

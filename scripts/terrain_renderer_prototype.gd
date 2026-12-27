@@ -2,7 +2,7 @@ extends Node3D
 ## Isolated camera-centred terrain streaming prototype with runtime benchmark telemetry.
 
 const GENERATOR = preload("res://scripts/world_terrain_generator.gd")
-const BUILDER = preload("res://scripts/terrain_prototype_mesh_builder.gd")
+const BUILDER = preload("res://scripts/world_hex_terrain_mesh_builder.gd")
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const SEED := 481516
 const CELLS_PER_CHUNK := 48

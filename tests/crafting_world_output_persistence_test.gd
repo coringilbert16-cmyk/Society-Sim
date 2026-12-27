@@ -16,6 +16,7 @@ func _initialize() -> void:
 	var factory: RefCounted = FactoryScript.new()
 	factory.set("world_state_store", state_store)
 	world.set("environment_factory", factory)
+	world.call("_configure_environment_lifecycle")
 	world.call("_setup_crafting")
 
 	var profile: CharacterProfile = ProfileScript.new()

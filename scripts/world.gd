@@ -1,7 +1,6 @@
 extends Node3D
 
 const MeepleScript = preload("res://scripts/meeple.gd")
-const VoxelTerrainScript: Script = preload("res://scripts/voxel_terrain.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
@@ -9,7 +8,9 @@ const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
+const WorldRuntimeDiagnosticOverlayScript = preload("res://scripts/world_runtime_diagnostic_overlay.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
+const WorldEnvironmentLifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
 const WorldPerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
@@ -39,7 +40,6 @@ var crafting_method_registry: RefCounted
 var crafting_job_manager: RefCounted
 var crafting_output_handler_registry: RefCounted
 var world_camera: Camera3D
-var voxel_terrain: Node3D
 var visibility_reconcile_clock := 0.0
 var interest_controller: RefCounted
 var terrain_generator: RefCounted
@@ -54,16 +54,20 @@ var terrain_renderer: Node3D
 var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
-var cell_object_nodes: Dictionary = {}
-var starting_berry_bush_nodes: Array[Node3D] = []
-var starting_tree_nodes: Array[Node3D] = []
-var persistent_tree_nodes_by_id: Dictionary = {}
-var persistent_berry_bush_nodes_by_id: Dictionary = {}
-var persistent_rock_nodes_by_id: Dictionary = {}
+var environment_lifecycle: RefCounted
+var cell_object_nodes: Dictionary:
+	get:
+		return environment_lifecycle.get("cell_object_nodes") if environment_lifecycle != null else {}
+var persistent_tree_nodes_by_id: Dictionary:
+	get:
+		return environment_lifecycle.get("persistent_tree_nodes_by_id") if environment_lifecycle != null else {}
+var persistent_berry_bush_nodes_by_id: Dictionary:
+	get:
+		return environment_lifecycle.get("persistent_berry_bush_nodes_by_id") if environment_lifecycle != null else {}
+var persistent_rock_nodes_by_id: Dictionary:
+	get:
+		return environment_lifecycle.get("persistent_rock_nodes_by_id") if environment_lifecycle != null else {}
 var performance_metrics: Dictionary = {}
-var diagnostic_label: Label
-var runtime_diagnostic_clock := 0.0
-const RUNTIME_DIAGNOSTIC_INTERVAL := 2.0
 
 
 func _ready() -> void:
@@ -78,6 +82,7 @@ func _ready() -> void:
 	add_child(world_state_store)
 	environment_factory = WorldEnvironmentFactoryScript.new()
 	environment_factory.call("configure", world_state_store)
+	_configure_environment_lifecycle()
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
@@ -86,7 +91,31 @@ func _ready() -> void:
 	_create_meeples()
 	_setup_camera()
 	_create_terrain_renderer()
-	_create_runtime_diagnostic_overlay()
+	var diagnostic_overlay := WorldRuntimeDiagnosticOverlayScript.new() as Node
+	diagnostic_overlay.name = "WorldRuntimeDiagnosticOverlay"
+	diagnostic_overlay.call("configure", self)
+	add_child(diagnostic_overlay)
+
+
+func _configure_environment_lifecycle() -> void:
+	environment_lifecycle = WorldEnvironmentLifecycleScript.new()
+	environment_lifecycle.call(
+		"configure",
+		self,
+		environment_data_cache,
+		world_state_store,
+		perception_index,
+		performance_metrics,
+		WORLD_SEED,
+		Callable(self, "_set_hex_terrain"),
+		Callable(self, "get_terrain_height"),
+		Callable(self, "create_environment_object"),
+		Callable(self, "_instantiate_resource_pickup"),
+		Callable(self, "persist_object_state"),
+		Callable(self, "register_dynamic_object"),
+		Callable(self, "clear_vision_references"),
+		Callable(self, "_record_performance_sample")
+	)
 
 
 func _setup_crafting() -> void:
@@ -262,11 +291,6 @@ func _setup_lighting() -> void:
 	add_child(sun)
 
 
-func _create_terrain() -> void:
-	voxel_terrain = VoxelTerrainScript.new() as Node3D
-	voxel_terrain.name = "HexPrismTerrain"
-	add_child(voxel_terrain)
-
 
 func _create_terrain_renderer() -> void:
 	terrain_renderer = WorldTerrainRendererScript.new() as Node3D
@@ -314,7 +338,6 @@ func _process(delta: float) -> void:
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
 	if crafting_job_manager != null:
 		crafting_job_manager.call("advance_all", delta)
-	_update_runtime_diagnostic_overlay()
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
@@ -493,7 +516,6 @@ func _process_streaming_work() -> void:
 	)
 	_record_performance_sample("streaming_scheduler", Time.get_ticks_usec() - schedule_started)
 	performance_metrics["streaming_scheduler_last"] = schedule_result
-	_flush_terrain_render_work()
 
 
 func _process_hex_request(request_data: Dictionary) -> void:
@@ -511,154 +533,32 @@ func _process_hex_request(request_data: Dictionary) -> void:
 
 
 func _activate_hex(cell: Vector2i) -> void:
-	_set_hex_terrain(cell, false)
-	var cell_id := WorldHexGridScript.cell_id(cell)
-	if cell_object_nodes.has(cell_id):
-		return
-	var live_objects: Array[Node3D] = []
-	cell_object_nodes[cell_id] = live_objects
-	var cache_started := Time.get_ticks_usec()
-	var data_result: Dictionary = environment_data_cache.call(
-		"acquire_cell", cell, WORLD_SEED, Callable(self, "get_terrain_height")
-	)
-	_record_performance_sample("stream_cache_acquire", Time.get_ticks_usec() - cache_started)
-	var chunk_coordinates: Array[Vector2i] = data_result["chunk_coordinates"]
-	var activation_records: Array = data_result.get("records", []).duplicate()
-	var creation_started := Time.get_ticks_usec()
-	for record_variant in activation_records:
-		var record: Dictionary = record_variant
-		# Trees are instantiated only by first visual discovery, never merely
-		# because a hex entered the active simulation footprint.
-		if str(record.get("type", "")) == "tree":
-			continue
-		var object := create_environment_object(self, record)
-		if object != null:
-			live_objects.append(object)
-	_record_performance_sample("stream_object_creation", Time.get_ticks_usec() - creation_started)
-	var dynamic_started := Time.get_ticks_usec()
-	var restored_dynamic_count := _restore_dynamic_objects_for_cell(cell, chunk_coordinates, live_objects)
-	_record_performance_sample("stream_dynamic_restore", Time.get_ticks_usec() - dynamic_started)
-	var index_started := Time.get_ticks_usec()
-	_cache_cell_perceivable_objects(cell_id, live_objects)
-	_record_performance_sample("stream_perception_index", Time.get_ticks_usec() - index_started)
-	performance_metrics["stream_last_activation_objects"] = live_objects.size()
-	performance_metrics["stream_last_activation_records"] = activation_records.size()
-	performance_metrics["stream_last_dynamic_restored"] = restored_dynamic_count
+	if environment_lifecycle != null:
+		environment_lifecycle.call("activate_hex", cell)
 
 
 func _get_or_create_persistent_berry_bush(record: Dictionary) -> Node3D:
-	var object_id := str(record.get("id", ""))
-	if object_id.is_empty():
-		return null
-	var existing: Variant = persistent_berry_bush_nodes_by_id.get(object_id)
-	if is_instance_valid(existing):
-		return existing as Node3D
-	var bush := create_environment_object(self, record)
-	if bush == null:
-		return null
-	starting_berry_bush_nodes.append(bush)
-	persistent_berry_bush_nodes_by_id[object_id] = bush
-	if perception_index != null:
-		perception_index.call("track_cell_object", "__persistent_berry_bushes__", bush)
-	return bush
+	return environment_lifecycle.call("get_or_create_persistent_berry_bush", record) as Node3D if environment_lifecycle != null else null
 
 
-## Berry bushes are created only when their hex is first visually discovered.
-## Their nodes remain persistent after the Meeples move away.
 func _discover_berry_bushes_in_hex(cell: Vector2i) -> int:
-	if environment_data_cache == null:
-		return 0
-	var records: Array = environment_data_cache.call(
-		"get_or_generate_berry_bush_records_for_cell",
-		cell,
-		WORLD_SEED,
-		Callable(self, "get_terrain_height")
-	)
-	var created_or_reused := 0
-	for record_variant in records:
-		var record: Dictionary = record_variant
-		if str(record.get("type", "")) != "berry_bush":
-			continue
-		if _get_or_create_persistent_berry_bush(record) != null:
-			created_or_reused += 1
-	return created_or_reused
-
+	return int(environment_lifecycle.call("discover_berry_bushes_in_hex", cell)) if environment_lifecycle != null else 0
 
 
 func _get_or_create_persistent_rock(record: Dictionary) -> Node3D:
-	var object_id := str(record.get("id", ""))
-	if object_id.is_empty():
-		return null
-	var existing: Variant = persistent_rock_nodes_by_id.get(object_id)
-	if is_instance_valid(existing):
-		return existing as Node3D
-	var rock := create_environment_object(self, record)
-	if rock == null:
-		return null
-	persistent_rock_nodes_by_id[object_id] = rock
-	if perception_index != null:
-		perception_index.call("track_cell_object", "__persistent_rocks__", rock)
-	return rock
+	return environment_lifecycle.call("get_or_create_persistent_rock", record) as Node3D if environment_lifecycle != null else null
 
 
-## Rocks are created on first visual discovery and remain world-resident,
-## matching the persistence lifecycle used by berry bushes and trees.
 func _discover_rocks_in_hex(cell: Vector2i) -> int:
-	if environment_data_cache == null:
-		return 0
-	var records: Array = environment_data_cache.call(
-		"get_or_generate_rock_records_for_cell",
-		cell,
-		WORLD_SEED,
-		Callable(self, "get_terrain_height")
-	)
-	var created_or_reused := 0
-	for record_variant in records:
-		var record: Dictionary = record_variant
-		if str(record.get("type", "")) != "rock":
-			continue
-		if _get_or_create_persistent_rock(record) != null:
-			created_or_reused += 1
-	return created_or_reused
+	return int(environment_lifecycle.call("discover_rocks_in_hex", cell)) if environment_lifecycle != null else 0
 
 
 func _get_or_create_persistent_tree(record: Dictionary) -> Node3D:
-	var object_id := str(record.get("id", ""))
-	if object_id.is_empty():
-		return null
-	var existing: Variant = persistent_tree_nodes_by_id.get(object_id)
-	if is_instance_valid(existing):
-		return existing as Node3D
-	var tree := create_environment_object(self, record)
-	if tree == null:
-		return null
-	starting_tree_nodes.append(tree)
-	persistent_tree_nodes_by_id[object_id] = tree
-	# Index each tree once under a permanent owner, never under its streamed hex.
-	if perception_index != null:
-		perception_index.call("track_cell_object", "__persistent_starting_trees__", tree)
-	return tree
+	return environment_lifecycle.call("get_or_create_persistent_tree", record) as Node3D if environment_lifecycle != null else null
 
 
-## First visual discovery creates only the trees assigned to that hex.
-## The persistent record lookup avoids generating unrelated streamed resources.
 func _discover_trees_in_hex(cell: Vector2i) -> int:
-	if environment_data_cache == null:
-		return 0
-	var records: Array = environment_data_cache.call(
-		"get_or_generate_tree_records_for_cell",
-		cell,
-		WORLD_SEED,
-		Callable(self, "get_terrain_height")
-	)
-	var created_or_reused := 0
-	for record_variant in records:
-		var record: Dictionary = record_variant
-		if str(record.get("type", "")) != "tree":
-			continue
-		if _get_or_create_persistent_tree(record) != null:
-			created_or_reused += 1
-	return created_or_reused
+	return int(environment_lifecycle.call("discover_trees_in_hex", cell)) if environment_lifecycle != null else 0
 
 
 func get_environment_cache_diagnostics() -> Dictionary:
@@ -668,81 +568,12 @@ func get_environment_cache_diagnostics() -> Dictionary:
 
 
 func _restore_dynamic_objects_for_cell(cell: Vector2i, chunk_coordinates: Array[Vector2i], live_objects: Array[Node3D]) -> int:
-	var restored_count := 0
-	for chunk_coordinate in chunk_coordinates:
-		var records: Array[Dictionary] = world_state_store.call("get_dynamic_objects_for_chunk", chunk_coordinate)
-		for record in records:
-			var dynamic_position: Vector3 = record.get("position", Vector3.ZERO)
-			if WorldHexGridScript.world_to_hex(dynamic_position) != cell:
-				continue
-			var pickup := _instantiate_resource_pickup(
-				self, str(record["id"]), str(record["material_id"]), dynamic_position
-			)
-			if pickup != null:
-				live_objects.append(pickup)
-				restored_count += 1
-		var persistent_records: Array[Dictionary] = world_state_store.call("get_persistent_world_objects_for_chunk", chunk_coordinate)
-		for persistent_record in persistent_records:
-			var persistent_position: Vector3 = persistent_record.get("position", Vector3.ZERO)
-			if WorldHexGridScript.world_to_hex(persistent_position) != cell:
-				continue
-			var persistent_object := create_environment_object(self, persistent_record)
-			if persistent_object != null:
-				live_objects.append(persistent_object)
-				restored_count += 1
-	return restored_count
+	return int(environment_lifecycle.call("restore_dynamic_objects_for_cell", cell, chunk_coordinates, live_objects)) if environment_lifecycle != null else 0
 
 
 func _remember_hex(cell: Vector2i) -> void:
-	var cell_id := WorldHexGridScript.cell_id(cell)
-	var live_objects: Array = cell_object_nodes.get(cell_id, [])
-	if not live_objects.is_empty():
-		var vision_clear_started := Time.get_ticks_usec()
-		clear_vision_references()
-		_record_performance_sample("stream_vision_clear", Time.get_ticks_usec() - vision_clear_started)
-	var persistence_started := Time.get_ticks_usec()
-	for object_variant in live_objects:
-		# A cell may retain references after another system queues an object for deletion.
-		# Validate the Variant before casting it to a Node3D.
-		if not is_instance_valid(object_variant):
-			continue
-		var object := object_variant as Node3D
-		if object == null:
-			continue
-		if object.is_in_group("resource_pickup"):
-			register_dynamic_object(object)
-		else:
-			persist_object_state(object)
-			# Berry cluster visibility and regrowth timing are stored together on
-			# the bush controller; do not persist its mesh children separately.
-			if not object.has_method("get_harvest_state"):
-				for child in object.find_children("*", "Node3D", true, false):
-					if child is Node3D and child.has_meta("discovery_instance_id"):
-						persist_object_state(child)
-	# World-resident trees are not members of an active cell's disposable
-	# object list. Persist their mutable state when their owning hex deactivates,
-	# but deliberately leave their scene nodes alive and indexed.
-	for tree in starting_tree_nodes:
-		if is_instance_valid(tree) and WorldHexGridScript.world_to_hex(tree.global_position) == cell:
-			persist_object_state(tree)
-	for rock in persistent_rock_nodes_by_id.values():
-		if is_instance_valid(rock) and WorldHexGridScript.world_to_hex(rock.global_position) == cell:
-			persist_object_state(rock)
-	_record_performance_sample("stream_state_persistence", Time.get_ticks_usec() - persistence_started)
-	var cleanup_started := Time.get_ticks_usec()
-	for object_variant in live_objects:
-		if is_instance_valid(object_variant) and object_variant is Node3D:
-			(object_variant as Node3D).queue_free()
-	cell_object_nodes.erase(cell_id)
-	_record_performance_sample("stream_node_cleanup", Time.get_ticks_usec() - cleanup_started)
-	var unindex_started := Time.get_ticks_usec()
-	_unindex_cell_perceivable_objects(cell_id)
-	_record_performance_sample("stream_perception_unindex", Time.get_ticks_usec() - unindex_started)
-	var release_started := Time.get_ticks_usec()
-	environment_data_cache.call("release_cell", cell_id)
-	_record_performance_sample("stream_cache_release", Time.get_ticks_usec() - release_started)
-	_set_hex_terrain(cell, true)
-	performance_metrics["stream_last_deactivation_objects"] = live_objects.size()
+	if environment_lifecycle != null:
+		environment_lifecycle.call("remember_hex", cell)
 
 
 func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
@@ -752,23 +583,22 @@ func _set_hex_terrain(cell: Vector2i, remembered: bool) -> void:
 		terrain_renderer.call("set_cell_state", cell, remembered)
 
 
-func _flush_terrain_render_work() -> void:
-	# The live chunk renderer owns its own bounded camera-centred build queue.
-	# This hook remains for the world streaming scheduler's existing call path.
-	pass
-
 
 ## Return only live objects owned by active hexes, avoiding a scene-wide
 ## group scan. The final distance filter keeps vision work local to its observer.
 
 
 func _unindex_cell_perceivable_objects(cell_id: String) -> void:
-	if perception_index != null:
+	if environment_lifecycle != null:
+		environment_lifecycle.call("unindex_cell_perceivable_objects", cell_id)
+	elif perception_index != null:
 		perception_index.call("unindex_cell", cell_id)
 
 
 func _cache_cell_perceivable_objects(cell_id: String, objects: Array[Node3D]) -> void:
-	if perception_index != null:
+	if environment_lifecycle != null:
+		environment_lifecycle.call("cache_cell_perceivable_objects", cell_id, objects)
+	elif perception_index != null:
 		perception_index.call("cache_cell_objects", cell_id, objects)
 
 
@@ -779,15 +609,8 @@ func get_active_perceivable_objects_near(observer_position: Vector3, max_distanc
 
 
 func _track_cell_object(cell: Vector2i, object: Node3D) -> void:
-	if object == null or not is_instance_valid(object):
-		return
-	var cell_id := WorldHexGridScript.cell_id(cell)
-	if not cell_object_nodes.has(cell_id):
-		cell_object_nodes[cell_id] = []
-	var live_objects: Array = cell_object_nodes[cell_id]
-	live_objects.append(object)
-	if perception_index != null:
-		perception_index.call("track_cell_object", cell_id, object)
+	if environment_lifecycle != null:
+		environment_lifecycle.call("track_cell_object", cell, object)
 
 
 func _instantiate_resource_pickup(parent: Node3D, object_id: String, material_id: String, at: Vector3) -> Node3D:
@@ -830,102 +653,6 @@ func clear_vision_references() -> void:
 		var vision: Node = meeple.get("vision")
 		if vision != null and is_instance_valid(vision) and vision.has_method("clear_visible_objects"):
 			vision.call("clear_visible_objects")
-
-
-func _create_runtime_diagnostic_overlay() -> void:
-	var canvas := CanvasLayer.new()
-	canvas.name = "RuntimeDiagnosticOverlay"
-	canvas.layer = 100
-	add_child(canvas)
-	diagnostic_label = Label.new()
-	diagnostic_label.name = "RuntimeDiagnosticText"
-	diagnostic_label.position = Vector2(16.0, 16.0)
-	diagnostic_label.add_theme_font_size_override("font_size", 18)
-	diagnostic_label.add_theme_color_override("font_color", Color(1.0, 0.2, 1.0))
-	diagnostic_label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	diagnostic_label.add_theme_constant_override("shadow_offset_x", 2)
-	diagnostic_label.add_theme_constant_override("shadow_offset_y", 2)
-	canvas.add_child(diagnostic_label)
-
-
-func _update_runtime_diagnostic_overlay() -> void:
-	if diagnostic_label == null or not is_instance_valid(diagnostic_label):
-		return
-	runtime_diagnostic_clock -= get_process_delta_time()
-	if runtime_diagnostic_clock > 0.0:
-		return
-	runtime_diagnostic_clock = RUNTIME_DIAGNOSTIC_INTERVAL
-
-	var diagnostics := get_performance_diagnostics()
-	var live_meeples := get_tree().get_nodes_in_group("meeple")
-	var perceivable_nodes := get_tree().get_nodes_in_group("perceivable")
-	var first_position := "none"
-	if not live_meeples.is_empty() and is_instance_valid(live_meeples[0]) and live_meeples[0] is Node3D:
-		first_position = str((live_meeples[0] as Node3D).global_position)
-	var camera_state := "missing"
-	if world_camera != null and is_instance_valid(world_camera):
-		camera_state = "current=%s pos=%s" % [str(world_camera.current), str(world_camera.global_position)]
-	var renderer_data: Dictionary = diagnostics.get("terrain_rendering", {})
-	var world_data: Dictionary = get_hex_visibility_diagnostics()
-	var timing_data: Dictionary = diagnostics.get("timings", {})
-	var visibility_data: Dictionary = timing_data.get("visibility_reconciliation", {})
-	var streaming_data: Dictionary = timing_data.get("streaming_work", {})
-	var scheduler_data: Dictionary = diagnostics.get("streaming_scheduler", {})
-	var queue_data: Dictionary = scheduler_data.get("queue_diagnostics", {})
-	var snapshot := "RUNTIME SNAPSHOT t=%.1fs fps=%d nodes=%d meeples=%d perceivable=%d indexed=%d buckets=%d vision_scans=%d candidates=%d slowest_scan_ms=%.2f active_hex_objects=%d cached_chunks=%d chunk_refs=%d terrain_batches=%d renderer_chunks=%d visibility_ms=%.2f streaming_ms=%.2f q_pending=%d q_processed=%d q_pop_ms=%.2f q_priority_ms=%.2f handler_ms=%.2f handler_max_ms=%.2f act_cache_ms=%.2f act_create_ms=%.2f act_dynamic_ms=%.2f act_index_ms=%.2f deact_vision_ms=%.2f deact_persist_ms=%.2f deact_cleanup_ms=%.2f deact_unindex_ms=%.2f deact_release_ms=%.2f last_objects=%d last_dynamic=%d" % [
-		Time.get_ticks_msec() / 1000.0,
-		Engine.get_frames_per_second(),
-		get_tree().get_node_count(),
-		live_meeples.size(),
-		perceivable_nodes.size(),
-		int(diagnostics.get("active_perceivable_objects", 0)),
-		int(diagnostics.get("perceivable_spatial_buckets", 0)),
-		int(diagnostics.get("vision_scans", 0)),
-		int(diagnostics.get("vision_candidate_checks", 0)),
-		float(diagnostics.get("slowest_vision_scan_usec", 0)) / 1000.0,
-		int(world_data.get("live_environment_objects", 0)),
-		int(diagnostics.get("cached_environment_chunks", 0)),
-		int(diagnostics.get("active_environment_chunk_references", 0)),
-		int(diagnostics.get("active_terrain_batches", 0)),
-		int(renderer_data.get("loaded_chunks", 0)),
-		float(visibility_data.get("last_usec", 0)) / 1000.0,
-		float(streaming_data.get("last_usec", 0)) / 1000.0,
-		int(scheduler_data.get("remaining", 0)),
-		int(scheduler_data.get("processed", 0)),
-		float(scheduler_data.get("queue_pop_usec", 0)) / 1000.0,
-		float(queue_data.get("last_priority_insert_usec", 0)) / 1000.0,
-		float(scheduler_data.get("handler_usec", 0)) / 1000.0,
-		float(scheduler_data.get("maximum_handler_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_cache_acquire", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_object_creation", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_dynamic_restore", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_perception_index", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_vision_clear", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_state_persistence", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_node_cleanup", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_perception_unindex", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("stream_cache_release", {}).get("last_usec", 0)) / 1000.0,
-		int(performance_metrics.get("stream_last_activation_objects", 0)) + int(performance_metrics.get("stream_last_deactivation_objects", 0)),
-		int(performance_metrics.get("stream_last_dynamic_restored", 0))
-	]
-	var visibility_stages := "VISIBILITY STAGES cone_build_ms=%.2f cell_process_ms=%.2f active_reconcile_ms=%.2f terrain_state_ms=%.2f trees_ms=%.2f bushes_ms=%.2f rocks_ms=%.2f queue_request_ms=%.2f cells=%d new=%d registry_writes=%d" % [
-		float(performance_metrics.get("visibility_vision_footprint_build", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_vision_cell_processing", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_active_registry_reconcile", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_terrain_state", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_tree_discovery", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_bush_discovery", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_rock_discovery", {}).get("last_usec", 0)) / 1000.0,
-		float(performance_metrics.get("visibility_queue_requests", {}).get("last_usec", 0)) / 1000.0,
-		int(performance_metrics.get("visibility_cells_visited", 0)),
-		int(performance_metrics.get("visibility_new_cells", 0)),
-		int(performance_metrics.get("visibility_registry_writes", 0))
-	]
-	diagnostic_label.text = "%s\n%s\nFirst Meeple: %s\nCamera: %s" % [snapshot, visibility_stages, first_position, camera_state]
-	print(snapshot)
-	print(visibility_stages)
-	var spread: Dictionary = _get_meeple_spread_diagnostics()
-	print("MEEPLE_SPREAD count=%d avg_pair_m=%.2f max_pair_m=%.2f footprint_cells=%d unique_active=%d overlap_pct=%.1f" % [int(spread.get("meeple_count", 0)), float(spread.get("average_pair_distance_m", 0.0)), float(spread.get("maximum_pair_distance_m", 0.0)), int(spread.get("theoretical_footprint_cells", 0)), int(spread.get("unique_active_cells", 0)), float(spread.get("overlap_fraction", 0.0)) * 100.0])
 
 
 func _get_indexed_perceivable_object_count() -> int:

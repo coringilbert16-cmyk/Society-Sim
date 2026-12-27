@@ -18,6 +18,7 @@ class BreakTestWorld:
 
 const WorldKnowledgeScript = preload("res://scripts/characters/world_knowledge.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
+const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
 var failures: Array[String] = []
 
 
@@ -174,6 +175,15 @@ func _run_tests() -> void:
 	_check(bool(knowledge.call("attempt_break", break_profile, break_bush, 1.0)), "a berry bush can be broken after partial harvesting")
 	_check(int(break_world.spawned_by_material.get("berries", 0)) == 8, "breaking a bush drops every one of its eight remaining berries")
 	_check(int(break_world.spawned_by_material.get("sticks", 0)) == 3 and int(break_world.spawned_by_material.get("plant_fiber", 0)) == 5, "breaking a bush still releases its normal stick and fiber yields")
+
+	# The berries produced by that break use the authored berry pile model.
+	var berry_pickup := Node3D.new()
+	berry_pickup.set_script(ResourcePickupScript)
+	berry_pickup.set_meta("resource_material_id", "berries")
+	root.add_child(berry_pickup)
+	await process_frame
+	var berry_model_meshes := berry_pickup.find_children("*", "MeshInstance3D", true, false)
+	_check(not berry_model_meshes.is_empty(), "a dropped berry pickup loads the authored berry_pile.glb model")
 
 	if failures.is_empty():
 		print("BERRY BUSH INTEGRATION TESTS PASSED")

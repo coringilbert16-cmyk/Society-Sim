@@ -7,7 +7,7 @@ const ITEM_CONFIGS := {
 	"stone_spear": {"model_path": "res://blender/stone_spear.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.12, 0.0), "rotation_degrees": Vector3(0.0, 0.0, 0.0), "scale": 0.30, "priority": 95},
 	"stone_hammer": {"model_path": "res://blender/stone_hammer.glb", "hand": "right", "position": Vector3(0.0, -0.25, 0.03), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.32, "priority": 90},
 	"stone_knife": {"model_path": "res://blender/stone_cleaver.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.04), "rotation_degrees": Vector3(0.0, 0.0, 90.0), "scale": 0.28, "priority": 85},
-	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 80},
+	"torch": {"model_path": "res://blender/torch.glb", "hand": "right", "position": Vector3(0.0, -0.18, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 80, "play_animation": true, "loop_animation": true},
 	"woven_basket": {"model_path": "res://blender/woven_basket.glb", "hand": "right", "position": Vector3(0.0, -0.28, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 70},
 	"sleeping_pad": {"model_path": "res://blender/sleeping_pad.glb", "hand": "both", "primary_hand": "right", "position": Vector3(0.0, -0.20, 0.0), "rotation_degrees": Vector3.ZERO, "scale": 0.24, "priority": 65},
 	"rope": {"model_path": "res://blender/rope_bundle.glb", "hand": "left", "position": Vector3(0.0, -0.22, 0.02), "rotation_degrees": Vector3.ZERO, "scale": 0.30, "priority": 60},
@@ -183,9 +183,30 @@ func attach_item(item_id: String) -> bool:
 	model.scale = Vector3.ONE * float(configuration.get("scale", 1.0))
 	model.set_meta("held_item_id", item_id)
 	socket.add_child(model)
+	_configure_item_animation(model, configuration)
 	held_items[item_id] = {"visual": model, "hand": hand}
 	_refresh_primary_item()
 	return true
+
+
+func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
+	if not bool(configuration.get("play_animation", false)):
+		return
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	for candidate in players:
+		var player := candidate as AnimationPlayer
+		if player == null:
+			continue
+		var animations := player.get_animation_list()
+		if animations.is_empty():
+			continue
+		var animation_name := str(animations[0])
+		var animation := player.get_animation(animation_name)
+		if animation != null and bool(configuration.get("loop_animation", false)):
+			animation.loop_mode = Animation.LOOP_LINEAR
+		player.play(animation_name)
+		return
+	push_warning("Meeple handheld item has no playable embedded animation.")
 
 
 func detach_item(item_id: String = "") -> void:

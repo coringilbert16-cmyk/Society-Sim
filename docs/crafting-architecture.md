@@ -8,7 +8,7 @@ Crafting is an independent, data-driven subsystem. Recipe definitions describe w
 
 - `CraftingIngredient`: canonical material ID and required quantity.
 - `CraftingRequirement`: extensible requirement category, key, expected value, and whether it is mandatory.
-- `CraftingOutputDefinition`: output category, stable output ID, quantity, and configuration payload.
+- `CraftingOutputDefinition`: output destination, item category, stable output ID, quantity, and configuration payload.
 - `CraftingRecipe`: stable ID, display information, ingredients, method ID, knowledge key, requirements, work duration, participation mode, output, placement/discovery metadata, and initial-knowledge metadata.
 - `CraftingRecipeRegistry`: validates and stores recipe resources by stable ID. It rejects invalid definitions and duplicate IDs.
 - `CraftingKnowledge`: records recipe knowledge on an individual profile, including acquisition source and timestamp. It keeps recipe knowledge separate from object/language knowledge.
@@ -24,6 +24,28 @@ Crafting is an independent, data-driven subsystem. Recipe definitions describe w
 - `CharacterProfile.known_recipes` / `crafting_experiments`: per-individual recipe-knowledge and experiment-evidence records, retained with the profile Resource.
 
 Recipe assets live in `data/recipes/`. GDScript implementations live in `scripts/crafting/`.
+
+## Primitive crafting expansion
+
+The following nine data-driven recipes extend the primitive campfire. They are registered at world initialization but are not granted as innate knowledge; each Meeple must acquire each recipe individually through the existing learning, observation, teaching, or experimentation pathways.
+
+| Recipe | Ingredients | Required tools (not consumed) | Method ID | Output category |
+|---|---|---|---|---|
+| Stone Hammer | 1 stone, 1 stick, 1 rope | None | `binding` | Tool |
+| Rope | 5 plant fibers | None | `weaving` | Tool |
+| Stone Knife | 1 stone, 1 stick, 1 rope | Stone Hammer | `stone_shaping_binding` | Tool |
+| Stone Axe | 1 stone, 1 stick, 2 ropes | Stone Hammer | `stone_shaping_binding` | Tool |
+| Stone Spear | 1 stone, 1 stick, 1 rope | Stone Hammer | `stone_shaping_binding` | Weapon |
+| Torch | 1 stick, 3 plant fibers | None | `wrapping_ignition` | Lighting |
+| Woven Basket | 12 plant fibers, 4 sticks | None | `weaving_binding` | Tool |
+| Sleeping Pad | 20 plant fibers, 4 sticks, 2 ropes | Stone Knife | `weaving` | Furniture |
+| Lean-to | 25 sticks, 40 plant fibers, 5 ropes, 1 Sleeping Pad | Stone Axe and Stone Hammer | `building_binding_weaving` | Shelter |
+
+Tool requirements are checked against the available inventory of the participating Meeples. They are not ingredient reservations and are not consumed when crafting completes. Cooperative jobs may use tools pooled from their active participants. Recipes without a listed tool have no additional tool requirement.
+
+The Stone Hammer is the foundation for stone shaping. Rope is crafted from plant fibers and is an ingredient in the hammer, knife, axe, spear, and lean-to. The Stone Knife gates the Sleeping Pad; the Sleeping Pad and both the Stone Axe and Stone Hammer gate the Lean-to. The Lean-to is a persistent world-object output and references the authored `res://blender/lean_to_shelter.glb` model. The other primitive outputs are portable inventory items. Output categories classify the item independently of its inventory/world-object destination.
+
+The method IDs represent each recipe's complete named process sequence. They currently use the existing generic elapsed-work method implementation; detailed physical tool behavior and item features remain deferred for later individual design.
 
 ## Primitive campfire reference recipe
 

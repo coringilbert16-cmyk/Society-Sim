@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Society Sim"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/handheld_item_display_test.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 run/max_fps=0
 

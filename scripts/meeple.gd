@@ -88,8 +88,9 @@ func _process(delta: float) -> void:
 	elif _update_fire_rest(delta):
 		pass
 	else:
+		var pursuing_material := crafting_behavior_controller != null and bool(crafting_behavior_controller.get("pursuing_material"))
 		wander_clock -= delta
-		if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
+		if not pursuing_material and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)

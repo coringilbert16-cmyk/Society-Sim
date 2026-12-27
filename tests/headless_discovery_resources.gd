@@ -506,7 +506,7 @@ func _run_tests() -> void:
 	fog_renderer.free()
 
 	# Remembered-state shading is encoded in vertex alpha so texture selection remains unchanged.
-	var mesh_builder = load("res://scripts/terrain_prototype_mesh_builder.gd").new()
+	var mesh_builder = load("res://scripts/world_hex_terrain_mesh_builder.gd").new()
 	var test_cell := Vector2i(0, 0)
 	var test_cells: Array[Vector2i] = [test_cell]
 	var active_mesh: ArrayMesh = mesh_builder.build_chunk(

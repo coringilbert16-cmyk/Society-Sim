@@ -87,6 +87,27 @@ World streaming has dedicated interest and scheduling components. Other periodic
 
 Do not centralize all updates merely for uniformity. First identify the actual loops and measure their cost. Prefer change-driven updates when a source value changes, but preserve visual and simulation timing. Performance changes require focused regression tests and runtime measurements.
 
+### Current update-loop inventory (2026-12-27)
+
+This is a source-level inventory of the active runtime loops and event timers. It records where work currently happens; it is not a performance profile and does not establish that any loop is a bottleneck.
+
+| Owner | Cadence | Current work |
+|---|---|---|
+| `world.gd::_process` | Every frame | Dispatches budgeted streaming work and advances active crafting jobs. Reconciles Meeple visibility every 0.2 seconds. |
+| `meeple.gd::_process` | Every frame per Meeple | Advances character state, crafting-job synchronization, rest/wandering and movement, visible discoveries, and fire-crafting consideration. The movement controller is called from this loop rather than running its own process callback. |
+| `vision.gd::_process` | Every 0.2 seconds per Meeple | Queries nearby active perceivable objects and applies the vision-cone test. |
+| `world_hex_terrain_renderer.gd::_process` | Every frame | Updates terrain illumination shader uniforms, advances incremental chunk construction, and refreshes camera-based streaming every 0.25 seconds. Tree illumination/material traversal runs every 0.2 seconds. |
+| `world_camera_controller.gd::_process` | Every frame | Handles camera movement/rotation input and terrain-clearance correction. |
+| `meeple_selection_controller.gd::_process` | Every frame | Checks the selected Meeple HUD; content is rebuilt only while a selection and visible panel exist. |
+| `meeple_articulation.gd::_process` | Every frame while enabled | Applies skeleton pose rotations only when its dirty flag is set; it is not continuously recomputing poses. |
+| `world_runtime_diagnostic_overlay.gd::_process` | Every frame, with a 2-second refresh gate | Collects and formats the diagnostic snapshot. |
+| `berry_bush.gd` timer | One-shot on harvest/restoration | Schedules regrowth at the stored deadline; no per-frame polling loop. |
+| `meeple_action_animation.gd` | Awaited timers | Sequences action-pose return using 0.38-second and 0.2-second waits; no separate process loop. |
+
+The standalone `terrain_renderer_prototype.gd` has its own per-frame camera/benchmark loop, 0.25-second streaming refresh, 0.5-second HUD refresh, and 30-second benchmark summary. It is isolated to the benchmark scene and is not part of the live game's runtime workload.
+
+**Profiling candidates, not approved optimizations:** the live terrain renderer's per-frame illumination uniform writes; its 0.2-second traversal of illuminated tree nodes and their mesh/material surfaces; per-Meeple vision scans; per-Meeple decision/discovery work; and the per-frame selected-HUD refresh. Measure these under representative five-Meeple sessions before changing cadence, caching, or event scheduling. Preserve current simulation, visibility, and visual response timing unless measurements and regression tests justify a change.
+
 Shared geometry/material resources should be owned by reusable libraries or caches where appropriate. Per-instance mutable state belongs to the instance or world-state record, not to shared resources.
 
 ## Repository conventions

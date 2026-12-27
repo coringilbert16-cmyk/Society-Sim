@@ -142,11 +142,12 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	for tab in ["health", "stats", "activity", "inventory", "equipment"]:
+	var tab_names := PackedStringArray(["health", "stats", "activity", "inventory", "equipment"])
+	for tab_name in tab_names:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab]
+		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab_button.pressed.connect(_change_hud_tab.bind(tab))
+		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
 		tabs.add_child(tab_button)
 	layout.add_child(HSeparator.new())
 	hud_content = Label.new()

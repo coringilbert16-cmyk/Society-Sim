@@ -122,14 +122,38 @@ func _setup_crafting() -> void:
 	crafting_recipe_registry = CraftingRecipeRegistryScript.new()
 	crafting_knowledge = CraftingKnowledgeScript.new()
 	crafting_learning_service = CraftingLearningServiceScript.new()
-	var recipe_paths: Array[String] = ["res://data/recipes/primitive_campfire.tres"]
+	var recipe_paths: Array[String] = [
+		"res://data/recipes/primitive_campfire.tres",
+		"res://data/recipes/rope.tres",
+		"res://data/recipes/stone_hammer.tres",
+		"res://data/recipes/stone_knife.tres",
+		"res://data/recipes/stone_axe.tres",
+		"res://data/recipes/stone_spear.tres",
+		"res://data/recipes/torch.tres",
+		"res://data/recipes/woven_basket.tres",
+		"res://data/recipes/sleeping_pad.tres",
+		"res://data/recipes/lean_to.tres"
+	]
 	var result: Dictionary = crafting_recipe_registry.call("register_recipe_resources", recipe_paths)
 	if not bool(result.get("success", false)):
 		push_error("Crafting recipe registration failed: %s" % str(result.get("errors", [])))
 	crafting_learning_service.call("configure", crafting_recipe_registry, crafting_knowledge)
 	crafting_method_registry = CraftingMethodRegistryScript.new()
-	var fire_making_method: RefCounted = BasicTimedCraftingMethodScript.new()
-	crafting_method_registry.call("register_method", fire_making_method)
+	var method_ids: Array[String] = [
+		"fire_making",
+		"binding",
+		"weaving",
+		"stone_shaping_binding",
+		"wrapping_ignition",
+		"weaving_binding",
+		"building_binding_weaving"
+	]
+	for method_id in method_ids:
+		var method: BasicTimedCraftingMethod = BasicTimedCraftingMethodScript.new()
+		method.method_id = method_id
+		var method_result: Dictionary = crafting_method_registry.call("register_method", method)
+		if not bool(method_result.get("success", false)):
+			push_error("Crafting method registration failed for '%s': %s" % [method_id, str(method_result.get("error", ""))])
 	crafting_output_handler_registry = CraftingOutputHandlerRegistryScript.new()
 	crafting_output_handler_registry.call("register_handler", CraftingInventoryOutputHandlerScript.new())
 	crafting_output_handler_registry.call("register_handler", CraftingWorldObjectOutputHandlerScript.new())

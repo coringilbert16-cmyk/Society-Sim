@@ -24,6 +24,7 @@ script = ExtResource("3_output")
 output_type = "world_object"
 output_id = "campfire"
 quantity = 1
+category = "fire"
 configuration = {
 "initial_state": "ignited"
 }

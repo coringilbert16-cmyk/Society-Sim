@@ -23,6 +23,11 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
 
+## Presentation metadata for portable crafted items, keyed by inventory item ID.
+## Quantity remains in inventory; this stores model/configuration data only.
+@export var inventory_item_metadata: Dictionary = {}
+@export var last_crafted_item_id: String = ""
+
 ## Timestamped activity entries shown in the individual's activity HUD.
 @export var activity_history: Array[Dictionary] = []
 

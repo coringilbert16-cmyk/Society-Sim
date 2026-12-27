@@ -7,6 +7,8 @@ const MeepleActionAnimationScript = preload("res://scripts/characters/meeple_act
 const MeepleMovementControllerScript = preload("res://scripts/characters/meeple_movement_controller.gd")
 const MeepleVisualFactoryScript = preload("res://scripts/characters/meeple_visual_factory.gd")
 const MeepleInteractionControllerScript = preload("res://scripts/characters/meeple_interaction_controller.gd")
+const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
+const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -25,6 +27,9 @@ var meeple_articulation: Node
 var action_animation_controller: Node
 var movement_controller: Node
 var interaction_controller: Node
+var handheld_item_controller: Node
+var handheld_item_sync_clock := 0.0
+var crafting_behavior_controller: Node
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
@@ -58,6 +63,14 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
+	handheld_item_controller = MeepleHandheldItemControllerScript.new()
+	handheld_item_controller.name = "MeepleHandheldItemController"
+	add_child(handheld_item_controller)
+	handheld_item_controller.call("setup", meeple_visual, character_profile, world, self)
+	crafting_behavior_controller = MeepleCraftingBehaviorControllerScript.new()
+	crafting_behavior_controller.name = "MeepleCraftingBehaviorController"
+	add_child(crafting_behavior_controller)
+	crafting_behavior_controller.call("setup", self, world, character_profile, character_state)
 	_create_click_target()
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
@@ -78,14 +91,21 @@ func _process(delta: float) -> void:
 	elif _update_fire_rest(delta):
 		pass
 	else:
+		var pursuing_material := crafting_behavior_controller != null and bool(crafting_behavior_controller.get("pursuing_material"))
 		wander_clock -= delta
-		if wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5:
+		if not pursuing_material and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)
 	if interaction_controller != null:
 		interaction_controller.call("update", delta)
-	_consider_fire_crafting(delta)
+	handheld_item_sync_clock -= delta
+	if handheld_item_sync_clock <= 0.0:
+		handheld_item_sync_clock = 0.25
+		if handheld_item_controller != null:
+			handheld_item_controller.call("sync_inventory")
+	if crafting_behavior_controller != null:
+		crafting_behavior_controller.call("update", delta)
 
 
 func set_movement_enabled(enabled: bool) -> void:
@@ -122,7 +142,11 @@ func _sync_active_crafting_job() -> bool:
 			continue
 		if job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
 			active_crafting_job_id = job.job_id
-			_record_activity("Making a fire")
+			var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+			var recipe: CraftingRecipe
+			if registry != null:
+				recipe = registry.call("get_recipe", job.recipe_id) as CraftingRecipe
+			_record_activity("Crafting " + (recipe.display_name if recipe != null else job.recipe_id.replace("_", " ")))
 			return true
 	return false
 
@@ -158,6 +182,8 @@ func _update_fire_rest(delta: float) -> bool:
 	return false
 
 
+## Compatibility entry point retained for the existing campfire behavior test.
+## Live autonomous recipe selection is owned by MeepleCraftingBehaviorController.
 func _consider_fire_crafting(delta: float) -> void:
 	crafting_decision_clock -= delta
 	if crafting_decision_clock > 0.0 or world == null or character_profile == null:
@@ -272,6 +298,31 @@ func record_crafting_experiment(ingredients: Dictionary, method_id: String, evid
 func play_action_animation(action: String) -> void:
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)
+
+
+func refresh_held_item() -> void:
+	if handheld_item_controller != null:
+		handheld_item_controller.call("sync_inventory", true)
+
+
+func use_held_item(action: String, item_id: String = "") -> Dictionary:
+	if handheld_item_controller == null:
+		return {"success": false, "error": "Held-item controller is unavailable."}
+	var result: Dictionary = handheld_item_controller.call("begin_use", item_id)
+	if bool(result.get("success", false)):
+		play_action_animation(action)
+	return result
+
+
+func finish_using_held_item() -> void:
+	if handheld_item_controller != null:
+		handheld_item_controller.call("end_use")
+
+
+func drop_held_item(item_id: String = "") -> bool:
+	if handheld_item_controller == null:
+		return false
+	return bool(handheld_item_controller.call("drop_held_item", item_id))
 
 
 func _get_physical_strength() -> float:

@@ -64,6 +64,22 @@ func _initialize() -> void:
 	var low_skill_result: Dictionary = evaluator.evaluate(profile, requirement_recipe, {"requirement_values": {"fire_skill": 20}})
 	_check(_has_issue(low_skill_result, "requirement_not_met"), "unsatisfied skill requirement is reported", failures)
 
+	var tool_recipe: CraftingRecipe = recipe.duplicate(true) as CraftingRecipe
+	var hammer_requirement: CraftingRequirement = RequirementScript.new()
+	hammer_requirement.requirement_type = "tool"
+	hammer_requirement.requirement_id = "stone_hammer"
+	hammer_requirement.required_value = 1
+	tool_recipe.requirements.append(hammer_requirement)
+	profile.inventory.erase("stone_hammer")
+	var missing_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe)
+	_check(_has_issue(missing_tool_result, "missing_tool"), "required tool is checked as a separate non-consumable requirement", failures)
+	profile.inventory["stone_hammer"] = 1
+	var available_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe)
+	_check(bool(available_tool_result.get("eligible", false)), "a required tool in the individual's inventory satisfies the tool requirement", failures)
+	var pooled_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe, {"available_tools": {"stone_hammer": 1}})
+	_check(bool(pooled_tool_result.get("eligible", false)), "a tool supplied by the cooperative tool pool satisfies the tool requirement", failures)
+	_check(int(profile.inventory.get("stone_hammer", 0)) == 1, "tool eligibility checks do not consume the required tool", failures)
+
 	var optional_recipe: CraftingRecipe = recipe.duplicate(true) as CraftingRecipe
 	var optional_requirement: CraftingRequirement = RequirementScript.new()
 	optional_requirement.requirement_id = "nearby_helper"

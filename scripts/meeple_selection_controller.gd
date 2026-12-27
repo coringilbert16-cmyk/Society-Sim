@@ -142,11 +142,12 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	for tab in ["health", "stats", "activity", "inventory"]:
+	var tab_names := PackedStringArray(["health", "stats", "activity", "inventory", "equipment"])
+	for tab_name in tab_names:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory"}[tab]
+		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab_button.pressed.connect(_change_hud_tab.bind(tab))
+		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
 		tabs.add_child(tab_button)
 	layout.add_child(HSeparator.new())
 	hud_content = Label.new()
@@ -197,6 +198,8 @@ func _refresh_meeple_hud() -> void:
 	elif active_hud_tab == "inventory":
 		var inventory: Dictionary = profile.get("inventory")
 		hud_content.text = _format_inventory_text(inventory)
+	elif active_hud_tab == "equipment":
+		hud_content.text = _format_equipment_text(selected_meeple, profile)
 	else:
 		var history: Array = profile.get("activity_history")
 		var lines := PackedStringArray(["RECENT ACTIVITY"])
@@ -215,6 +218,43 @@ func _update_selected_hud() -> void:
 	if selected_meeple != null and is_instance_valid(selected_meeple) and hud_panel.visible:
 		_refresh_meeple_hud()
 
+
+
+## Shows physical hand presentation without changing authoritative inventory.
+## Two-handed items appear in both slots; quantities remain inventory counts.
+func _format_equipment_text(meeple: Node3D, profile: Resource) -> String:
+	var lines := PackedStringArray(["EQUIPMENT", ""])
+	var inventory: Dictionary = profile.get("inventory")
+	var controller := meeple.get("handheld_item_controller") as Node
+	var held_items: Dictionary = {}
+	if controller != null:
+		held_items = controller.get("held_items")
+	var left_item := ""
+	var right_item := ""
+	for item_id_variant in held_items:
+		var item_id := str(item_id_variant)
+		var record: Dictionary = held_items[item_id_variant]
+		var hand := str(record.get("hand", ""))
+		if hand == "left" or hand == "both":
+			left_item = item_id
+		if hand == "right" or hand == "both":
+			right_item = item_id
+	lines.append("LEFT HAND")
+	lines.append(_format_equipped_item(left_item, inventory))
+	lines.append("")
+	lines.append("RIGHT HAND")
+	lines.append(_format_equipped_item(right_item, inventory))
+	lines.append("")
+	lines.append("Items shown here remain in inventory.")
+	return "\n".join(lines)
+
+
+func _format_equipped_item(item_id: String, inventory: Dictionary) -> String:
+	if item_id.is_empty():
+		return "Empty"
+	var display_name := item_id.replace("_", " ").capitalize()
+	var quantity := int(inventory.get(item_id, 0))
+	return "%s  (Inventory: %d)" % [display_name, quantity]
 
 
 ## Formats only items stored in the individual's inventory. Large world objects

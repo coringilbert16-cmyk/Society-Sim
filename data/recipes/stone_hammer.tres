@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting/crafting_recipe.gd" id="1_recipe"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_ingredient.gd" id="2_ingredient"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_requirement.gd" id="3_requirement"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_output_definition.gd" id="4_output"]
+
+[sub_resource type="Resource" id="Ingredient_1"]
+script = ExtResource("2_ingredient")
+material_id = "stone"
+quantity = 1
+
+[sub_resource type="Resource" id="Ingredient_2"]
+script = ExtResource("2_ingredient")
+material_id = "sticks"
+quantity = 1
+
+[sub_resource type="Resource" id="Ingredient_3"]
+script = ExtResource("2_ingredient")
+material_id = "rope"
+quantity = 1
+
+[sub_resource type="Resource" id="CraftingOutput"]
+script = ExtResource("4_output")
+output_type = "inventory_item"
+output_id = "stone_hammer"
+quantity = 1
+category = "tool"
+configuration = {"model_path":"res://blender/stone_hammer.glb"}
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "stone_hammer"
+display_name = "Stone Hammer"
+description = "A stone head bound to a stick handle."
+ingredients = Array[ExtResource("2_ingredient")]([SubResource("Ingredient_1"), SubResource("Ingredient_2"), SubResource("Ingredient_3")])
+method_id = "binding"
+required_knowledge_id = "stone_hammer"
+participation_mode = "either"
+output = SubResource("CraftingOutput")
+initially_known_by_all = true
+initial_knowledge_source = "innate"

@@ -132,6 +132,9 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 	var available_pool := _build_group_material_pool(active_ids)
 	var evaluation_context := context.duplicate(true)
 	evaluation_context["available_materials"] = available_pool
+	# Tools are checked against the same pooled inventory but are never reserved
+	# or consumed as recipe ingredients.
+	evaluation_context["available_tools"] = available_pool
 	evaluation_context["participant_count"] = active_ids.size()
 	evaluation_context["supported_method_ids"] = method_registry.call("get_method_ids")
 	if output_handler_registry != null:

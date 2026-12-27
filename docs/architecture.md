@@ -63,9 +63,9 @@ The complete tracked source-tree consumer check resolved the renderer duplicatio
 - `scripts/terrain_renderer_prototype.gd` is loaded only by `scenes/terrain_renderer_prototype.tscn` and its benchmark test; it remains an intentional isolated benchmark.
 - Both renderers use `scripts/world_hex_terrain_mesh_builder.gd`. The builder was renamed from `terrain_prototype_mesh_builder.gd` because it is shared by production and benchmark paths.
 - `scripts/world_terrain_renderer.gd` and `scripts/voxel_terrain.gd` were referenced only by a legacy test block in `tests/headless_discovery_resources.gd`. That test exercised a retired renderer rather than the live renderer and was removed. Dedicated live-renderer and prototype tests remain.
-- The two articulation files have equivalent executable logic after excluding comments and the runtime-only `class_name MeepleArticulation` declaration. The Blender-tree copy is a GDScript file, not a Blender Python script; the repository contains Blender model assets but no evidence that Blender executes this copy. Retain it for now pending confirmation that it is not part of an external/manual authoring workflow.
+- The Blender-folder copy was an unused GDScript duplicate, not a Blender tool. The tracked scenes, scripts, tests, and import settings contained no consumer for it; Blender cannot execute Godot GDScript as a Blender script. Git history shows it was added beside the model assets, then had its `class_name` removed to avoid duplicate Godot global-class registration. The duplicate and its unused `.uid` sidecar have now been removed. `scripts/characters/meeple_articulation.gd` remains the sole runtime implementation and is covered by the articulation integration test.
 
-**Disposition:** one production renderer, one isolated benchmark renderer, and one shared mesh builder remain. The renderer/build-path audit is complete. The articulation-copy workflow audit remains open.
+**Disposition:** one production renderer, one isolated benchmark renderer, one shared mesh builder, and one authoritative runtime articulation script remain. Both duplicate-implementation audits are complete.
 
 ## Terrain renderer status
 
@@ -79,11 +79,7 @@ The former `scripts/world_terrain_renderer.gd` and `scripts/voxel_terrain.gd` pa
 
 Avoid creating a separate script for every action or trivial helper. Keep individual profile/state/experience authoritative and preserve existing behavior and animation contracts.
 
-There are two articulation script files in the repository:
-- `scripts/characters/meeple_articulation.gd` is the runtime script.
-- `blender/Meeple/meeple_articulation.gd` is in the Blender asset workflow tree.
-
-Their overlap is known. The Blender-side copy must be checked for actual tooling consumers before it is removed or replaced with a documented shared source. Do not assume identical-looking files are interchangeable.
+`scripts/characters/meeple_articulation.gd` is the sole authoritative runtime articulation script. A duplicate GDScript file formerly stored beside the Blender model assets was removed after confirming it had no project consumers and was not part of a Blender execution workflow.
 
 ## Update scheduling and performance
 

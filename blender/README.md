@@ -18,4 +18,4 @@ The old `build_voxel_valley.py` and `build_valley.py` scripts are retained as hi
 
 ## Meeple model
 
-The exported Meeple model is loaded by the Godot runtime from `res://blender/Meeple/Meeple Base.glb`. Runtime articulation is implemented in `scripts/characters/meeple_articulation.gd`. A similarly named script exists in this folder and is being reviewed for duplication; do not treat the Blender source tree as the owner of runtime behavior.
+The exported Meeple model is loaded by the Godot runtime from `res://blender/Meeple/Meeple Base.glb`. Runtime articulation is implemented exclusively in `scripts/characters/meeple_articulation.gd`. The Blender folder contains the authored model source and exports; it does not contain a second runtime articulation script.

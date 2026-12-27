@@ -174,6 +174,7 @@ func _update_active_objective() -> void:
 	var target := active_objective.get("target") as Node3D
 	if target == null or not is_instance_valid(target) or target.is_queued_for_deletion():
 		_clear_objective()
+		meeple.call("resume_moving")
 		return
 	var distance := meeple.global_position.distance_to(target.global_position)
 	if distance > FOOD_INTERACTION_DISTANCE:
@@ -193,6 +194,7 @@ func _update_active_objective() -> void:
 		failed_food_targets[str(active_objective.get("target_id", ""))] = true
 		meeple.call("_record_activity", "Could not eat from that food source")
 	_clear_objective()
+	meeple.call("resume_moving")
 
 
 func _update_rest(delta: float) -> void:

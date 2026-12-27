@@ -197,6 +197,55 @@ func _run() -> void:
 	if not is_equal_approx(float(material.get_shader_parameter("vision_brightness")), 1.0):
 		_fail("Terrain shader must receive 100% Meeple vision brightness.")
 		return
+	if not is_equal_approx(float(diagnostics.get("tree_unilluminated_brightness", 1.0)), 0.38):
+		_fail("Trees outside every Meeple's illumination must render at the deeper 38% shade.")
+		return
+
+	var selection_controller := world.get_node_or_null("MeepleSelectionController")
+	if selection_controller == null:
+		_fail("The world has no Meeple selection controller.")
+		return
+	var camera_controller := world.get_node_or_null("WorldCameraController")
+	if camera_controller == null:
+		_fail("The world has no shared camera controller.")
+		return
+	var selected_meeple := meeples[0] as Node3D
+	selection_controller.call("_set_selected_meeple", selected_meeple)
+	if camera_controller.get("follow_target") != selected_meeple:
+		_fail("Selecting a Meeple must lock the shared camera controller onto it.")
+		return
+	var selection_beam := selection_controller.get("selection_beam") as MeshInstance3D
+	var beam_mesh := selection_beam.mesh as CylinderMesh if selection_beam != null else null
+	if beam_mesh == null or beam_mesh.height < 17.9 or selection_beam.position.y < 8.9:
+		_fail("The Meeple selection light cone must extend substantially higher into the sky.")
+		return
+	var camera_rig := camera_controller.get("camera_rig") as Node3D
+	var follow_destination: Vector3 = selected_meeple.global_position + camera_controller.get("follow_offset")
+	var before_follow_distance := camera_rig.global_position.distance_to(follow_destination)
+	camera_controller.call("_process", 0.5)
+	var after_follow_distance := camera_rig.global_position.distance_to(follow_destination)
+	if after_follow_distance >= before_follow_distance:
+		_fail("The shared camera did not move smoothly toward the selected Meeple.")
+		return
+
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	selection_controller.call("_input", escape)
+	if bool(selection_controller.get("selected_meeple") != null):
+		_fail("Escape must clear the active Meeple selection.")
+		return
+	if bool(selection_controller.get("hud_panel").visible):
+		_fail("Escape must close the Meeple information HUD.")
+		return
+	if camera_controller.get("follow_target") != null:
+		_fail("Closing the selected Meeple HUD must release camera tracking.")
+		return
+	var diagnostic_canvas := diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay") as CanvasLayer
+	if diagnostic_canvas == null or diagnostic_canvas.visible:
+		_fail("Escape must close other registered HUD overlays as well.")
+		return
+
 	if renderer.get_node_or_null("MeepleLocator_Meeple_01") != null:
 		_fail("Temporary Meeple locator markers must remain disabled in the live renderer.")
 		return

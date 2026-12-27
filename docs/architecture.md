@@ -136,3 +136,8 @@ The terrain renderer currently uploads Meeple illumination uniforms every frame 
 ### Redundant persistent-node registries removed
 
 The world coordinator previously held both ID-keyed dictionaries and parallel arrays for persistent berry bushes and trees. The arrays duplicated the same node references: the berry-bush array had no readers, and the tree array was used only for deactivation-time persistence. The unused berry-bush array was removed; tree persistence now iterates the authoritative ID-keyed tree registry directly. This removes redundant mutable state without changing object ownership, IDs, creation, discovery, or persistence order.
+
+
+### Runtime diagnostics component
+
+The on-screen runtime snapshot and its two-second refresh loop now live in `scripts/world_runtime_diagnostic_overlay.gd`, a dedicated child component configured by the world at startup. The world retains ownership of the underlying diagnostic queries and performance counters; the overlay is a presentation consumer. This keeps diagnostic UI construction, formatting, and refresh scheduling out of the world composition/streaming coordinator without duplicating the metrics source. The live terrain integration test now checks that the component and label are created.

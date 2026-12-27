@@ -1,0 +1,158 @@
+extends Node3D
+## Manual visual test for primitive crafted items in Meeple hand sockets.
+## Open this scene and press F6. All five Meeples are intentionally stationary.
+
+const MeepleScript = preload("res://scripts/meeple.gd")
+
+const DISPLAY_LAYOUT: Array[Dictionary] = [
+	{
+		"name": "Meeple 1",
+		"inventory": {"rope": 1, "stone_axe": 1},
+		"expected_items": ["rope", "stone_axe"],
+		"label": "Left: Rope     Right: Stone Axe"
+	},
+	{
+		"name": "Meeple 2",
+		"inventory": {"stone_knife": 1, "stone_hammer": 1},
+		"expected_items": ["stone_knife", "stone_hammer"],
+		"label": "Left: Stone Knife     Right: Stone Hammer"
+	},
+	{
+		"name": "Meeple 3",
+		"inventory": {"woven_basket": 1, "torch": 1},
+		"expected_items": ["woven_basket", "torch"],
+		"label": "Left: Woven Basket     Right: Torch"
+	},
+	{
+		"name": "Meeple 4",
+		"inventory": {"stone_spear": 1},
+		"expected_items": ["stone_spear"],
+		"label": "Both hands: Stone Spear"
+	},
+	{
+		"name": "Meeple 5",
+		"inventory": {"sleeping_pad": 1},
+		"expected_items": ["sleeping_pad"],
+		"label": "Both hands: Sleeping Pad"
+	}
+]
+
+const MEEPLE_SPACING := 3.4
+
+
+func _ready() -> void:
+	_create_display_environment()
+	_spawn_display_meeples()
+
+
+func _create_display_environment() -> void:
+	var environment_node := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.12, 0.15, 0.18)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.78, 0.82, 0.88)
+	environment.ambient_light_energy = 0.85
+	environment_node.environment = environment
+	add_child(environment_node)
+
+	var floor := MeshInstance3D.new()
+	floor.name = "DisplayFloor"
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(22.0, 8.0)
+	floor.mesh = floor_mesh
+	floor.position = Vector3(0.0, -0.035, 0.0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.28, 0.32, 0.29)
+	floor_material.roughness = 1.0
+	floor.material_override = floor_material
+	add_child(floor)
+
+	var key_light := DirectionalLight3D.new()
+	key_light.name = "DisplayKeyLight"
+	key_light.rotation_degrees = Vector3(-48.0, -24.0, 0.0)
+	key_light.light_energy = 1.35
+	add_child(key_light)
+
+	var camera := Camera3D.new()
+	camera.name = "DisplayCamera"
+	camera.position = Vector3(0.0, 4.0, 21.0)
+	camera.fov = 38.0
+	camera.look_at(Vector3(0.0, 1.1, 0.0), Vector3.UP)
+	add_child(camera)
+	camera.current = true
+
+	var title := Label3D.new()
+	title.name = "TestTitle"
+	title.text = "HANDHELD ITEM DISPLAY TEST"
+	title.position = Vector3(0.0, 3.8, 0.0)
+	title.font_size = 42
+	title.pixel_size = 0.006
+	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	title.modulate = Color(0.96, 0.97, 0.91)
+	title.outline_size = 8
+	title.outline_modulate = Color(0.08, 0.09, 0.10)
+	add_child(title)
+
+	var note := Label3D.new()
+	note.name = "TestNote"
+	note.text = "Eight handheld craftables shown. Lean-to is a placeable structure."
+	note.position = Vector3(0.0, 3.35, 0.0)
+	note.font_size = 24
+	note.pixel_size = 0.006
+	note.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	note.modulate = Color(0.86, 0.89, 0.88)
+	note.outline_size = 5
+	note.outline_modulate = Color(0.08, 0.09, 0.10)
+	add_child(note)
+
+
+func _spawn_display_meeples() -> void:
+	# A lightweight world stub is sufficient: this scene presents existing
+	# inventory items and deliberately does not run world simulation.
+	var display_world := Node3D.new()
+	display_world.name = "DisplayWorldStub"
+	add_child(display_world)
+
+	var all_slots_filled := true
+	for index in range(DISPLAY_LAYOUT.size()):
+		var layout: Dictionary = DISPLAY_LAYOUT[index]
+		var meeple := MeepleScript.new() as Node3D
+		meeple.name = "DisplayMeeple_%02d" % (index + 1)
+		add_child(meeple)
+		var spawn := Vector3((float(index) - 2.0) * MEEPLE_SPACING, 0.0, 0.0)
+		meeple.call("setup", display_world, spawn, index)
+
+		var profile = meeple.get("character_profile")
+		profile.inventory = (layout["inventory"] as Dictionary).duplicate(true)
+		profile.last_crafted_item_id = ""
+		meeple.call("refresh_held_item")
+		meeple.call("stop_moving")
+		meeple.set_process(false)
+
+		var controller := meeple.get("handheld_item_controller") as Node
+		var actual_items: PackedStringArray = controller.call("get_held_item_ids")
+		actual_items.sort()
+		var expected_items := PackedStringArray(layout["expected_items"])
+		expected_items.sort()
+		var occupied_hands: PackedStringArray = controller.call("get_occupied_hands")
+		if actual_items != expected_items or occupied_hands != PackedStringArray(["left", "right"]):
+			all_slots_filled = false
+			push_error("%s hand setup mismatch. Items=%s hands=%s" % [
+				layout["name"], str(actual_items), str(occupied_hands)
+			])
+
+		var label := Label3D.new()
+		label.name = "ItemLabel_%02d" % (index + 1)
+		label.text = "%s\n%s" % [layout["name"], layout["label"]]
+		label.position = spawn + Vector3(0.0, 2.65, 0.0)
+		label.font_size = 25
+		label.pixel_size = 0.006
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.modulate = Color(0.96, 0.97, 0.91)
+		label.outline_size = 6
+		label.outline_modulate = Color(0.08, 0.09, 0.10)
+		add_child(label)
+
+	if all_slots_filled:
+		print("HANDHELD_ITEM_DISPLAY_TEST_READY: 5 stationary Meeples, all 10 hand slots occupied.")

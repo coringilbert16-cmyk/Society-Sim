@@ -60,3 +60,5 @@ method_id = "building_binding_weaving"
 required_knowledge_id = "lean_to"
 participation_mode = "either"
 output = SubResource("CraftingOutput")
+initially_known_by_all = true
+initial_knowledge_source = "innate"

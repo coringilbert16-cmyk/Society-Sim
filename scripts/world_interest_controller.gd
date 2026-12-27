@@ -186,9 +186,7 @@ func _get_vision_footprint(
 	for dq in range(minimum_column_offset, maximum_column_offset + 1):
 		var offset_x := center_offset.x + float(dq) * x_step
 		var remaining_z_squared := max_distance_squared - offset_x * offset_x
-		if remaining_z_squared < 0.0:
-			continue
-		var z_extent := sqrt(remaining_z_squared)
+		var z_extent := sqrt(maxf(remaining_z_squared, 0.0))
 		var row_center_offset := center_offset.y / z_step + float(dq) * 0.5
 		var minimum_dr := int(ceil(-z_extent / z_step - row_center_offset)) - 1
 		var maximum_dr := int(floor(z_extent / z_step - row_center_offset)) + 1

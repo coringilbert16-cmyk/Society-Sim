@@ -102,6 +102,14 @@ func _run() -> void:
 	_check(is_equal_approx(state.hunger, 35.0), "successful eating reduces hunger by the authored nutrition value", failures)
 	_check(not bool(meeple.is_pursuing_need) and meeple.movement_enabled, "Meeple resumes ordinary movement after completing the food objective", failures)
 
+	var second_berry := Node3D.new()
+	second_berry.set_meta("object_type_id", "berry")
+	second_berry.set_meta("discovery_instance_id", "berry_cluster_2")
+	second_berry.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
+	second_berry.position = Vector3(3.0, 0.0, 0.0)
+	root.add_child(second_berry)
+	vision.visible_objects = [second_berry]
+	profile.knowledge["berry"]["observed_instances"].append("berry_cluster_2")
 	state.hunger = 50.0
 	state.fatigue = 70.0
 	var competing := controller.call("generate_candidates") as Array[Dictionary]

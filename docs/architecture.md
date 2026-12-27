@@ -100,3 +100,34 @@ Use `meeple` terminology consistently in runtime script names, identifiers, and 
 The GitHub Actions workflow at `.github/workflows/headless-tests.yml` imports the project with Godot 4.8 and runs the individual headless test scripts declared there. Coverage includes crafting architecture and lifecycle, knowledge/learning, resource interactions, rock models, terrain rendering, and related world integration.
 
 Headless tests do not validate all live rendering, camera, lighting, long-session performance, or editor-import behavior. Run the live game in Godot for changes affecting those systems. Record measured results rather than assuming that architectural simplification automatically improves performance.
+
+
+## Verified cleanup findings (2026-12-26)
+
+The first source-level pass confirmed the following:
+
+- `scenes/main.tscn` instantiates `scripts/world.gd`; `world.gd` constructs the production `world_hex_terrain_renderer.gd` in its startup path.
+- `scenes/terrain_renderer_prototype.tscn` explicitly instantiates `terrain_renderer_prototype.gd`. The prototype is therefore an intentional standalone benchmark scene, not a second live-world renderer.
+- `world.gd` also contained a legacy `_create_terrain()` path that instantiated `voxel_terrain.gd`, but startup never called it and no other reference to its private field/helper existed in that script. The unused preload, field, and helper have been removed.
+- `_flush_terrain_render_work()` was an empty method called once after each streaming scheduler pass. The live renderer owns and processes its own bounded chunk-build queue, so the no-op call and method have been removed.
+- `world_terrain_renderer.gd` remains in the repository pending a complete consumer/reference inventory. It is not selected by the main scene's production startup path; absence from that one path is not sufficient evidence to delete it.
+- The Blender-tree articulation copy and runtime articulation script are near-duplicates, but their small differences and possible Blender-side consumers have not yet been resolved. Neither copy has been deleted.
+
+### Coordinator responsibility map
+
+`world.gd` currently acts as both composition root and runtime facade. Its functions cluster into these domains:
+
+| Domain | Current responsibilities |
+| --- | --- |
+| Composition/startup | Seed and service setup, lighting, camera, Meeple creation, terrain renderer construction |
+| Crafting facade | Recipe registration, individual knowledge initialization, job lifecycle, learning/experimentation, persistence |
+| Interest and streaming | Meeple footprint reconciliation, activation/deactivation scheduling, frame-budgeted work |
+| Environment lifecycle | Procedural record discovery, tree/bush/rock node creation, dynamic object restoration, persistence and cleanup |
+| Perception | Per-cell object indexing and observer-local queries |
+| Diagnostics | Population, visibility, cache, performance, and runtime overlay reporting |
+
+The largest safe next extraction is the environment lifecycle, but it must preserve the current ordering between state persistence, node cleanup, perception unindexing, cache release, and terrain state changes. This is a dependency-sensitive extraction, not a mechanical file split.
+
+### Measurement guardrail
+
+The terrain renderer currently uploads Meeple illumination uniforms every frame and scans illuminated tree nodes on a 0.2-second cadence. The tree scan also lazily duplicates imported surface materials once per mesh and then updates cached material colors. These are candidates for profiling, not confirmed bottlenecks. No scheduling or rendering behavior has been changed as part of this pass.

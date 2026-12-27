@@ -22,6 +22,11 @@ var priority_calculation_count := 0
 var last_pop_usec := 0
 var last_pop_examined_entries := 0
 var total_stale_entries_skipped := 0
+var total_requests_added := 0
+var total_requests_retargeted := 0
+var total_requests_processed_activations := 0
+var total_requests_processed_deactivations := 0
+var maximum_pending_count := 0
 
 
 func request(cell: Vector2i, active: bool) -> void:
@@ -31,18 +36,21 @@ func request(cell: Vector2i, active: bool) -> void:
 		if bool(existing.get("active", false)) == active:
 			return
 		existing["active"] = active
+		total_requests_retargeted += 1
 		_next_request_version += 1
 		existing["version"] = _next_request_version
 		pending[id] = existing
 		_queue_for_priority(id)
 		return
 
+	total_requests_added += 1
 	_next_request_version += 1
 	pending[id] = {
 		"cell": cell,
 		"active": active,
 		"version": _next_request_version
 	}
+	maximum_pending_count = maxi(maximum_pending_count, pending.size())
 	_queue_for_priority(id)
 
 
@@ -97,8 +105,10 @@ func pop_nearest(meeple_centers: Array[Vector2i]) -> Dictionary:
 			continue
 		pending.erase(id)
 		if bool(request_data.get("active", false)):
+			total_requests_processed_activations += 1
 			_consecutive_activations += 1
 		else:
+			total_requests_processed_deactivations += 1
 			_consecutive_activations = 0
 		if pending.is_empty():
 			_clear_order()
@@ -222,5 +232,10 @@ func get_diagnostics() -> Dictionary:
 		"priority_calculation_count": priority_calculation_count,
 		"last_pop_usec": last_pop_usec,
 		"last_pop_examined_entries": last_pop_examined_entries,
-		"total_stale_entries_skipped": total_stale_entries_skipped
+		"total_stale_entries_skipped": total_stale_entries_skipped,
+		"total_requests_added": total_requests_added,
+		"total_requests_retargeted": total_requests_retargeted,
+		"total_requests_processed_activations": total_requests_processed_activations,
+		"total_requests_processed_deactivations": total_requests_processed_deactivations,
+		"maximum_pending_count": maximum_pending_count
 	}

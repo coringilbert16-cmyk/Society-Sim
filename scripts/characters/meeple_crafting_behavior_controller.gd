@@ -87,14 +87,14 @@ func evaluate_next_action() -> Dictionary:
 			continue
 		if _output_already_exists(recipe, individual_inventory):
 			continue
-		var plan := _resolve_recipe(recipe_id, 1, pooled_inventory, 0)
+		var plan := _resolve_recipe(recipe_id, 1, individual_inventory, 0)
 		if str(plan.get("action", "wait")) in ["craft", "gather"]:
 			plan["goal_recipe_id"] = recipe_id
 			return plan
 	return {"action": "wait", "reason": "no_available_goal"}
 
 
-func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventory: Dictionary, depth: int) -> Dictionary:
+func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inventory: Dictionary, depth: int) -> Dictionary:
 	if depth > MAX_RECIPE_DEPTH:
 		return {"action": "wait", "reason": "dependency_depth_exceeded"}
 	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
@@ -104,7 +104,7 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 	if recipe == null:
 		return {"action": "wait", "reason": "recipe_missing", "recipe_id": recipe_id}
 	if recipe.output != null and recipe.output.output_type == "inventory_item":
-		if int(pooled_inventory.get(recipe.output.output_id, 0)) >= requested_quantity:
+		if int(individual_inventory.get(recipe.output.output_id, 0)) >= requested_quantity:
 			return {"action": "complete", "recipe_id": recipe_id}
 
 	for requirement in recipe.requirements:
@@ -114,23 +114,23 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 		var required_count := 1
 		if requirement.required_value is int or requirement.required_value is float:
 			required_count = maxi(1, int(requirement.required_value))
-		if int(pooled_inventory.get(tool_id, 0)) >= required_count:
+		if int(individual_inventory.get(tool_id, 0)) >= required_count:
 			continue
 		var tool_recipe := _find_recipe_for_output(tool_id)
 		if tool_recipe != null:
-			return _resolve_recipe(tool_recipe.recipe_id, required_count, pooled_inventory, depth + 1)
+			return _resolve_recipe(tool_recipe.recipe_id, required_count, individual_inventory, depth + 1)
 		return {"action": "wait", "reason": "no_recipe_for_required_tool", "tool_id": tool_id}
 
 	for ingredient in recipe.ingredients:
 		if ingredient == null:
 			continue
-		var available := int(pooled_inventory.get(ingredient.material_id, 0))
+		var available := int(individual_inventory.get(ingredient.material_id, 0))
 		var missing := maxi(0, ingredient.quantity - available)
 		if missing <= 0:
 			continue
 		var material_recipe := _find_recipe_for_output(ingredient.material_id)
 		if material_recipe != null and material_recipe.recipe_id != recipe_id:
-			var dependency_plan := _resolve_recipe(material_recipe.recipe_id, missing, pooled_inventory, depth + 1)
+			var dependency_plan := _resolve_recipe(material_recipe.recipe_id, missing, individual_inventory, depth + 1)
 			if str(dependency_plan.get("action", "")) in ["craft", "gather"]:
 				return dependency_plan
 			if str(dependency_plan.get("action", "")) == "delegate":
@@ -162,11 +162,11 @@ func _get_individual_inventory() -> Dictionary:
 			available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))
 	return available
 
-func _output_already_exists(recipe: CraftingRecipe, pooled_inventory: Dictionary) -> bool:
+func _output_already_exists(recipe: CraftingRecipe, individual_inventory: Dictionary) -> bool:
 	if recipe.output == null:
 		return false
 	if recipe.output.output_type == "inventory_item":
-		return int(pooled_inventory.get(recipe.output.output_id, 0)) >= recipe.output.quantity
+		return int(individual_inventory.get(recipe.output.output_id, 0)) >= recipe.output.quantity
 	if recipe.output.output_type == "world_object":
 		if recipe.output.output_id == "campfire" and not get_tree().get_nodes_in_group("campfire").is_empty():
 			return true

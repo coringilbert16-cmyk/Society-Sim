@@ -5,6 +5,10 @@ const VisionScript = preload("res://scripts/characters/vision.gd")
 
 
 func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
 	var root_node := Node3D.new()
 	root.add_child(root_node)
 	var world := Node3D.new()

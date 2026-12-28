@@ -20,7 +20,7 @@ func _initialize() -> void:
 	cooperative_recipe.required_knowledge_id = "cooperative_test_shelter"
 	cooperative_recipe.display_name = "Cooperative Test Shelter"
 	cooperative_recipe.method_id = "basic_timed"
-	cooperative_recipe.work_duration_seconds = 10.0
+	cooperative_recipe.work_duration_seconds = 15.0
 	cooperative_recipe.ingredients = [
 		_make_ingredient("sticks", 5),
 		_make_ingredient("plant_fiber", 3),

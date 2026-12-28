@@ -11,7 +11,7 @@ extends Resource
 @export var required_knowledge_id: String = ""
 @export var requirements: Array[CraftingRequirement] = []
 @export_range(0.0, 86400.0, 0.1) var work_duration_seconds: float = 10.0
-@export_enum("solo", "cooperative", "either") var participation_mode: String = "either"
+@export_enum("solo", "cooperative") var participation_mode: String = "solo"
 @export var output: CraftingOutputDefinition
 @export var placement_requirements: Dictionary = {}
 @export var discovery_data: Dictionary = {}
@@ -29,7 +29,7 @@ func validate_definition() -> PackedStringArray:
 		errors.append("Recipe method_id must not be empty.")
 	if work_duration_seconds < 0.0:
 		errors.append("Recipe work_duration_seconds cannot be negative.")
-	if not ["solo", "cooperative", "either"].has(participation_mode):
+	if not ["solo", "cooperative"].has(participation_mode):
 		errors.append("Recipe participation_mode is invalid.")
 	if ingredients.is_empty():
 		errors.append("Recipe must define at least one ingredient.")

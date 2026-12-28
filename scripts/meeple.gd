@@ -66,6 +66,11 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
+	# Resolve the spawn position immediately so newly created Meeples cannot
+	# begin inside another individual's personal space.
+	if movement_controller != null and is_inside_tree():
+		global_position = movement_controller.call("resolve_separation_position", global_position)
+		global_position.y = world.get_terrain_height(global_position.x, global_position.z)
 	handheld_item_controller = MeepleHandheldItemControllerScript.new()
 	handheld_item_controller.name = "MeepleHandheldItemController"
 	add_child(handheld_item_controller)

@@ -78,6 +78,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
 	add_child(vision)
+	vision.call("configure_schedule", character_profile.character_id)
 	interaction_controller = MeepleInteractionControllerScript.new()
 	interaction_controller.name = "MeepleInteractionController"
 	add_child(interaction_controller)

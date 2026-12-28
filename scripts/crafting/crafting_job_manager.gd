@@ -13,7 +13,6 @@ var _jobs: Dictionary = {}
 var _profiles: Dictionary = {}
 var _reservations_by_profile: Dictionary = {}
 var _next_job_number: int = 1
-const AUTO_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 func configure(
@@ -45,8 +44,6 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 		return {"success": false, "error": "The registered crafting method cannot perform this recipe."}
 
 	var job := _create_job(profile, recipe, context)
-	if bool(context.get("auto_participate", false)):
-		_add_nearby_participants(job, profile, recipe)
 	if recipe.participation_mode == "cooperative":
 		job.transition_to("waiting_for_participants", "Waiting for another Meeple to join")
 		return {"success": true, "job": job, "waiting_for_participants": true}
@@ -56,38 +53,6 @@ func start_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dicti
 		return activation
 	return {"success": true, "job": job, "eligibility": activation.get("eligibility", {})}
 
-
-func _add_nearby_participants(job: CraftingJob, lead_profile: CharacterProfile, recipe: CraftingRecipe) -> void:
-	if job == null or lead_profile == null or recipe == null or world_context == null or not world_context.is_inside_tree():
-		return
-	var lead_position := Vector3.ZERO
-	var found_lead := false
-	for candidate in world_context.get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if candidate.get("character_profile") == lead_profile:
-			lead_position = (candidate as Node3D).global_position
-			found_lead = true
-			break
-	if not found_lead:
-		return
-	for candidate in world_context.get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
-		if candidate_profile == null or candidate_profile == lead_profile:
-			continue
-		if not _profile_knows_recipe(candidate_profile, recipe):
-			continue
-		if (candidate as Node3D).global_position.distance_to(lead_position) > AUTO_PARTICIPATION_RADIUS_METRES:
-			continue
-		var participant_id := _get_profile_id(candidate_profile)
-		if job.participant_ids.has(participant_id):
-			continue
-		job.participant_ids.append(participant_id)
-		job.participant_states[participant_id] = "active"
-		job.contributions[participant_id] = 0.0
-		_profiles[participant_id] = candidate_profile
 
 func _create_job(profile: CharacterProfile, recipe: CraftingRecipe, context: Dictionary = {}) -> CraftingJob:
 	var profile_id := _get_profile_id(profile)
@@ -129,7 +94,8 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 		if not _profile_knows_recipe(participant, recipe):
 			return {"success": false, "error": "Every participant must know the required recipe."}
 
-	var available_pool := _build_group_material_pool(active_ids)
+	var resource_participant_ids := active_ids if job.participation_mode == "cooperative" else [job.profile_id]
+	var available_pool := _build_group_material_pool(resource_participant_ids)
 	var evaluation_context := context.duplicate(true)
 	evaluation_context["available_materials"] = available_pool
 	# Tools are checked against the same pooled inventory but are never reserved
@@ -148,7 +114,7 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 	if method == null or not method.can_perform(lead_profile, recipe, context):
 		return {"success": false, "error": "The registered crafting method cannot perform this recipe.", "eligibility": eligibility}
 
-	var allocations := _allocate_materials(active_ids, recipe)
+	var allocations := _allocate_materials(resource_participant_ids, recipe)
 	if allocations.is_empty() and not recipe.get_ingredient_quantities().is_empty():
 		return {"success": false, "error": "Could not allocate the required materials across participants.", "eligibility": eligibility}
 	job.reserved_materials = recipe.get_ingredient_quantities()
@@ -178,7 +144,7 @@ func join_job(job_id: String, profile: CharacterProfile, context: Dictionary = {
 	if job.state not in ["waiting_for_participants", "waiting_for_resources", "in_progress"]:
 		return {"success": false, "error": "This job is not accepting participants."}
 	var recipe: CraftingRecipe = recipe_registry.call("get_recipe", job.recipe_id) as CraftingRecipe
-	if recipe == null or job.participation_mode == "solo":
+	if recipe == null or job.participation_mode != "cooperative":
 		return {"success": false, "error": "This recipe does not permit additional participants."}
 	var profile_id := _get_profile_id(profile)
 	if job.participant_ids.has(profile_id):

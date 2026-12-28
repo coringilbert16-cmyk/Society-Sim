@@ -60,9 +60,6 @@ func evaluate(
 		"cooperative":
 			if participant_count < 2:
 				_add_issue(failures, "participation_mismatch", "participation", recipe_id, "This recipe requires at least two participants.", true, {"required_mode": "cooperative", "participant_count": participant_count})
-		"either":
-			if participant_count < 1:
-				_add_issue(failures, "participation_mismatch", "participation", recipe_id, "At least one participant is required.", true, {"required_mode": "either", "participant_count": participant_count})
 
 	if context.has("supported_method_ids"):
 		var supported_methods: Variant = context.get("supported_method_ids")

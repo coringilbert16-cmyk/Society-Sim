@@ -14,9 +14,9 @@ const GOAL_RECIPE_ORDER: Array[String] = [
 	"lean_to",
 	"primitive_campfire"
 ]
-const PARTICIPATION_RADIUS_METRES := 12.0
 const INTERACTION_DISTANCE_METRES := 1.25
-const DECISION_INTERVAL_SECONDS := 1.5
+const MIN_DECISION_INTERVAL_SECONDS := 1.35
+const MAX_DECISION_INTERVAL_SECONDS := 1.85
 const MAX_RECIPE_DEPTH := 8
 
 var meeple: Node3D
@@ -24,9 +24,12 @@ var world: Node3D
 var profile: CharacterProfile
 var state: CharacterState
 var decision_clock := 0.0
+var decision_interval_seconds := 1.5
 var last_plan: Dictionary = {}
 var last_failure := ""
 var pursuing_material := false
+var intentionally_idle := false
+var failed_source_attempts: Dictionary = {}
 
 
 func setup(meeple_node: Node3D, world_node: Node3D, character_profile: CharacterProfile, character_state: CharacterState) -> void:
@@ -34,15 +37,27 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 	world = world_node
 	profile = character_profile
 	state = character_state
+	# Crafting decisions are independent per individual. A shared fixed timer
+	# made the whole population gather or start jobs on the same frames.
+	var schedule_rng := RandomNumberGenerator.new()
+	schedule_rng.seed = absi(profile.character_id.hash())
+	decision_interval_seconds = schedule_rng.randf_range(
+		MIN_DECISION_INTERVAL_SECONDS, MAX_DECISION_INTERVAL_SECONDS
+	)
+	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
 
 
 func update(delta: float) -> void:
 	decision_clock -= delta
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
-	decision_clock = DECISION_INTERVAL_SECONDS
+	decision_clock = decision_interval_seconds
+	if meeple.get("is_pursuing_need") == true:
+		pursuing_material = false
+		return
 	if _is_busy():
 		pursuing_material = false
+		intentionally_idle = false
 		return
 	if _has_critical_need():
 		pursuing_material = false
@@ -51,9 +66,13 @@ func update(delta: float) -> void:
 	last_plan = plan.duplicate(true)
 	match str(plan.get("action", "wait")):
 		"craft":
+			intentionally_idle = false
 			_start_crafting(str(plan.get("recipe_id", "")))
 		"gather":
+			intentionally_idle = false
 			_pursue_material(str(plan.get("material_id", "")))
+		_:
+			_enter_idle()
 
 
 ## Public read-only planner entry point, also used by headless tests.
@@ -61,21 +80,21 @@ func evaluate_next_action() -> Dictionary:
 	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
 	if registry == null or profile == null:
 		return {"action": "wait", "reason": "crafting_unavailable"}
-	var pooled_inventory := _get_nearby_inventory()
+	var individual_inventory := _get_individual_inventory()
 	for recipe_id in GOAL_RECIPE_ORDER:
 		var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
 		if recipe == null or not _knows_recipe(recipe):
 			continue
-		if _output_already_exists(recipe, pooled_inventory):
+		if _output_already_exists(recipe, individual_inventory):
 			continue
-		var plan := _resolve_recipe(recipe_id, 1, pooled_inventory, 0)
+		var plan := _resolve_recipe(recipe_id, 1, individual_inventory, 0)
 		if str(plan.get("action", "wait")) in ["craft", "gather"]:
 			plan["goal_recipe_id"] = recipe_id
 			return plan
 	return {"action": "wait", "reason": "no_available_goal"}
 
 
-func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventory: Dictionary, depth: int) -> Dictionary:
+func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inventory: Dictionary, depth: int) -> Dictionary:
 	if depth > MAX_RECIPE_DEPTH:
 		return {"action": "wait", "reason": "dependency_depth_exceeded"}
 	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
@@ -85,7 +104,7 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 	if recipe == null:
 		return {"action": "wait", "reason": "recipe_missing", "recipe_id": recipe_id}
 	if recipe.output != null and recipe.output.output_type == "inventory_item":
-		if int(pooled_inventory.get(recipe.output.output_id, 0)) >= requested_quantity:
+		if int(individual_inventory.get(recipe.output.output_id, 0)) >= requested_quantity:
 			return {"action": "complete", "recipe_id": recipe_id}
 
 	for requirement in recipe.requirements:
@@ -95,23 +114,23 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, pooled_inventor
 		var required_count := 1
 		if requirement.required_value is int or requirement.required_value is float:
 			required_count = maxi(1, int(requirement.required_value))
-		if int(pooled_inventory.get(tool_id, 0)) >= required_count:
+		if int(individual_inventory.get(tool_id, 0)) >= required_count:
 			continue
 		var tool_recipe := _find_recipe_for_output(tool_id)
 		if tool_recipe != null:
-			return _resolve_recipe(tool_recipe.recipe_id, required_count, pooled_inventory, depth + 1)
+			return _resolve_recipe(tool_recipe.recipe_id, required_count, individual_inventory, depth + 1)
 		return {"action": "wait", "reason": "no_recipe_for_required_tool", "tool_id": tool_id}
 
 	for ingredient in recipe.ingredients:
 		if ingredient == null:
 			continue
-		var available := int(pooled_inventory.get(ingredient.material_id, 0))
+		var available := int(individual_inventory.get(ingredient.material_id, 0))
 		var missing := maxi(0, ingredient.quantity - available)
 		if missing <= 0:
 			continue
 		var material_recipe := _find_recipe_for_output(ingredient.material_id)
 		if material_recipe != null and material_recipe.recipe_id != recipe_id:
-			var dependency_plan := _resolve_recipe(material_recipe.recipe_id, missing, pooled_inventory, depth + 1)
+			var dependency_plan := _resolve_recipe(material_recipe.recipe_id, missing, individual_inventory, depth + 1)
 			if str(dependency_plan.get("action", "")) in ["craft", "gather"]:
 				return dependency_plan
 			if str(dependency_plan.get("action", "")) == "delegate":
@@ -132,34 +151,22 @@ func _find_recipe_for_output(output_id: String) -> CraftingRecipe:
 	return null
 
 
-func _get_nearby_inventory() -> Dictionary:
-	var pooled: Dictionary = {}
-	if get_tree() == null:
-		return pooled
+func _get_individual_inventory() -> Dictionary:
+	if profile == null:
+		return {}
+	var available: Dictionary = profile.inventory.duplicate(true)
 	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if meeple.global_position.distance_to((candidate as Node3D).global_position) > PARTICIPATION_RADIUS_METRES:
-			continue
-		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
-		if candidate_profile == null:
-			continue
-		var available := candidate_profile.inventory.duplicate(true)
-		if manager != null:
-			var reserved: Dictionary = manager.call("get_reserved_materials", candidate_profile)
-			for material_id in reserved:
-				available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))
-		for material_id in available:
-			pooled[material_id] = int(pooled.get(material_id, 0)) + maxi(0, int(available[material_id]))
-	return pooled
+	if manager != null:
+		var reserved: Dictionary = manager.call("get_reserved_materials", profile)
+		for material_id in reserved:
+			available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))
+	return available
 
-
-func _output_already_exists(recipe: CraftingRecipe, pooled_inventory: Dictionary) -> bool:
+func _output_already_exists(recipe: CraftingRecipe, individual_inventory: Dictionary) -> bool:
 	if recipe.output == null:
 		return false
 	if recipe.output.output_type == "inventory_item":
-		return int(pooled_inventory.get(recipe.output.output_id, 0)) >= recipe.output.quantity
+		return int(individual_inventory.get(recipe.output.output_id, 0)) >= recipe.output.quantity
 	if recipe.output.output_type == "world_object":
 		if recipe.output.output_id == "campfire" and not get_tree().get_nodes_in_group("campfire").is_empty():
 			return true
@@ -187,14 +194,21 @@ func _has_critical_need() -> bool:
 	return state.hunger >= 90.0 or state.thirst >= 90.0 or state.fatigue >= 90.0
 
 
+func _enter_idle() -> void:
+	pursuing_material = false
+	# Idle means no crafting objective is currently feasible. It does not
+	# disable low-priority exploration; need objectives can still take control.
+	intentionally_idle = true
+
+
 func _start_crafting(recipe_id: String) -> void:
-	if recipe_id.is_empty() or _recipe_is_active(recipe_id):
-		pursuing_material = false
+	if recipe_id.is_empty():
+		_enter_idle()
 		return
 	if not meeple.has_method("request_crafting_job"):
+		_enter_idle()
 		return
 	var result: Dictionary = meeple.call("request_crafting_job", recipe_id, {
-		"auto_participate": true,
 		"placement": {"position": meeple.global_position}
 	})
 	if not bool(result.get("success", false)):
@@ -202,6 +216,7 @@ func _start_crafting(recipe_id: String) -> void:
 		if failure != last_failure:
 			last_failure = failure
 			push_warning("%s could not start %s: %s" % [profile.character_id, recipe_id, failure])
+		_enter_idle()
 		return
 	last_failure = ""
 	var job: CraftingJob = result.get("job") as CraftingJob
@@ -213,51 +228,61 @@ func _start_crafting(recipe_id: String) -> void:
 		meeple.call("_record_activity", "Crafting " + label)
 
 
-func _recipe_is_active(recipe_id: String) -> bool:
-	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
-	if manager == null:
-		return false
-	for job_id in manager.call("get_active_job_ids"):
-		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
-		if job != null and job.recipe_id == recipe_id:
-			return true
-	return false
-
-
 func _pursue_material(material_id: String) -> void:
 	if material_id.is_empty() or get_tree() == null:
+		_enter_idle()
 		return
 	var target := _find_material_source(material_id)
 	if target == null:
-		pursuing_material = false
+		_enter_idle()
 		return
 	var distance := meeple.global_position.distance_to(target.global_position)
 	if distance > INTERACTION_DISTANCE_METRES:
 		pursuing_material = true
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
-		meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
-		meeple.call("_record_activity", "Gathering " + material_id.replace("_", " "))
+		meeple.set("wander_clock", decision_interval_seconds + 0.5)
 		return
 	pursuing_material = false
 	meeple.call("stop_moving")
 	var knowledge: Node = world.get("world_knowledge") as Node
 	if knowledge == null:
-		meeple.call("resume_moving")
+		_enter_idle()
 		return
+	var attempt_key := _source_attempt_key(target, material_id)
+	if failed_source_attempts.has(attempt_key):
+		_enter_idle()
+		return
+	var success := false
 	if target.is_in_group("resource_pickup"):
 		var gathered := int(knowledge.call("attempt_pickup", profile, target, 1 + int(floor(maxf(0.0, float(profile.get_strength()) / 25.0 - 1.0)))))
-		if gathered > 0:
+		success = gathered > 0
+		if success:
 			meeple.call("refresh_held_item")
 			meeple.call("play_action_animation", "gather")
 			meeple.call("_record_activity", "Gathered %d %s" % [gathered, material_id.replace("_", " ")])
 	else:
 		knowledge.call("observe_object", profile, target)
 		var strength := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
-		if bool(knowledge.call("attempt_break", profile, target, strength)):
+		success = bool(knowledge.call("attempt_break", profile, target, strength))
+		if success:
 			meeple.call("play_action_animation", "break")
 			meeple.call("_record_activity", "Gathered raw materials from the environment")
+	if not success:
+		failed_source_attempts[attempt_key] = {
+			"reason": "pickup_rejected" if target.is_in_group("resource_pickup") else "break_rejected",
+			"source_instance_id": str(target.get_meta("discovery_instance_id", target.get_instance_id())),
+			"material_id": material_id
+		}
 	meeple.call("resume_moving")
+
+
+func _source_attempt_key(source: Node3D, material_id: String) -> String:
+	var instance_id := str(source.get_meta("discovery_instance_id", source.get_instance_id()))
+	var stage := str(source.get_meta("break_stage", "intact"))
+	var resistance := float(source.get_meta("break_resistance", 0.0))
+	var strength := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
+	return "%s:%s:%s:%.3f:%.3f" % [instance_id, material_id, stage, resistance, strength]
 
 
 func _find_material_source(material_id: String) -> Node3D:
@@ -267,6 +292,8 @@ func _find_material_source(material_id: String) -> Node3D:
 		if not candidate is Node3D or not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
 			continue
 		if str(candidate.get_meta("resource_material_id", "")) != material_id:
+			continue
+		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue
 		var distance := meeple.global_position.distance_to((candidate as Node3D).global_position)
 		if distance < nearest_distance:
@@ -280,15 +307,23 @@ func _find_material_source(material_id: String) -> Node3D:
 		if candidate == meeple or candidate.is_in_group("resource_pickup"):
 			continue
 		var yields: Dictionary = candidate.get_meta("break_yields", {})
-		if not yields.has(material_id):
-			continue
 		var type_id := str(candidate.get_meta("object_type_id", ""))
+		var is_knockdown_target := type_id == "tree" and str(candidate.get_meta("break_stage", "intact")) == "standing_tree"
+		if not is_knockdown_target and int(yields.get(material_id, 0)) <= 0:
+			continue
 		if material_id == "stone" and (type_id != "rock" or not bool(candidate.get_meta("inventory_eligible", false))):
 			continue
 		if material_id in ["sticks", "plant_fiber"] and type_id != "berry_bush":
 			continue
 		if material_id not in ["stone", "sticks", "plant_fiber"]:
 			continue
+		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
+			continue
+		if is_knockdown_target:
+			var required_force := float(candidate.get_meta("break_resistance", 0.0))
+			var applied_force := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
+			if applied_force < required_force:
+				continue
 		var distance := meeple.global_position.distance_to((candidate as Node3D).global_position)
 		if distance < nearest_distance:
 			nearest = candidate as Node3D

@@ -6,18 +6,33 @@ const KnowledgeScript = preload("res://scripts/crafting/crafting_knowledge.gd")
 const EvaluatorScript = preload("res://scripts/crafting/crafting_eligibility_evaluator.gd")
 const MethodRegistryScript = preload("res://scripts/crafting/crafting_method_registry.gd")
 const BasicMethodScript = preload("res://scripts/crafting/basic_timed_crafting_method.gd")
+const IngredientScript = preload("res://scripts/crafting/crafting_ingredient.gd")
 const JobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
 
 
 func _initialize() -> void:
 	var failures: Array[String] = []
 	var recipe_registry: CraftingRecipeRegistry = RecipeRegistryScript.new()
-	var load_result: Dictionary = recipe_registry.register_recipe_resources(["res://data/recipes/primitive_campfire.tres"])
-	_check(bool(load_result.get("success", false)), "campfire recipe loads for cooperative participation tests", failures)
-	var cooperative_recipe: CraftingRecipe = recipe_registry.get_recipe("primitive_campfire").duplicate(true) as CraftingRecipe
-	cooperative_recipe.participation_mode = "cooperative"
+	var source_recipe: CraftingRecipe = load("res://data/recipes/lean_to.tres") as CraftingRecipe
+	_check(source_recipe != null and source_recipe.participation_mode == "cooperative", "lean-to is explicitly marked as cooperative", failures)
+	var cooperative_recipe: CraftingRecipe = source_recipe.duplicate(true) as CraftingRecipe
+	cooperative_recipe.recipe_id = "cooperative_test_shelter"
+	cooperative_recipe.required_knowledge_id = "cooperative_test_shelter"
+	cooperative_recipe.display_name = "Cooperative Test Shelter"
+	cooperative_recipe.method_id = "basic_timed"
+	cooperative_recipe.work_duration_seconds = 15.0
+	cooperative_recipe.ingredients = [
+		_make_ingredient("sticks", 5),
+		_make_ingredient("plant_fiber", 3),
+		_make_ingredient("stone", 2)
+	]
+	cooperative_recipe.requirements.clear()
+	var registration: Dictionary = recipe_registry.register_recipe(cooperative_recipe)
+	_check(bool(registration.get("success", false)), "explicit cooperative test recipe registers", failures)
 	var methods: CraftingMethodRegistry = MethodRegistryScript.new()
-	methods.register_method(BasicMethodScript.new())
+	var basic_method: BasicTimedCraftingMethod = BasicMethodScript.new()
+	basic_method.method_id = "basic_timed"
+	methods.register_method(basic_method)
 	var manager: CraftingJobManager = JobManagerScript.new()
 	manager.configure(recipe_registry, EvaluatorScript.new(), methods)
 	var knowledge: CraftingKnowledge = KnowledgeScript.new()
@@ -25,16 +40,20 @@ func _initialize() -> void:
 	var first: CharacterProfile = ProfileScript.new()
 	first.character_id = "cooperative_meeple_a"
 	first.inventory = {"sticks": 3, "plant_fiber": 1, "stone": 2}
-	knowledge.grant_recipe(first, "primitive_campfire", "innate")
+	knowledge.grant_recipe(first, "cooperative_test_shelter", "innate")
 	var second: CharacterProfile = ProfileScript.new()
 	second.character_id = "cooperative_meeple_b"
 	second.inventory = {"sticks": 2, "plant_fiber": 2}
-	knowledge.grant_recipe(second, "primitive_campfire", "innate")
+	knowledge.grant_recipe(second, "cooperative_test_shelter", "innate")
 
 	var started: Dictionary = manager.start_job(first, cooperative_recipe)
 	_check(bool(started.get("success", false)), "cooperative-only recipe can be proposed by one Meeple", failures)
 	var job: CraftingJob = started.get("job") as CraftingJob
-	_check(job != null and job.state == "waiting_for_participants", "cooperative job waits for a second participant", failures)
+	if job == null:
+		push_error("Cooperative proposal failed: %s" % str(started.get("error", "Unknown error")))
+		quit(1)
+		return
+	_check(job.state == "waiting_for_participants", "cooperative job waits for a second participant", failures)
 	_check(manager.get_reserved_materials(first).is_empty(), "waiting cooperative job does not reserve resources prematurely", failures)
 
 	var joined: Dictionary = manager.join_job(job.job_id, second)
@@ -83,10 +102,13 @@ func _initialize() -> void:
 	var unavailable_profile: CharacterProfile = ProfileScript.new()
 	unavailable_profile.character_id = "cooperative_meeple_c"
 	unavailable_profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
-	knowledge.grant_recipe(unavailable_profile, "primitive_campfire", "innate")
+	knowledge.grant_recipe(unavailable_profile, "cooperative_test_shelter", "innate")
 	var waiting_start: Dictionary = manager.start_job(unavailable_profile, cooperative_recipe)
 	var waiting_job: CraftingJob = waiting_start.get("job") as CraftingJob
-	_check(manager.interrupt_participant(waiting_job.job_id, unavailable_profile.character_id), "participant can be marked unavailable", failures)
+	_check(waiting_job != null, "a second cooperative proposal can be created", failures)
+	if waiting_job != null:
+		_check(manager.interrupt_participant(waiting_job.job_id, unavailable_profile.character_id), "participant can be marked unavailable", failures)
+		_check(not bool(manager.try_start_waiting_job(waiting_job.job_id).get("success", true)), "cooperative job cannot start with only one active participant", failures)
 	_check(not bool(manager.try_start_waiting_job(waiting_job.job_id).get("success", true)), "cooperative job cannot start with only one active participant", failures)
 
 	if failures.is_empty():
@@ -96,6 +118,13 @@ func _initialize() -> void:
 		for failure in failures:
 			push_error(failure)
 		push_error("%d cooperative participation test(s) failed." % failures.size())
+
+
+func _make_ingredient(material_id: String, quantity: int) -> CraftingIngredient:
+	var ingredient: CraftingIngredient = IngredientScript.new()
+	ingredient.material_id = material_id
+	ingredient.quantity = quantity
+	return ingredient
 
 
 func _check(condition: bool, message: String, failures: Array[String]) -> void:

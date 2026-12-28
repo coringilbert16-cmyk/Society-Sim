@@ -64,6 +64,7 @@ class FakeKnowledge:
 	extends Node
 
 	var world: Node3D
+	var break_attempts := 0
 
 	func attempt_pickup(profile: CharacterProfile, object: Node3D, _maximum_items: int) -> int:
 		var material_id := str(object.get_meta("resource_material_id", ""))
@@ -77,6 +78,9 @@ class FakeKnowledge:
 		return {}
 
 	func attempt_break(_profile: CharacterProfile, object: Node3D, _strength: float) -> bool:
+		break_attempts += 1
+		if bool(object.get_meta("cannot_break", false)):
+			return false
 		var yields: Dictionary = object.get_meta("break_yields", {})
 		if world == null or yields.is_empty():
 			return false
@@ -133,6 +137,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var initial_state := CharacterState.new()
+	_check(is_equal_approx(initial_state.hunger, 50.0), "new Meeple state starts at 50 hunger", failures)
 	var world := FakeWorld.new()
 	root.add_child(world)
 	world.configure()
@@ -157,6 +163,28 @@ func _run() -> void:
 	var controller: Node = ControllerScript.new()
 	fake_meeple.add_child(controller)
 	controller.call("setup", fake_meeple, world, profile, CharacterState.new())
+
+	var second_profile: CharacterProfile = ProfileScript.new()
+	second_profile.character_id = "autonomous_crafter_second"
+	var second_meeple := FakeMeeple.new()
+	second_meeple.world = world
+	second_meeple.character_profile = second_profile
+	second_meeple.add_to_group("meeple")
+	world.add_child(second_meeple)
+	var second_controller: Node = ControllerScript.new()
+	second_meeple.add_child(second_controller)
+	second_controller.call("setup", second_meeple, world, second_profile, CharacterState.new())
+	var schedules_differ := (
+		not is_equal_approx(float(controller.get("decision_interval_seconds")), float(second_controller.get("decision_interval_seconds")))
+		or not is_equal_approx(float(controller.get("decision_clock")), float(second_controller.get("decision_clock")))
+	)
+	_check(schedules_differ, "autonomous crafting decisions use independently staggered per-Meeple schedules", failures)
+	_check(
+		float(controller.get("decision_clock")) >= 0.0
+		and float(controller.get("decision_clock")) <= float(controller.get("decision_interval_seconds")),
+		"crafting decision phase begins within its individual interval",
+		failures
+	)
 
 	var resource_bush := Node3D.new()
 	resource_bush.set_meta("object_type_id", "berry_bush")
@@ -186,6 +214,21 @@ func _run() -> void:
 	_check(profile.inventory_item_metadata.has("torch"), "crafted output retains its authored visual metadata for hand presentation", failures)
 	_check(profile.last_crafted_item_id == "torch", "crafted output is marked as the preferred item for visible hand presentation", failures)
 
+	for pickup in world.get_tree().get_nodes_in_group("resource_pickup"):
+		pickup.queue_free()
+	await process_frame
+	var failed_source := Node3D.new()
+	failed_source.set_meta("object_type_id", "berry_bush")
+	failed_source.set_meta("break_yields", {"sticks": 3})
+	failed_source.set_meta("cannot_break", true)
+	failed_source.add_to_group("perceivable")
+	world.add_child(failed_source)
+	knowledge.break_attempts = 0
+	controller.call("_pursue_material", "sticks")
+	controller.call("_pursue_material", "sticks")
+	_check(knowledge.break_attempts == 1, "a failed source interaction is not retried while its conditions remain unchanged", failures)
+	_check(bool(controller.get("intentionally_idle")), "Meeple enters intentional idle when no eligible source remains", failures)
+
 	var dependency_pool := {"stone": 1, "sticks": 1, "plant_fiber": 5}
 	var rope_plan: Dictionary = controller.call("_resolve_recipe", "stone_hammer", 1, dependency_pool, 0)
 	_check(rope_plan.get("action", "") == "craft" and rope_plan.get("recipe_id", "") == "rope", "planner resolves a missing rope ingredient through its prerequisite recipe", failures)
@@ -194,7 +237,7 @@ func _run() -> void:
 	_check(hammer_plan.get("action", "") == "craft" and hammer_plan.get("recipe_id", "") == "stone_hammer", "planner resolves non-consumable tool requirements through their crafting recipe", failures)
 	var shared_tool_pool := {"stone": 1, "sticks": 1, "rope": 1, "stone_hammer": 1}
 	var shared_tool_plan: Dictionary = controller.call("_resolve_recipe", "stone_knife", 1, shared_tool_pool, 0)
-	_check(shared_tool_plan.get("action", "") == "craft" and shared_tool_plan.get("recipe_id", "") == "stone_knife", "planner accepts a non-consumable tool held by a nearby cooperative participant", failures)
+	_check(shared_tool_plan.get("action", "") == "craft" and shared_tool_plan.get("recipe_id", "") == "stone_knife", "planner uses only its individual inventory for tool checks", failures)
 
 	world.queue_free()
 	await process_frame

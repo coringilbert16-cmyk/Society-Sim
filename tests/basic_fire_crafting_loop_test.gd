@@ -21,7 +21,7 @@ func _run_test() -> void:
 
 	var first_profile: CharacterProfile = ProfileScript.new()
 	first_profile.character_id = "fire_loop_first"
-	first_profile.inventory = {"sticks": 3, "plant_fiber": 1}
+	first_profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2}
 	var second_profile: CharacterProfile = ProfileScript.new()
 	second_profile.character_id = "fire_loop_second"
 	second_profile.inventory = {"sticks": 2, "plant_fiber": 2, "stone": 2}
@@ -34,20 +34,21 @@ func _run_test() -> void:
 
 	var manager: RefCounted = world.get("crafting_job_manager")
 	var active_ids: PackedStringArray = manager.call("get_active_job_ids")
-	_check(active_ids.size() == 1, "nearby Meeples autonomously start one campfire job when their pooled materials are sufficient", failures)
+	_check(active_ids.size() == 1, "a Meeple starts a solo campfire job when its own materials are sufficient", failures)
 	var job: CraftingJob = manager.call("get_job", str(active_ids[0])) as CraftingJob if not active_ids.is_empty() else null
 	_check(job != null and job.state == "in_progress", "the autonomous campfire job enters progress", failures)
-	_check(job != null and job.participant_ids.size() == 2, "both nearby Meeples participate in the shared campfire", failures)
+	_check(job != null and job.participant_ids.size() == 1 and job.participant_ids[0] == first_profile.character_id, "only the requesting Meeple participates in the solo campfire", failures)
 
 	if job != null:
 		var partial_results: Array[Dictionary] = manager.call("advance_all", 1.0)
 		_check(not partial_results.is_empty() and not bool(partial_results[0].get("completed", true)), "campfire construction remains in progress after one second", failures)
-		_check(job.state == "in_progress" and is_equal_approx(job.progress_seconds, 2.0), "construction progress accumulates over elapsed time instead of completing instantly", failures)
+		_check(job.state == "in_progress" and is_equal_approx(job.progress_seconds, 1.0), "solo construction progress accumulates at one work-second per elapsed second", failures)
 		_check(world.get_tree().get_nodes_in_group("campfire").is_empty(), "no lit campfire appears before construction finishes", failures)
-		var results: Array[Dictionary] = manager.call("advance_all", 7.0)
-		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the shared job completes only after several seconds of work", failures)
+		var remaining_work := maxf(0.0, job.required_duration_seconds - job.progress_seconds)
+		var results: Array[Dictionary] = manager.call("advance_all", remaining_work)
+		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the solo job completes only after its full required work duration", failures)
 		_check(job.state == "completed", "campfire crafting reaches the completed state", failures)
-		_check(first_profile.inventory.is_empty() and second_profile.inventory.is_empty(), "the pooled recipe materials are consumed only on completion", failures)
+		_check(first_profile.inventory.is_empty() and second_profile.inventory == {"sticks": 2, "plant_fiber": 2, "stone": 2}, "only the requesting Meeple’s recipe materials are consumed on completion", failures)
 		var output_id := str(job.output_result.get("world_object_id", ""))
 		var fire := world.get_node_or_null(NodePath(output_id)) as Node3D
 		_check(fire != null and fire.is_in_group("campfire"), "completed output registers as a campfire in the world", failures)

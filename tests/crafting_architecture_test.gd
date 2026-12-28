@@ -34,7 +34,7 @@ func _initialize() -> void:
 		}, "primitive campfire declares exactly 5 sticks, 3 fibers, and 2 stones", failures)
 		_check(campfire.initially_known_by_all, "primitive campfire is marked as innate knowledge for all Meeples", failures)
 		_check(campfire.initial_knowledge_source == "innate", "primitive campfire knowledge source is innate", failures)
-		_check(campfire.participation_mode == "either", "primitive campfire supports solo and cooperative participation", failures)
+		_check(campfire.participation_mode == "solo", "primitive campfire is individual crafting", failures)
 		_check(campfire.output != null and campfire.output.output_type == "world_object", "primitive campfire produces a world object", failures)
 		_check(campfire.output.output_id == "campfire", "primitive campfire output has its own stable object ID", failures)
 		_check(campfire.output.category == "fire", "primitive campfire retains its fire category", failures)
@@ -89,6 +89,12 @@ func _initialize() -> void:
 		expected_tools.sort()
 		_check(actual_tools == expected_tools, "%s has exactly the approved non-consumable tool requirements" % recipe_id, failures)
 		_check(recipe.validate_definition().is_empty(), "%s passes recipe validation" % recipe_id, failures)
+
+	var lean_to: CraftingRecipe = registry.get_recipe("lean_to")
+	_check(lean_to != null and lean_to.participation_mode == "cooperative", "lean-to explicitly permits cooperative building work", failures)
+	for recipe_id in ["rope", "sleeping_pad", "stone_axe", "stone_hammer", "stone_knife", "stone_spear", "torch", "woven_basket"]:
+		var individual_recipe: CraftingRecipe = registry.get_recipe(recipe_id)
+		_check(individual_recipe != null and individual_recipe.participation_mode == "solo", "%s is individual crafting" % recipe_id, failures)
 
 	var duplicate_result: Dictionary = registry.register_recipe(campfire)
 	_check(not bool(duplicate_result.get("success", false)), "registry rejects duplicate recipe IDs", failures)

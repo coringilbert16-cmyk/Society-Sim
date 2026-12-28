@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var one_person_result: Dictionary = evaluator.evaluate(profile, cooperative_recipe)
 	_check(not bool(one_person_result.get("eligible", true)) and _has_issue(one_person_result, "participation_mismatch"), "cooperative-only recipe rejects one participant", failures)
 	var group_result: Dictionary = evaluator.evaluate(profile, cooperative_recipe, {"participant_count": 2})
-	_check(bool(group_result.get("eligible", false)), "cooperative-only recipe accepts two participants", failures)
+	_check(bool(group_result.get("eligible", false)), "explicit cooperative recipe accepts two participants", failures)
 
 	var method_result: Dictionary = evaluator.evaluate(profile, recipe, {"supported_method_ids": ["stone_shaping"]})
 	_check(_has_issue(method_result, "method_unavailable"), "unavailable method produces a structured failure", failures)
@@ -76,8 +76,8 @@ func _initialize() -> void:
 	profile.inventory["stone_hammer"] = 1
 	var available_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe)
 	_check(bool(available_tool_result.get("eligible", false)), "a required tool in the individual's inventory satisfies the tool requirement", failures)
-	var pooled_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe, {"available_tools": {"stone_hammer": 1}})
-	_check(bool(pooled_tool_result.get("eligible", false)), "a tool supplied by the cooperative tool pool satisfies the tool requirement", failures)
+	var pooled_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe, {"available_tools": {}})
+	_check(not bool(pooled_tool_result.get("eligible", true)), "another Meeple tool pool cannot satisfy an individual crafting requirement", failures)
 	_check(int(profile.inventory.get("stone_hammer", 0)) == 1, "tool eligibility checks do not consume the required tool", failures)
 
 	var optional_recipe: CraftingRecipe = recipe.duplicate(true) as CraftingRecipe

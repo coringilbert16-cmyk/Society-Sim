@@ -9,6 +9,7 @@ const MeepleVisualFactoryScript = preload("res://scripts/characters/meeple_visua
 const MeepleInteractionControllerScript = preload("res://scripts/characters/meeple_interaction_controller.gd")
 const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
+const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -30,12 +31,13 @@ var interaction_controller: Node
 var handheld_item_controller: Node
 var handheld_item_sync_clock := 0.0
 var crafting_behavior_controller: Node
+var decision_controller: Node
+var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
 var last_fire_crafting_failure := ""
 const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
-const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -63,6 +65,11 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
+	# Resolve the spawn position immediately so newly created Meeples cannot
+	# begin inside another individual's personal space.
+	if movement_controller != null and is_inside_tree():
+		global_position = movement_controller.call("resolve_separation_position", global_position)
+		global_position.y = world.get_terrain_height(global_position.x, global_position.z)
 	handheld_item_controller = MeepleHandheldItemControllerScript.new()
 	handheld_item_controller.name = "MeepleHandheldItemController"
 	add_child(handheld_item_controller)
@@ -75,10 +82,15 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	vision = VisionScript.new() as Node3D
 	vision.name = "Vision"
 	add_child(vision)
+	vision.call("configure_schedule", character_profile.character_id)
 	interaction_controller = MeepleInteractionControllerScript.new()
 	interaction_controller.name = "MeepleInteractionController"
 	add_child(interaction_controller)
 	interaction_controller.call("setup", self, vision, world, character_profile, character_state)
+	decision_controller = MeepleDecisionControllerScript.new()
+	decision_controller.name = "MeepleDecisionController"
+	add_child(decision_controller)
+	decision_controller.call("setup", self, world, vision, character_profile, character_state)
 	_choose_new_target()
 	_record_activity("Entered the world")
 
@@ -91,9 +103,11 @@ func _process(delta: float) -> void:
 	elif _update_fire_rest(delta):
 		pass
 	else:
+		if decision_controller != null:
+			decision_controller.call("update", delta)
 		var pursuing_material := crafting_behavior_controller != null and bool(crafting_behavior_controller.get("pursuing_material"))
 		wander_clock -= delta
-		if not pursuing_material and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
+		if not pursuing_material and not is_pursuing_need and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)
@@ -183,6 +197,7 @@ func _update_fire_rest(delta: float) -> bool:
 
 
 ## Compatibility entry point retained for the existing campfire behavior test.
+## Campfire construction is a solo recipe; nearby inventories are never pooled.
 ## Live autonomous recipe selection is owned by MeepleCraftingBehaviorController.
 func _consider_fire_crafting(delta: float) -> void:
 	crafting_decision_clock -= delta
@@ -202,21 +217,10 @@ func _consider_fire_crafting(delta: float) -> void:
 	var recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
 	if recipe == null or not character_profile.known_recipes.has(recipe.required_knowledge_id):
 		return
-	var pooled_materials: Dictionary = {}
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if global_position.distance_to((candidate as Node3D).global_position) > FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES:
-			continue
-		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
-		if candidate_profile == null or not candidate_profile.known_recipes.has(recipe.required_knowledge_id):
-			continue
-		for material_id in candidate_profile.inventory:
-			pooled_materials[material_id] = int(pooled_materials.get(material_id, 0)) + int(candidate_profile.inventory[material_id])
 	for ingredient in recipe.ingredients:
-		if ingredient == null or int(pooled_materials.get(ingredient.material_id, 0)) < ingredient.quantity:
+		if ingredient == null or int(character_profile.inventory.get(ingredient.material_id, 0)) < ingredient.quantity:
 			return
-	var result := request_crafting_job("primitive_campfire", {"auto_participate": true})
+	var result := request_crafting_job("primitive_campfire")
 	if bool(result.get("success", false)):
 		last_fire_crafting_failure = ""
 		var job: CraftingJob = result.get("job") as CraftingJob
@@ -228,7 +232,6 @@ func _consider_fire_crafting(delta: float) -> void:
 		if failure_reason != last_fire_crafting_failure:
 			last_fire_crafting_failure = failure_reason
 			push_warning("%s could not start primitive campfire: %s" % [character_profile.character_id, failure_reason])
-
 
 ## Starts a deliberate crafting request through the world-owned crafting subsystem.
 func request_crafting_job(recipe_id: String, context: Dictionary = {}) -> Dictionary:

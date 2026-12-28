@@ -30,7 +30,9 @@ func _initialize() -> void:
 	var registration: Dictionary = recipe_registry.register_recipe(cooperative_recipe)
 	_check(bool(registration.get("success", false)), "explicit cooperative test recipe registers", failures)
 	var methods: CraftingMethodRegistry = MethodRegistryScript.new()
-	methods.register_method(BasicMethodScript.new())
+	var basic_method: BasicTimedCraftingMethod = BasicMethodScript.new()
+	basic_method.method_id = "basic_timed"
+	methods.register_method(basic_method)
 	var manager: CraftingJobManager = JobManagerScript.new()
 	manager.configure(recipe_registry, EvaluatorScript.new(), methods)
 	var knowledge: CraftingKnowledge = KnowledgeScript.new()
@@ -47,7 +49,11 @@ func _initialize() -> void:
 	var started: Dictionary = manager.start_job(first, cooperative_recipe)
 	_check(bool(started.get("success", false)), "cooperative-only recipe can be proposed by one Meeple", failures)
 	var job: CraftingJob = started.get("job") as CraftingJob
-	_check(job != null and job.state == "waiting_for_participants", "cooperative job waits for a second participant", failures)
+	if job == null:
+		push_error("Cooperative proposal failed: %s" % str(started.get("error", "Unknown error")))
+		quit(1)
+		return
+	_check(job.state == "waiting_for_participants", "cooperative job waits for a second participant", failures)
 	_check(manager.get_reserved_materials(first).is_empty(), "waiting cooperative job does not reserve resources prematurely", failures)
 
 	var joined: Dictionary = manager.join_job(job.job_id, second)
@@ -99,7 +105,10 @@ func _initialize() -> void:
 	knowledge.grant_recipe(unavailable_profile, "cooperative_test_shelter", "innate")
 	var waiting_start: Dictionary = manager.start_job(unavailable_profile, cooperative_recipe)
 	var waiting_job: CraftingJob = waiting_start.get("job") as CraftingJob
-	_check(manager.interrupt_participant(waiting_job.job_id, unavailable_profile.character_id), "participant can be marked unavailable", failures)
+	_check(waiting_job != null, "a second cooperative proposal can be created", failures)
+	if waiting_job != null:
+		_check(manager.interrupt_participant(waiting_job.job_id, unavailable_profile.character_id), "participant can be marked unavailable", failures)
+		_check(not bool(manager.try_start_waiting_job(waiting_job.job_id).get("success", true)), "cooperative job cannot start with only one active participant", failures)
 	_check(not bool(manager.try_start_waiting_job(waiting_job.job_id).get("success", true)), "cooperative job cannot start with only one active participant", failures)
 
 	if failures.is_empty():

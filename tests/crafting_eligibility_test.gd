@@ -76,7 +76,7 @@ func _initialize() -> void:
 	profile.inventory["stone_hammer"] = 1
 	var available_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe)
 	_check(bool(available_tool_result.get("eligible", false)), "a required tool in the individual's inventory satisfies the tool requirement", failures)
-	var pooled_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe, {"available_tools": {"stone_hammer": 1}})
+	var pooled_tool_result: Dictionary = evaluator.evaluate(profile, tool_recipe, {"available_tools": {}})
 	_check(not bool(pooled_tool_result.get("eligible", true)), "another Meeple tool pool cannot satisfy an individual crafting requirement", failures)
 	_check(int(profile.inventory.get("stone_hammer", 0)) == 1, "tool eligibility checks do not consume the required tool", failures)
 

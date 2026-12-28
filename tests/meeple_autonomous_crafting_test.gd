@@ -164,6 +164,28 @@ func _run() -> void:
 	fake_meeple.add_child(controller)
 	controller.call("setup", fake_meeple, world, profile, CharacterState.new())
 
+	var second_profile: CharacterProfile = ProfileScript.new()
+	second_profile.character_id = "autonomous_crafter_second"
+	var second_meeple := FakeMeeple.new()
+	second_meeple.world = world
+	second_meeple.character_profile = second_profile
+	second_meeple.add_to_group("meeple")
+	world.add_child(second_meeple)
+	var second_controller: Node = ControllerScript.new()
+	second_meeple.add_child(second_controller)
+	second_controller.call("setup", second_meeple, world, second_profile, CharacterState.new())
+	var schedules_differ := (
+		not is_equal_approx(float(controller.get("decision_interval_seconds")), float(second_controller.get("decision_interval_seconds")))
+		or not is_equal_approx(float(controller.get("decision_clock")), float(second_controller.get("decision_clock")))
+	)
+	_check(schedules_differ, "autonomous crafting decisions use independently staggered per-Meeple schedules", failures)
+	_check(
+		float(controller.get("decision_clock")) >= 0.0
+		and float(controller.get("decision_clock")) <= float(controller.get("decision_interval_seconds")),
+		"crafting decision phase begins within its individual interval",
+		failures
+	)
+
 	var resource_bush := Node3D.new()
 	resource_bush.set_meta("object_type_id", "berry_bush")
 	resource_bush.set_meta("break_yields", {"sticks": 3, "plant_fiber": 5})

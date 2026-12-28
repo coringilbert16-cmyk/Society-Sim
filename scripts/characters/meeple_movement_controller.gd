@@ -118,7 +118,7 @@ func _start_hop(wander_target: Vector3) -> void:
 
 
 func resolve_separation_position(candidate_position: Vector3) -> Vector3:
-	if meeple == null or not is_instance_valid(meeple) or meeple.get_tree() == null:
+	if meeple == null or not is_instance_valid(meeple) or not meeple.is_inside_tree():
 		return candidate_position
 	var resolved := candidate_position
 	var neighbors: Array[Node] = meeple.get_tree().get_nodes_in_group("meeple")

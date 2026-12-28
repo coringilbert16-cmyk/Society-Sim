@@ -38,7 +38,6 @@ var crafting_decision_clock := 0.0
 var resting_by_fire := false
 var last_fire_crafting_failure := ""
 const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
-const FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES := 12.0
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -198,6 +197,7 @@ func _update_fire_rest(delta: float) -> bool:
 
 
 ## Compatibility entry point retained for the existing campfire behavior test.
+## Campfire construction is a solo recipe; nearby inventories are never pooled.
 ## Live autonomous recipe selection is owned by MeepleCraftingBehaviorController.
 func _consider_fire_crafting(delta: float) -> void:
 	crafting_decision_clock -= delta
@@ -217,21 +217,10 @@ func _consider_fire_crafting(delta: float) -> void:
 	var recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
 	if recipe == null or not character_profile.known_recipes.has(recipe.required_knowledge_id):
 		return
-	var pooled_materials: Dictionary = {}
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if global_position.distance_to((candidate as Node3D).global_position) > FIRE_CRAFTING_PARTICIPATION_RADIUS_METRES:
-			continue
-		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
-		if candidate_profile == null or not candidate_profile.known_recipes.has(recipe.required_knowledge_id):
-			continue
-		for material_id in candidate_profile.inventory:
-			pooled_materials[material_id] = int(pooled_materials.get(material_id, 0)) + int(candidate_profile.inventory[material_id])
 	for ingredient in recipe.ingredients:
-		if ingredient == null or int(pooled_materials.get(ingredient.material_id, 0)) < ingredient.quantity:
+		if ingredient == null or int(character_profile.inventory.get(ingredient.material_id, 0)) < ingredient.quantity:
 			return
-	var result := request_crafting_job("primitive_campfire", {"auto_participate": true})
+	var result := request_crafting_job("primitive_campfire")
 	if bool(result.get("success", false)):
 		last_fire_crafting_failure = ""
 		var job: CraftingJob = result.get("job") as CraftingJob
@@ -243,7 +232,6 @@ func _consider_fire_crafting(delta: float) -> void:
 		if failure_reason != last_fire_crafting_failure:
 			last_fire_crafting_failure = failure_reason
 			push_warning("%s could not start primitive campfire: %s" % [character_profile.character_id, failure_reason])
-
 
 ## Starts a deliberate crafting request through the world-owned crafting subsystem.
 func request_crafting_job(recipe_id: String, context: Dictionary = {}) -> Dictionary:

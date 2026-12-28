@@ -37,15 +37,16 @@ func _run_test() -> void:
 	_check(active_ids.size() == 1, "a Meeple starts a solo campfire job when its own materials are sufficient", failures)
 	var job: CraftingJob = manager.call("get_job", str(active_ids[0])) as CraftingJob if not active_ids.is_empty() else null
 	_check(job != null and job.state == "in_progress", "the autonomous campfire job enters progress", failures)
-	_check(job != null and job.participant_ids.size() == 2, "only the Meeple that requested the solo campfire participates", failures)
+	_check(job != null and job.participant_ids.size() == 1 and job.participant_ids[0] == first_profile.character_id, "only the requesting Meeple participates in the solo campfire", failures)
 
 	if job != null:
 		var partial_results: Array[Dictionary] = manager.call("advance_all", 1.0)
 		_check(not partial_results.is_empty() and not bool(partial_results[0].get("completed", true)), "campfire construction remains in progress after one second", failures)
-		_check(job.state == "in_progress" and is_equal_approx(job.progress_seconds, 2.0), "construction progress accumulates over elapsed time instead of completing instantly", failures)
+		_check(job.state == "in_progress" and is_equal_approx(job.progress_seconds, 1.0), "solo construction progress accumulates at one work-second per elapsed second", failures)
 		_check(world.get_tree().get_nodes_in_group("campfire").is_empty(), "no lit campfire appears before construction finishes", failures)
-		var results: Array[Dictionary] = manager.call("advance_all", 7.0)
-		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the shared job completes only after several seconds of work", failures)
+		var remaining_work := maxf(0.0, job.required_duration_seconds - job.progress_seconds)
+		var results: Array[Dictionary] = manager.call("advance_all", remaining_work)
+		_check(not results.is_empty() and bool(results[0].get("completed", false)), "the solo job completes only after its full required work duration", failures)
 		_check(job.state == "completed", "campfire crafting reaches the completed state", failures)
 		_check(first_profile.inventory.is_empty() and second_profile.inventory == {"sticks": 2, "plant_fiber": 2, "stone": 2}, "only the requesting Meeple’s recipe materials are consumed on completion", failures)
 		var output_id := str(job.output_result.get("world_object_id", ""))

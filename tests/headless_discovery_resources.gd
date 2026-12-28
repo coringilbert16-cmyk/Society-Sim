@@ -93,6 +93,9 @@ func _run_tests() -> void:
 	var movement_controller: Node = load("res://scripts/characters/meeple_movement_controller.gd").new()
 	root.add_child(movement_controller)
 	movement_controller.call("setup", movement_meeple, movement_world, null, null, null, 2.0)
+	# Keep this test deterministic; runtime Meeples receive individualized hop timing.
+	movement_controller.set("hop_duration", 0.30)
+	movement_controller.set("landing_pause", 0.09)
 	movement_controller.call("_start_hop", Vector3(5.0, 0.0, 0.0))
 	_check(not bool(movement_controller.get("is_landing")), "movement controller starts a hop toward its target")
 	_check(is_equal_approx(float(movement_controller.get("hop_end").x), 0.6), "hop distance uses movement speed and hop duration")

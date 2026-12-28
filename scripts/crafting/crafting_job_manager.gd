@@ -94,7 +94,11 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 		if not _profile_knows_recipe(participant, recipe):
 			return {"success": false, "error": "Every participant must know the required recipe."}
 
-	var resource_participant_ids := active_ids if job.participation_mode == "cooperative" else [job.profile_id]
+	var resource_participant_ids: Array[String] = []
+	if job.participation_mode == "cooperative":
+		resource_participant_ids.append_array(active_ids)
+	else:
+		resource_participant_ids.append(job.profile_id)
 	var available_pool := _build_group_material_pool(resource_participant_ids)
 	var evaluation_context := context.duplicate(true)
 	evaluation_context["available_materials"] = available_pool

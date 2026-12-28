@@ -16,7 +16,8 @@ const GOAL_RECIPE_ORDER: Array[String] = [
 ]
 const PARTICIPATION_RADIUS_METRES := 12.0
 const INTERACTION_DISTANCE_METRES := 1.25
-const DECISION_INTERVAL_SECONDS := 1.5
+const MIN_DECISION_INTERVAL_SECONDS := 1.35
+const MAX_DECISION_INTERVAL_SECONDS := 1.85
 const MAX_RECIPE_DEPTH := 8
 
 var meeple: Node3D
@@ -24,6 +25,7 @@ var world: Node3D
 var profile: CharacterProfile
 var state: CharacterState
 var decision_clock := 0.0
+var decision_interval_seconds := 1.5
 var last_plan: Dictionary = {}
 var last_failure := ""
 var pursuing_material := false
@@ -36,13 +38,21 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 	world = world_node
 	profile = character_profile
 	state = character_state
+	# Crafting decisions are independent per individual. A shared fixed timer
+	# made the whole population gather or start jobs on the same frames.
+	var schedule_rng := RandomNumberGenerator.new()
+	schedule_rng.seed = absi(profile.character_id.hash())
+	decision_interval_seconds = schedule_rng.randf_range(
+		MIN_DECISION_INTERVAL_SECONDS, MAX_DECISION_INTERVAL_SECONDS
+	)
+	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
 
 
 func update(delta: float) -> void:
 	decision_clock -= delta
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
-	decision_clock = DECISION_INTERVAL_SECONDS
+	decision_clock = decision_interval_seconds
 	if meeple.get("is_pursuing_need") == true:
 		pursuing_material = false
 		return
@@ -256,7 +266,7 @@ func _pursue_material(material_id: String) -> void:
 		pursuing_material = true
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
-		meeple.set("wander_clock", DECISION_INTERVAL_SECONDS + 0.5)
+		meeple.set("wander_clock", decision_interval_seconds + 0.5)
 		return
 	pursuing_material = false
 	meeple.call("stop_moving")

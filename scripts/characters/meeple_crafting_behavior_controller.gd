@@ -14,7 +14,6 @@ const GOAL_RECIPE_ORDER: Array[String] = [
 	"lean_to",
 	"primitive_campfire"
 ]
-const PARTICIPATION_RADIUS_METRES := 12.0
 const INTERACTION_DISTANCE_METRES := 1.25
 const MIN_DECISION_INTERVAL_SECONDS := 1.35
 const MAX_DECISION_INTERVAL_SECONDS := 1.85
@@ -81,12 +80,12 @@ func evaluate_next_action() -> Dictionary:
 	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
 	if registry == null or profile == null:
 		return {"action": "wait", "reason": "crafting_unavailable"}
-	var pooled_inventory := _get_nearby_inventory()
+	var individual_inventory := _get_individual_inventory()
 	for recipe_id in GOAL_RECIPE_ORDER:
 		var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
 		if recipe == null or not _knows_recipe(recipe):
 			continue
-		if _output_already_exists(recipe, pooled_inventory):
+		if _output_already_exists(recipe, individual_inventory):
 			continue
 		var plan := _resolve_recipe(recipe_id, 1, pooled_inventory, 0)
 		if str(plan.get("action", "wait")) in ["craft", "gather"]:
@@ -152,28 +151,16 @@ func _find_recipe_for_output(output_id: String) -> CraftingRecipe:
 	return null
 
 
-func _get_nearby_inventory() -> Dictionary:
-	var pooled: Dictionary = {}
-	if get_tree() == null:
-		return pooled
+func _get_individual_inventory() -> Dictionary:
+	if profile == null:
+		return {}
+	var available: Dictionary = profile.inventory.duplicate(true)
 	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
-	for candidate in get_tree().get_nodes_in_group("meeple"):
-		if not candidate is Node3D or not is_instance_valid(candidate):
-			continue
-		if meeple.global_position.distance_to((candidate as Node3D).global_position) > PARTICIPATION_RADIUS_METRES:
-			continue
-		var candidate_profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
-		if candidate_profile == null:
-			continue
-		var available := candidate_profile.inventory.duplicate(true)
-		if manager != null:
-			var reserved: Dictionary = manager.call("get_reserved_materials", candidate_profile)
-			for material_id in reserved:
-				available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))
-		for material_id in available:
-			pooled[material_id] = int(pooled.get(material_id, 0)) + maxi(0, int(available[material_id]))
-	return pooled
-
+	if manager != null:
+		var reserved: Dictionary = manager.call("get_reserved_materials", profile)
+		for material_id in reserved:
+			available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))
+	return available
 
 func _output_already_exists(recipe: CraftingRecipe, pooled_inventory: Dictionary) -> bool:
 	if recipe.output == null:
@@ -215,14 +202,13 @@ func _enter_idle() -> void:
 
 
 func _start_crafting(recipe_id: String) -> void:
-	if recipe_id.is_empty() or _recipe_is_active(recipe_id):
+	if recipe_id.is_empty():
 		_enter_idle()
 		return
 	if not meeple.has_method("request_crafting_job"):
 		_enter_idle()
 		return
 	var result: Dictionary = meeple.call("request_crafting_job", recipe_id, {
-		"auto_participate": true,
 		"placement": {"position": meeple.global_position}
 	})
 	if not bool(result.get("success", false)):
@@ -240,17 +226,6 @@ func _start_crafting(recipe_id: String) -> void:
 		var recipe: CraftingRecipe = (world.get("crafting_recipe_registry") as RefCounted).call("get_recipe", recipe_id) as CraftingRecipe
 		var label := recipe.display_name if recipe != null else recipe_id.replace("_", " ")
 		meeple.call("_record_activity", "Crafting " + label)
-
-
-func _recipe_is_active(recipe_id: String) -> bool:
-	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
-	if manager == null:
-		return false
-	for job_id in manager.call("get_active_job_ids"):
-		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
-		if job != null and job.recipe_id == recipe_id:
-			return true
-	return false
 
 
 func _pursue_material(material_id: String) -> void:

@@ -9,6 +9,10 @@ extends Resource
 @export_range(0.0, 100.0, 0.1) var thirst: float = 0.0
 @export_range(0.0, 100.0, 0.1) var exposure: float = 0.0
 @export_range(0.0, 100.0, 0.1) var health: float = 100.0
+@export var ambient_temperature_c: float = 18.0
+@export_range(0.0, 100.0, 0.1) var cold_stress: float = 0.0
+@export_range(0.0, 100.0, 0.1) var heat_stress: float = 0.0
+@export var thermal_condition: String = "comfortable"
 
 ## Prototype accumulation rates. Exposure is changed by environmental systems.
 @export var hunger_rate_per_second: float = 0.02

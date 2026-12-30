@@ -10,6 +10,7 @@ const MeepleInteractionControllerScript = preload("res://scripts/characters/meep
 const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
 const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
+const MeepleThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -32,6 +33,7 @@ var handheld_item_controller: Node
 var handheld_item_sync_clock := 0.0
 var crafting_behavior_controller: Node
 var decision_controller: Node
+var thermal_controller: Node
 var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
@@ -61,6 +63,10 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	if not character_profile.set_innate_traits(generated_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()
+	thermal_controller = MeepleThermalControllerScript.new()
+	thermal_controller.name = "MeepleThermalController"
+	add_child(thermal_controller)
+	thermal_controller.call("configure", world, character_state, character_profile)
 	set_meta("object_type_id", "meeple")
 	set_meta("discovery_instance_id", character_profile.character_id)
 	set_meta("observation_data", {"visible_form": "A living individual"})

@@ -10,6 +10,9 @@ const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_sch
 const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
 const WorldRuntimeDiagnosticOverlayScript = preload("res://scripts/world_runtime_diagnostic_overlay.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
+const WorldClockScript = preload("res://scripts/world_clock.gd")
+const EnvironmentTemperatureScript = preload("res://scripts/environment_temperature.gd")
+const WorldClockHudScript = preload("res://scripts/world_clock_hud.gd")
 const WorldEnvironmentLifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -28,6 +31,11 @@ const WORLD_SEED := 481516
 
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var world_clock: Node
+var environment_temperature: Node
+var world_environment: WorldEnvironment
+var world_sky_material: ProceduralSkyMaterial
+var sun_light: DirectionalLight3D
 
 ## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
 @export_range(1, 100, 1) var initial_meeple_count: int = 5
@@ -72,6 +80,13 @@ var performance_metrics: Dictionary = {}
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
+	world_clock = WorldClockScript.new()
+	world_clock.name = "WorldClock"
+	add_child(world_clock)
+	environment_temperature = EnvironmentTemperatureScript.new()
+	environment_temperature.name = "EnvironmentTemperature"
+	environment_temperature.call("configure", WORLD_SEED, world_clock)
+	add_child(environment_temperature)
 	terrain_generator = WorldTerrainGeneratorScript.new()
 	terrain_generator.call("configure", WORLD_SEED)
 	interest_controller = WorldInterestControllerScript.new()
@@ -90,6 +105,10 @@ func _ready() -> void:
 	_setup_lighting()
 	_create_meeples()
 	_setup_camera()
+	var clock_hud := WorldClockHudScript.new()
+	clock_hud.name = "WorldClockHud"
+	clock_hud.call("configure", self, world_clock)
+	add_child(clock_hud)
 	_create_terrain_renderer()
 	var diagnostic_overlay := WorldRuntimeDiagnosticOverlayScript.new() as Node
 	diagnostic_overlay.name = "WorldRuntimeDiagnosticOverlay"
@@ -291,27 +310,69 @@ func get_terrain_height(x: float, z: float) -> float:
 
 
 func _setup_lighting() -> void:
-	var environment_node := WorldEnvironment.new()
+	world_environment = WorldEnvironment.new()
+	world_environment.name = "WorldEnvironment"
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.22, 0.39, 0.57)
-	sky_material.sky_horizon_color = Color(0.72, 0.79, 0.79)
-	sky_material.ground_bottom_color = Color(0.16, 0.20, 0.16)
-	sky_material.ground_horizon_color = Color(0.58, 0.65, 0.59)
-	sky.sky_material = sky_material
+	world_sky_material = ProceduralSkyMaterial.new()
+	world_sky_material.sky_top_color = Color(0.22, 0.39, 0.57)
+	world_sky_material.sky_horizon_color = Color(0.72, 0.79, 0.79)
+	world_sky_material.ground_bottom_color = Color(0.16, 0.20, 0.16)
+	world_sky_material.ground_horizon_color = Color(0.58, 0.65, 0.59)
+	sky.sky_material = world_sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 1.20
-	environment_node.environment = environment
-	add_child(environment_node)
+	world_environment.environment = environment
+	add_child(world_environment)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
-	sun.light_energy = 1.50
-	sun.shadow_enabled = true
-	add_child(sun)
+	sun_light = DirectionalLight3D.new()
+	sun_light.name = "Sun"
+	sun_light.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
+	sun_light.light_energy = 1.50
+	sun_light.shadow_enabled = true
+	add_child(sun_light)
+	_update_lighting()
+
+
+func _update_lighting() -> void:
+	if world_clock == null or world_environment == null or world_environment.environment == null or sun_light == null:
+		return
+	var hour := float(world_clock.call("get_hour_of_day"))
+	var daylight := float(world_clock.call("get_daylight_factor"))
+	var day_fraction := hour / 24.0
+	# The sun rises in the east, reaches its highest point around noon, and sets west.
+	var solar_altitude_degrees := lerpf(8.0, -82.0, daylight)
+	var solar_azimuth_degrees := lerpf(-110.0, 70.0, day_fraction)
+	sun_light.rotation_degrees = Vector3(solar_altitude_degrees, solar_azimuth_degrees, 0.0)
+	sun_light.light_energy = 0.02 + 1.48 * daylight
+	var environment := world_environment.environment
+	environment.ambient_light_energy = 0.12 + 1.08 * daylight
+	environment.background_energy_multiplier = 0.12 + 0.88 * daylight
+	var night_top := Color(0.008, 0.015, 0.045)
+	var night_horizon := Color(0.025, 0.035, 0.075)
+	world_sky_material.sky_top_color = night_top.lerp(Color(0.22, 0.39, 0.57), daylight)
+	world_sky_material.sky_horizon_color = night_horizon.lerp(Color(0.72, 0.79, 0.79), daylight)
+	world_sky_material.ground_bottom_color = Color(0.008, 0.012, 0.02).lerp(Color(0.16, 0.20, 0.16), daylight)
+	world_sky_material.ground_horizon_color = Color(0.015, 0.02, 0.035).lerp(Color(0.58, 0.65, 0.59), daylight)
+
+
+func get_ambient_temperature_c() -> float:
+	if environment_temperature == null:
+		return 18.0
+	return float(environment_temperature.call("get_ambient_temperature_c"))
+
+
+func get_world_clock_diagnostics() -> Dictionary:
+	if world_clock == null:
+		return {}
+	return {
+		"day": int(world_clock.call("get_day_index")) + 1,
+		"time": str(world_clock.call("get_time_string")),
+		"speed": float(world_clock.call("get_speed")),
+		"ambient_temperature_c": get_ambient_temperature_c()
+	}
 
 
 
@@ -350,6 +411,7 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 
 
 func _process(delta: float) -> void:
+	_update_lighting()
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
 		visibility_reconcile_clock = 0.2

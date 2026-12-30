@@ -25,6 +25,7 @@ func _process(delta: float) -> void:
 	if delta <= 0.0 or world == null or state == null:
 		return
 	ambient_temperature_c = float(world.call("get_ambient_temperature_c"))
+	state.ambient_temperature_c = ambient_temperature_c
 	var constitution_factor := 1.0
 	if profile != null:
 		constitution_factor = 1.25 - float(profile.get_constitution()) / 200.0
@@ -36,7 +37,10 @@ func _process(delta: float) -> void:
 		heat_stress = clampf(heat_stress + (ambient_temperature_c - HEAT_ONSET_C) * STRESS_BUILD_RATE * constitution_factor * delta, 0.0, 100.0)
 	else:
 		heat_stress = maxf(0.0, heat_stress - STRESS_RECOVERY_RATE * delta)
+	state.cold_stress = cold_stress
+	state.heat_stress = heat_stress
 	_update_condition_and_effects(delta)
+	state.thermal_condition = thermal_condition
 
 
 func _update_condition_and_effects(delta: float) -> void:

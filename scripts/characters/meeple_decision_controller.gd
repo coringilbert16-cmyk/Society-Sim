@@ -10,6 +10,9 @@ const REST_START_THRESHOLD := 65.0
 const REST_FINISH_THRESHOLD := 10.0
 const REST_RECOVERY_PER_SECOND := 1.0
 const SLEEPING_PAD_RECOVERY_MULTIPLIER := 1.5
+const WARMTH_SEEK_COLD_STRESS_THRESHOLD := 10.0
+const WARMTH_SEEK_EXPOSURE_THRESHOLD := 25.0
+const FIRE_INTERACTION_DISTANCE := 4.5
 const CRITICAL_NEED_THRESHOLD := 80.0
 
 var meeple: Node3D
@@ -71,7 +74,7 @@ func update(delta: float) -> void:
 ## Candidate generation never executes an action or changes the selected goal.
 func generate_candidates() -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
-	if state.waking_hours_since_sleep >= 16.0:
+	if state.waking_hours_since_sleep >= 16.0 or state.fatigue >= CRITICAL_NEED_THRESHOLD:
 		candidates.append(_need_candidate(
 			"sleep", maxf(80.0, state.fatigue), {"action": "sleep"}
 		))
@@ -79,6 +82,12 @@ func generate_candidates() -> Array[Dictionary]:
 		candidates.append(_need_candidate(
 			"rest", state.fatigue, {"action": "rest"}
 		))
+	if state.cold_stress >= WARMTH_SEEK_COLD_STRESS_THRESHOLD or state.exposure >= WARMTH_SEEK_EXPOSURE_THRESHOLD:
+		var fire := _find_nearest_lit_fire()
+		if fire != null:
+			candidates.append(_need_candidate("warmth", maxf(state.cold_stress, state.exposure), {"action": "seek_fire", "target": fire}))
+		elif _can_craft_campfire():
+			candidates.append(_need_candidate("warmth", maxf(state.cold_stress, state.exposure), {"action": "craft_fire"}))
 	if state.hunger >= FOOD_SEEK_THRESHOLD:
 		var food := _find_known_food_target()
 		if food != null:
@@ -158,6 +167,45 @@ func _find_known_food_target() -> Node3D:
 	return nearest
 
 
+func _find_nearest_lit_fire() -> Node3D:
+	if get_tree() == null:
+		return null
+	var nearest: Node3D
+	var nearest_distance := INF
+	for fire in get_tree().get_nodes_in_group("campfire"):
+		if not is_instance_valid(fire) or not fire is Node3D:
+			continue
+		var visual := fire.find_child("CampfireVisual", true, false)
+		if visual == null or not bool(visual.get("lit")):
+			continue
+		var distance := meeple.global_position.distance_to((fire as Node3D).global_position)
+		if distance < nearest_distance:
+			nearest = fire as Node3D
+			nearest_distance = distance
+	return nearest
+
+
+func _can_craft_campfire() -> bool:
+	if world == null or profile == null or not get_tree().get_nodes_in_group("campfire").is_empty():
+		return false
+	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+	if registry == null:
+		return false
+	var recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
+	if recipe == null or not profile.known_recipes.has(recipe.required_knowledge_id):
+		return false
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	if manager != null:
+		for job_id in manager.call("get_active_job_ids"):
+			var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+			if job != null and job.recipe_id == "primitive_campfire":
+				return false
+	for ingredient in recipe.ingredients:
+		if ingredient == null or int(profile.inventory.get(ingredient.material_id, 0)) < ingredient.quantity:
+			return false
+	return true
+
+
 func _begin_objective(candidate: Dictionary) -> void:
 	var objective: Dictionary = candidate.get("objective", {}).duplicate()
 	var action := str(objective.get("action", ""))
@@ -185,16 +233,61 @@ func _begin_objective(candidate: Dictionary) -> void:
 			active_objective = {"id": str(candidate.get("id", "")), "action": "rest"}
 			meeple.set("is_pursuing_need", true)
 			meeple.call("stop_moving")
-			meeple.call("set_rest_pose", "sitting")
+			var has_mat := bool(meeple.call("deploy_sleeping_pad"))
+			meeple.call("set_rest_pose", "lying_back" if has_mat else "sitting")
 			meeple.call("_record_activity", "Resting")
 		"sleep":
 			active_objective = {"id": str(candidate.get("id", "")), "action": "sleep"}
 			meeple.set("is_pursuing_need", true)
 			meeple.call("start_sleeping")
+		"seek_fire":
+			var target_value: Variant = objective.get("target")
+			if not is_instance_valid(target_value):
+				return
+			var target := target_value as Node3D
+			if target == null:
+				return
+			active_objective = {"id": str(candidate.get("id", "")), "action": "seek_fire", "target": target}
+			meeple.set("is_pursuing_need", true)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", target.global_position)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Seeking warmth at a fire")
+		"craft_fire":
+			var result: Dictionary = meeple.call("request_crafting_job", "primitive_campfire")
+			if bool(result.get("success", false)):
+				var job: CraftingJob = result.get("job") as CraftingJob
+				if job != null:
+					meeple.set("active_crafting_job_id", job.job_id)
+					meeple.call("stop_moving")
+					meeple.call("_record_activity", "Building a fire for warmth")
+			else:
+				_clear_objective()
 
 
 func _update_active_objective() -> void:
-	if str(active_objective.get("action", "")) != "eat":
+	var active_action := str(active_objective.get("action", ""))
+	if active_action == "seek_fire":
+		var fire_value: Variant = active_objective.get("target")
+		if not is_instance_valid(fire_value):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var fire := fire_value as Node3D
+		if fire == null or fire.is_queued_for_deletion():
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		if meeple.global_position.distance_to(fire.global_position) <= FIRE_INTERACTION_DISTANCE:
+			meeple.call("stop_moving")
+			meeple.call("_record_activity", "Warming up by the fire")
+			_clear_objective()
+			return
+		meeple.set_movement_enabled(true)
+		meeple.set("wander_target", fire.global_position)
+		meeple.set("wander_clock", decision_interval_seconds + 0.5)
+		return
+	if active_action != "eat":
 		return
 	# Validate the stored Variant before casting: casting a freed Object reference
 	# itself emits "Trying to cast a freed object" in Godot.
@@ -229,17 +322,13 @@ func _update_active_objective() -> void:
 	meeple.call("resume_moving")
 
 
-func _update_rest(delta: float) -> void:
-	# The pad can be unrolled wherever the Meeple rests; it does not require a lean-to.
-	var rest_multiplier := SLEEPING_PAD_RECOVERY_MULTIPLIER if int(profile.inventory.get("sleeping_pad", 0)) > 0 else 1.0
-	if world.has_method("get_shelter_protection_factor"):
-		var shelter_factor := clampf(float(world.call("get_shelter_protection_factor", meeple.global_position)), 0.0, 1.0)
-		rest_multiplier *= 1.0 + 0.25 * shelter_factor
-	state.fatigue = maxf(0.0, state.fatigue - REST_RECOVERY_PER_SECOND * rest_multiplier * delta)
+func _update_rest(_delta: float) -> void:
+	# CharacterState.advance_fatigue is the single source of recovery.
 	if state.fatigue > REST_FINISH_THRESHOLD:
 		return
 	resting = false
 	_clear_objective()
+	meeple.call("stow_sleeping_pad")
 	meeple.call("set_rest_pose", "standing")
 	meeple.call("_record_activity", "Finished resting")
 	meeple.call("resume_moving")

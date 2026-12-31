@@ -34,7 +34,7 @@ Endurance is an innate baseline trait. It influences:
 - How quickly fatigue accumulates during physical exertion.
 - How effectively an individual maintains performance as fatigue increases.
 
-Fatigue is a health condition. Its definition and mechanics have not yet been designed. Endurance's influence on exertion and fatigue remains an intended trait relationship; it does not establish the definition, storage, or mechanics of fatigue.
+Fatigue is a health condition stored on CharacterState on a 0–100 scale. It accumulates continuously while a Meeple is not resting, including while idle, with activity-specific multipliers applied to a shared baseline rate. Basic rest reduces fatigue; fire-assisted rest and sleeping increase recovery. Endurance modifies accumulation through a bounded inverse curve (0 = 2x, 50 = 1x, 100 = 2/3x). Fatigue recovery also accounts for Endurance, Strength, Constitution, and current fatigue: Endurance uses the reciprocal of its accumulation multiplier; Strength and Constitution each contribute a centered 0.8–1.2 factor; and the current-fatigue factor rises from 0.8 at zero fatigue to 1.2 at maximum fatigue. The combined trait factor weights Endurance at 40%, Strength at 20%, and Constitution at 40%. All factors are neutral at trait/fatigue value 50.
 
 #### Agility
 
@@ -122,3 +122,8 @@ The current TraitGenerator validates supplied trait data. It does not randomly g
 Trait definitions establish intended influences, not numerical formulas. Strength currently feeds the prototype's force-based breaking and carrying behavior, with its new 0–100 rating converted to the existing force units. Speed directly establishes the current movement ceiling. Endurance, Agility, and Constitution still require their related fatigue, movement, illness, injury, and exposure systems before their full effects can be implemented accurately.
 
 Combat damage, damage resistance, fatigue mechanics, and exposure-meter mechanics remain undefined. Strength must remain a contributing factor rather than the only determinant of damage resistance.
+
+
+#### Fatigue and sleep
+
+Fatigue accumulates through a sigmoid rate curve, with its steepest rise between 60 and 85. After 16 waking hours, sleep deprivation raises the minimum possible fatigue by 3 points for every additional waking hour. The floor persists through ordinary rest and clears only after the individual completes their randomized 6–8-hour sleep requirement. Meeples autonomously seek sleep after 16 waking hours and collapse into sleep in place if fatigue reaches 100.

@@ -231,7 +231,7 @@ func advance_job(job_id: String, delta: float, context: Dictionary = {}) -> Dict
 	var has_stone_hammer := false
 	for participant_id in active_ids:
 		var participant_profile: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
-		if participant_profile != null and participant_profile.is_item_equipped("stone_hammer"):
+		if participant_profile != null and participant_profile.is_item_equipped("stone_hammer"): 
 			has_stone_hammer = true
 			break
 	work_context["crafting_speed_multiplier"] = 1.25 if has_stone_hammer else 1.0
@@ -239,7 +239,12 @@ func advance_job(job_id: String, delta: float, context: Dictionary = {}) -> Dict
 	if rate <= 0.0:
 		_fail_job(job, "The crafting method returned a non-positive work rate.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
-	var work_done := delta * rate
+	var performance_total := 0.0
+	for participant_id in active_ids:
+		var participant_profile: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
+		performance_total += float(participant_profile.get_meta("fatigue_performance_multiplier", 1.0)) if participant_profile != null else 1.0
+	var average_performance := performance_total / float(active_ids.size())
+	var work_done := delta * rate * average_performance
 	job.progress_seconds = minf(job.required_duration_seconds, job.progress_seconds + work_done)
 	var contribution_per_participant := work_done / float(active_ids.size())
 	for participant_id in active_ids:

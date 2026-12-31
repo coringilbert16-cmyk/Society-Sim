@@ -54,7 +54,8 @@ func update(delta: float) -> void:
 	if not active_objective.is_empty():
 		_update_active_objective()
 		return
-	decision_clock -= delta
+	var mental_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple != null and meeple.has_method("get_fatigue_performance_multiplier") else 1.0
+	decision_clock -= delta * mental_performance
 	if decision_clock > 0.0:
 		return
 	decision_clock = decision_interval_seconds
@@ -70,7 +71,11 @@ func update(delta: float) -> void:
 ## Candidate generation never executes an action or changes the selected goal.
 func generate_candidates() -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
-	if state.fatigue >= REST_START_THRESHOLD:
+	if state.waking_hours_since_sleep >= 16.0:
+		candidates.append(_need_candidate(
+			"sleep", maxf(80.0, state.fatigue), {"action": "sleep"}
+		))
+	elif state.fatigue >= REST_START_THRESHOLD:
 		candidates.append(_need_candidate(
 			"rest", state.fatigue, {"action": "rest"}
 		))
@@ -180,7 +185,12 @@ func _begin_objective(candidate: Dictionary) -> void:
 			active_objective = {"id": str(candidate.get("id", "")), "action": "rest"}
 			meeple.set("is_pursuing_need", true)
 			meeple.call("stop_moving")
+			meeple.call("set_rest_pose", "sitting")
 			meeple.call("_record_activity", "Resting")
+		"sleep":
+			active_objective = {"id": str(candidate.get("id", "")), "action": "sleep"}
+			meeple.set("is_pursuing_need", true)
+			meeple.call("start_sleeping")
 
 
 func _update_active_objective() -> void:
@@ -230,6 +240,7 @@ func _update_rest(delta: float) -> void:
 		return
 	resting = false
 	_clear_objective()
+	meeple.call("set_rest_pose", "standing")
 	meeple.call("_record_activity", "Finished resting")
 	meeple.call("resume_moving")
 

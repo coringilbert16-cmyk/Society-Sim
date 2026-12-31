@@ -15,6 +15,9 @@ const STRESS_BODY_RANGE_C := 1.5
 const MIN_BODY_TEMPERATURE_C := 34.0
 const MAX_BODY_TEMPERATURE_C := 40.0
 const MAX_SAFE_LOCAL_TEMPERATURE_C := 24.0
+const EXPOSURE_BUILD_RATE_PER_SECOND := 0.5
+const EXPOSURE_RECOVERY_RATE_PER_SECOND := 0.15
+const EXPOSURE_TEMPERATURE_RANGE_C := 20.0
 
 var world: Node
 var state: CharacterState
@@ -26,6 +29,11 @@ var _shelter_protection_factor := 0.0
 var cold_stress := 0.0
 var heat_stress := 0.0
 var thermal_condition := "comfortable"
+# Protection integrations are intentionally conservative until the shelter and
+# clothing systems expose stable APIs. Both remain false in the current build.
+var is_sheltered := false
+var has_clothing := false
+var shelter_protection_factor := 0.0
 
 
 func configure(world_node: Node, character_state: CharacterState, character_profile: CharacterProfile) -> void:
@@ -51,7 +59,9 @@ func _process(delta: float) -> void:
 	)
 	if _shelter_protection_factor > 0.0:
 		state.reduce_exposure(0.15 * _shelter_protection_factor * delta)
+	is_sheltered = _shelter_protection_factor > 0.0
 	_update_body_temperature(delta)
+	_update_exposure(delta)
 	_update_thermal_stress(delta)
 	_update_condition_and_effects(delta)
 	state.cold_stress = cold_stress
@@ -74,6 +84,21 @@ func get_local_temperature_c(ambient_c: float, position: Vector3, heat_sources: 
 		var smooth_falloff := normalized_distance * normalized_distance * (3.0 - 2.0 * normalized_distance)
 		warmth_c += output_c * (1.0 - smooth_falloff)
 	return minf(ambient_c + warmth_c, maxf(ambient_c, MAX_SAFE_LOCAL_TEMPERATURE_C))
+
+
+func _update_exposure(delta: float) -> void:
+	var cold_severity := clampf((COLD_ONSET_C - _local_temperature_c) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
+	var heat_severity := clampf((_local_temperature_c - HEAT_ONSET_C) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
+	var weather_severity := maxf(cold_severity, heat_severity)
+	var protection_multiplier := lerpf(1.0, 0.25, shelter_protection_factor)
+	if is_sheltered and is_zero_approx(shelter_protection_factor):
+		protection_multiplier *= 0.25
+	if has_clothing:
+		protection_multiplier *= 0.5
+	if weather_severity > 0.0:
+		state.add_exposure(EXPOSURE_BUILD_RATE_PER_SECOND * weather_severity * protection_multiplier * delta)
+	else:
+		state.reduce_exposure(EXPOSURE_RECOVERY_RATE_PER_SECOND * delta)
 
 
 func _update_body_temperature(delta: float) -> void:
@@ -121,12 +146,12 @@ func _update_condition_and_effects(delta: float) -> void:
 	var heat_tier := _stress_tier(heat_stress)
 	if cold_tier >= heat_tier and cold_tier > 0:
 		thermal_condition = ["comfortable", "slightly_cold", "cold", "very_cold", "hypothermic"][cold_tier]
-		state.fatigue = clampf(state.fatigue + float(cold_tier) * 0.025 * delta, 0.0, 100.0)
+		state.add_fatigue(float(cold_tier) * 0.025 * delta)
 		if cold_tier == 4:
 			state.apply_damage(0.08 * delta)
 	elif heat_tier > 0:
 		thermal_condition = ["comfortable", "slightly_warm", "hot", "very_hot", "heatstroke"][heat_tier]
-		state.fatigue = clampf(state.fatigue + float(heat_tier) * 0.025 * delta, 0.0, 100.0)
+		state.add_fatigue(float(heat_tier) * 0.025 * delta)
 		state.thirst = clampf(state.thirst + float(heat_tier) * 0.035 * delta, 0.0, 100.0)
 		if heat_tier == 4:
 			state.apply_damage(0.08 * delta)

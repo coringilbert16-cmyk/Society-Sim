@@ -92,6 +92,9 @@ func _run() -> void:
 	thermal_meeple.queue_free()
 	thermal_world.queue_free()
 
+	var meeple_source: String = load("res://scripts/meeple.gd").get_source_code()
+	_check(meeple_source.contains("var needs_rest := character_state.fatigue > 0.5") and meeple_source.contains("if needs_rest:") and meeple_source.contains("warming_by_fire = true"), "warmth-only fire behavior is separate from lying down to recover fatigue", failures)
+	_check(meeple_source.contains("if resting_by_fire or warming_by_fire:") and meeple_source.contains("warming_by_fire = false"), "Meeples leave the fire once both rest and warmth needs are satisfied", failures)
 	var profile_source: String = load("res://scripts/characters/character_profile.gd").get_source_code()
 	_check(profile_source.contains("fire_provides_heat") and profile_source.contains("fire_provides_light"), "all Meeples start with innate knowledge that fire provides heat and light", failures)
 	var handheld_source := FileAccess.get_file_as_string("res://scripts/characters/meeple_handheld_item_controller.gd")

@@ -111,6 +111,16 @@ Personality traits remain the existing temperament traits. The first motivation 
 
 World setup can optionally provide per-Meeple drive overrides by spawn order, independently of the existing innate trait overrides. Generated drive values are stored on CharacterProfile so they persist with the individual's profile.
 
+## Acquired interests and experience
+
+Acquired interests are persistent activity preferences stored on each CharacterProfile, separate from innate drives, temperament, developed abilities, and current needs. They describe what activities an individual is drawn toward, not how proficient they are.
+
+CharacterExperience records may supply explicit `interest_tags`. When those are absent, the existing open-ended `context_tags` are used as a backward-compatible source. Common synonyms normalize into shared categories (for example, forage/foraging becomes gathering and build/building becomes construction). Unknown non-empty tags remain valid categories, so the interest system does not require a closed activity catalog.
+
+A first recorded experience establishes a small interest. Successful experiences strengthen it more, partial and inconclusive experiences provide smaller growth, and failure can reduce it. Persistence and patience temper the discouraging effect of failure. Repeated experience is accumulated in each interest's supporting counts and timestamps. Interests gradually fade after a seven-day period without related experience; the profile exposes a time-based decay method for periodic motivation updates.
+
+Each interest stores its strength, experience count, outcome counts, first and most recent experience times, most recent outcome, and source tags. Interest strength is a 0–100 preference value and must not be treated as skill, knowledge, or action competence. The experience record remains the source of what happened; the acquired interest is the resulting preference summary.
+
 ## Separate data layers
 
 - **Innate traits:** relatively stable baseline characteristics assigned to an individual.

@@ -16,7 +16,7 @@ func _run() -> void:
 
 	var renderer_source: String = load("res://scripts/world_hex_terrain_renderer.gd").get_source_code()
 	_check(renderer_source.contains("vision_outline") and renderer_source.contains("abs(distance_to_meeple - vision_range)"), "the original vision cone receives a white perimeter outline", failures)
-	_check(renderer_source.contains("render_mode cull_disabled;") and not renderer_source.contains("unshaded") and not renderer_source.contains("void light()"), "terrain uses Godot's built-in ambient and directional lighting", failures)
+	_check(renderer_source.contains("render_mode unshaded, cull_disabled;") and renderer_source.contains("uniform float ambient_energy") and renderer_source.contains("uniform float sun_energy") and renderer_source.contains("float direct_sun = max(dot(normalize(world_normal), normalize(sun_direction)), 0.0) * sun_energy"), "terrain explicitly applies ambient and directional daylight", failures)
 	_check(not renderer_source.contains("ambient_brightness") and not renderer_source.contains("MEEPLE_LIGHT_RADIUS") and not renderer_source.contains("vision_brightness"), "terrain has no duplicate manual brightness or Meeple halo lighting", failures)
 	_check(renderer_source.contains("world_position.xz - meeple_positions[i].xy") and renderer_source.contains("meeple_positions[meeple_count] = Vector4(source_position.x, source_position.z"), "vision outline reads the configured Meeple vision position", failures)
 	_check(renderer_source.contains("local_light_positions") and renderer_source.contains("smoothstep(0.0, 1.0, normalized_distance)"), "terrain local lights use a smooth spherical falloff", failures)

@@ -8,7 +8,7 @@ extends Node3D
 ## Left and right are the meeple's own. Big items take both hands.
 
 const SUFFIX := {"right": "L", "left": "R"}   # which arm bones each hand uses
-const TWO_HANDED := ["rock_01_medium", "rock_02_medium", "rock_03_medium", "rock_04_medium", "rock_05_medium", "rock_06_medium", "rock_07_medium", "rock_08_medium", "rock_09_medium", "rock_10_medium", "plant_fiber_loose", "berry_pile", "sleeping_pad"]
+const TWO_HANDED := ["stone_spear", "rock_01_medium", "rock_02_medium", "rock_03_medium", "rock_04_medium", "rock_05_medium", "rock_06_medium", "rock_07_medium", "rock_08_medium", "rock_09_medium", "rock_10_medium", "plant_fiber_loose", "berry_pile", "sleeping_pad"]
 const HOLDS := {
 	"stone_hammer": {"p": Vector3(0.64, 0.78, -0.4), "q": Quaternion(-0.13492, -0.69412, 0.13492, 0.69412)},
 	"stone_hammer_left": {"p": Vector3(-0.64, 0.78, -0.4), "q": Quaternion(-0.13492, -0.69412, 0.13492, 0.69412)},

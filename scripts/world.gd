@@ -8,7 +8,6 @@ const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
-const WorldRuntimeDiagnosticOverlayScript = preload("res://scripts/world_runtime_diagnostic_overlay.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
 const WorldClockScript = preload("res://scripts/world_clock.gd")
 const EnvironmentTemperatureScript = preload("res://scripts/environment_temperature.gd")
@@ -110,10 +109,6 @@ func _ready() -> void:
 	clock_hud.call("configure", self, world_clock)
 	add_child(clock_hud)
 	_create_terrain_renderer()
-	var diagnostic_overlay := WorldRuntimeDiagnosticOverlayScript.new() as Node
-	diagnostic_overlay.name = "WorldRuntimeDiagnosticOverlay"
-	diagnostic_overlay.call("configure", self)
-	add_child(diagnostic_overlay)
 
 
 func _configure_environment_lifecycle() -> void:

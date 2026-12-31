@@ -99,6 +99,7 @@ func _create_community_record(community_id: String, member_ids: PackedStringArra
 				"status": "active",
 				"progress": 0.0,
 				"target_progress": 100.0,
+				"minimum_contributors": 2,
 				"contributions": {},
 				"created_at_unix": now
 			},
@@ -110,6 +111,7 @@ func _create_community_record(community_id: String, member_ids: PackedStringArra
 				"status": "active",
 				"progress": 0.0,
 				"target_progress": 100.0,
+				"minimum_contributors": 2,
 				"contributions": {},
 				"created_at_unix": now
 			}
@@ -159,7 +161,8 @@ func record_contribution(profile: CharacterProfile, goal_type: String, amount: f
 		for value in contributions.values():
 			total += float(value)
 		goal["progress"] = clampf(total, 0.0, 100.0)
-		if float(goal["progress"]) >= float(goal.get("target_progress", 100.0)):
+		var enough_contributors := contributions.size() >= int(goal.get("minimum_contributors", 2))
+		if enough_contributors and float(goal["progress"]) >= float(goal.get("target_progress", 100.0)):
 			goal["status"] = "completed"
 			goal["completed_at_unix"] = int(Time.get_unix_time_from_system())
 		goals[index] = goal

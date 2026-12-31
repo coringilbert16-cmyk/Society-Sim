@@ -71,7 +71,7 @@ func _draw() -> void:
 		var point := profile_points[index]
 		draw_circle(point, 3.0, PROFILE_LINE_COLOR)
 		var label_point := _axis_point(center, radius + 23.0, index)
-		var label := TRAIT_LABELS[index]
+		var label: String = TRAIT_LABELS[index]
 		var label_width := 100.0
 		var label_position := label_point - Vector2(label_width * 0.5, -2.0)
 		if index == 0:

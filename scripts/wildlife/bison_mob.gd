@@ -8,7 +8,8 @@ const PACK_SPAWN_RADIUS_METRES := 3.0
 const BODY_RADIUS_METRES := 0.78
 const BODY_LENGTH_METRES := 2.8
 const WALK_SPEED_METRES_PER_SECOND := 1.25
-const WANDER_RADIUS_METRES := 18.0
+const WANDER_RADIUS_METRES := 9.0
+const PACK_COHESION_RADIUS_METRES := 12.0
 const TARGET_REACHED_METRES := 1.5
 const TURN_ACCELERATION := 3.0
 
@@ -16,6 +17,7 @@ static var _cached_model_scene: PackedScene
 
 var world_context: Node3D
 var pack_center := Vector3.ZERO
+var pack_group_name := ""
 var rng := RandomNumberGenerator.new()
 var target_position := Vector3.ZERO
 var animation_player: AnimationPlayer
@@ -40,15 +42,16 @@ static func spawn_pack(
 			spawn_position.y = float(world_node.call("get_terrain_height", spawn_position.x, spawn_position.z))
 		var bison := BisonMob.new()
 		bison.name = "Bison_Pack_%02d_%02d" % [pack_index + 1, i + 1]
-		bison.configure(world_node, spawn_position, center, world_seed + pack_index * 1009 + i * 7919)
+		bison.configure(world_node, spawn_position, center, world_seed + pack_index * 1009 + i * 7919, "bison_pack_%02d" % (pack_index + 1))
 		parent.add_child(bison)
 		spawned.append(bison)
 	return spawned
 
 
-func configure(world_node: Node3D, spawn_position: Vector3, home_position: Vector3, random_seed: int) -> void:
+func configure(world_node: Node3D, spawn_position: Vector3, home_position: Vector3, random_seed: int, group_name: String) -> void:
 	world_context = world_node
 	pack_center = home_position
+	pack_group_name = group_name
 	position = spawn_position
 	rng.seed = maxi(1, random_seed)
 	collision_layer = 2
@@ -58,6 +61,8 @@ func configure(world_node: Node3D, spawn_position: Vector3, home_position: Vecto
 	add_to_group("wildlife")
 	add_to_group("bison")
 	add_to_group("vision_illuminated_mob")
+	if not pack_group_name.is_empty():
+		add_to_group(pack_group_name)
 	visible = false
 	_create_body_collision()
 	_create_model()
@@ -73,10 +78,11 @@ func _physics_process(delta: float) -> void:
 		_choose_new_target()
 		offset = target_position - global_position
 		offset.y = 0.0
-	var home_offset := pack_center - global_position
+	var live_pack_center := _get_pack_center()
+	var home_offset := live_pack_center - global_position
 	home_offset.y = 0.0
 	var direction := offset.normalized() if offset.length_squared() > 0.0001 else Vector3.ZERO
-	if home_offset.length() > WANDER_RADIUS_METRES:
+	if home_offset.length() > PACK_COHESION_RADIUS_METRES:
 		direction = home_offset.normalized()
 	var desired_velocity := direction * WALK_SPEED_METRES_PER_SECOND
 	velocity = velocity.move_toward(desired_velocity, TURN_ACCELERATION * delta)
@@ -146,10 +152,28 @@ func _update_animation(moving: bool) -> void:
 
 func _choose_new_target() -> void:
 	var angle := rng.randf_range(0.0, TAU)
-	var distance := rng.randf_range(4.0, WANDER_RADIUS_METRES * 0.72)
-	target_position = pack_center + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+	var distance := rng.randf_range(3.5, WANDER_RADIUS_METRES)
+	var center := _get_pack_center()
+	target_position = center + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
 	if world_context != null and world_context.has_method("get_terrain_height"):
 		target_position.y = float(world_context.call("get_terrain_height", target_position.x, target_position.z))
+
+
+func _get_pack_center() -> Vector3:
+	if not is_inside_tree() or pack_group_name.is_empty():
+		return pack_center
+	var members := get_tree().get_nodes_in_group(pack_group_name)
+	if members.is_empty():
+		return pack_center
+	var total := Vector3.ZERO
+	var count := 0
+	for member_variant in members:
+		var member := member_variant as Node3D
+		if member == null or not is_instance_valid(member):
+			continue
+		total += member.global_position
+		count += 1
+	return total / float(count) if count > 0 else pack_center
 
 
 static func _load_model_scene() -> PackedScene:

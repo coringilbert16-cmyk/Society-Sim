@@ -484,6 +484,22 @@ func _complete_job(job: CraftingJob, recipe: CraftingRecipe) -> Dictionary:
 	if not job.transition_to("completed", "Required work completed"):
 		_fail_job(job, "Could not transition completed job to its terminal state.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
+	for participant_id in job.participant_ids:
+		var participant_profile: CharacterProfile = _profiles.get(str(participant_id)) as CharacterProfile
+		if participant_profile == null:
+			continue
+		var experience := CharacterExperience.new()
+		experience.activity_description = "Crafted " + recipe.display_name
+		experience.interest_tags = ["crafting"]
+		experience.outcome_type = CharacterExperience.OutcomeType.SUCCESSFUL
+		experience.actions_taken = [recipe.recipe_id]
+		experience.participants = job.participant_ids.duplicate()
+		var participant_materials: Array[String] = []
+		var allocation: Dictionary = job.reserved_materials_by_participant.get(participant_id, {})
+		for material_id in allocation:
+			participant_materials.append(str(material_id))
+		experience.materials_used = participant_materials
+		participant_profile.add_experience_record(experience)
 	return {"success": true, "completed": true, "job": job, "output_definition": recipe.output.duplicate(true), "output_result": output_result}
 
 

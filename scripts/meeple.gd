@@ -498,6 +498,27 @@ func _get_physical_strength() -> float:
 	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE * get_fatigue_performance_multiplier()
 
 
+func _record_experience(
+	activity_description: String,
+	interest_tags: Array,
+	outcome_type: int = CharacterExperience.OutcomeType.SUCCESSFUL,
+	materials_used: Array = [],
+	participants: Array = []
+) -> bool:
+	if character_profile == null:
+		return false
+	var experience := CharacterExperience.new()
+	experience.activity_description = activity_description
+	for tag in interest_tags:
+		experience.interest_tags.append(str(tag))
+	experience.outcome_type = outcome_type
+	for material_id in materials_used:
+		experience.materials_used.append(str(material_id))
+	for participant_id in participants:
+		experience.participants.append(str(participant_id))
+	return character_profile.add_experience_record(experience)
+
+
 func _record_activity(activity: String) -> void:
 	if character_profile == null or activity == current_activity:
 		return

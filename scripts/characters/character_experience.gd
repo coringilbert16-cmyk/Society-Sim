@@ -18,6 +18,9 @@ enum OutcomeType {
 ## Open-ended context labels; these are not a fixed skill or occupation list.
 @export var context_tags: Array[String] = []
 
+## Explicit activity-interest categories; falls back to context_tags when empty.
+@export var interest_tags: Array[String] = []
+
 @export var actions_taken: Array[String] = []
 @export var outcome_type: OutcomeType = OutcomeType.NOT_ASSESSED
 ## Optional freeform explanation of the result.

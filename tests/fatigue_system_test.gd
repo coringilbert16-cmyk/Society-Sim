@@ -70,6 +70,16 @@ func _run() -> void:
 	transition.advance_fatigue(10.0, "running", 50, true)
 	_check(transition.fatigue < accumulated, "transitioning into rest applies recovery rather than simultaneous activity accumulation", failures)
 
+	var fresh_performance := StateScript.get_fatigue_performance_multiplier(0.0)
+	var moderate_performance := StateScript.get_fatigue_performance_multiplier(50.0)
+	var exhausted_performance := StateScript.get_fatigue_performance_multiplier(100.0)
+	_check(is_equal_approx(fresh_performance, 1.0), "fresh Meeples retain full physical and mental performance", failures)
+	_check(moderate_performance < fresh_performance and moderate_performance > exhausted_performance, "performance declines progressively as fatigue grows", failures)
+	_check(is_equal_approx(exhausted_performance, 0.5), "maximum fatigue halves physical and mental performance", failures)
+	_check(StateScript.get_fatigue_performance_multiplier(25.0) > moderate_performance, "low fatigue causes a smaller performance penalty than moderate fatigue", failures)
+	_check(is_equal_approx(StateScript.get_fatigue_performance_multiplier(-10.0), 1.0), "performance multiplier clamps below zero fatigue", failures)
+	_check(is_equal_approx(StateScript.get_fatigue_performance_multiplier(120.0), 0.5), "performance multiplier clamps above maximum fatigue", failures)
+
 	if failures.is_empty():
 		print("Fatigue system tests passed.")
 		quit(0)

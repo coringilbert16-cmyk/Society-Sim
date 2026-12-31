@@ -388,11 +388,32 @@ func _create_terrain_renderer() -> void:
 	add_child(terrain_renderer)
 
 
+func get_ambient_light_energy() -> float:
+	var daylight := float(world_clock.call("get_daylight_factor")) if world_clock != null else 0.0
+	return 0.28 + 0.42 * daylight
+
+
+func get_effective_vision_range(position: Vector3, base_range: float) -> float:
+	var illumination := get_ambient_light_energy()
+	for source_variant in get_terrain_illumination_sources():
+		var source: Dictionary = source_variant
+		if str(source.get("source_type", "")) != "local_light":
+			continue
+		var radius := maxf(0.0, float(source.get("range", 0.0)))
+		if radius <= 0.0:
+			continue
+		var normalized_distance := clampf(position.distance_to(source.get("position", Vector3.ZERO)) / radius, 0.0, 1.0)
+		var smooth_falloff := normalized_distance * normalized_distance * (3.0 - 2.0 * normalized_distance)
+		illumination += float(source.get("energy", 0.0)) * (1.0 - smooth_falloff)
+	var vision_factor := clampf(illumination / 0.70, 0.15, 1.0)
+	return maxf(0.0, base_range) * vision_factor
+
+
 func get_terrain_illumination_sources() -> Array[Dictionary]:
 	var daylight := float(world_clock.call("get_daylight_factor")) if world_clock != null else 0.0
 	var sources: Array[Dictionary] = [{
 		"source_type": "ambient",
-		"energy": 0.28 + 0.42 * daylight,
+		"energy": get_ambient_light_energy(),
 		"sun_direction": sun_light.global_basis.z.normalized() if sun_light != null else Vector3.UP,
 		"sun_energy": 0.85 * daylight
 	}]
@@ -411,7 +432,7 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 			"position": meeple.global_position,
 			"node": meeple,
 			"direction": vision_direction,
-			"range": float(vision.get("vision_range")),
+			"range": get_effective_vision_range(meeple.global_position, float(vision.get("vision_range"))),
 			"angle_degrees": float(vision.get("vision_angle_degrees"))
 		})
 	for fire in get_tree().get_nodes_in_group("campfire"):

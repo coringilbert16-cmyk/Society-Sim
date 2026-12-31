@@ -243,8 +243,37 @@ func _refresh_meeple_hud() -> void:
 		var pad_status := "Deployed" if profile.call("is_item_equipped", "sleeping_pad") else "Not in use"
 		hud_content.text = "NEEDS\n\nHUNGER\n%.1f / 100\n\nTHIRST\n%.1f / 100\n\nREST\nFatigue: %.1f / 100\nCurrent state: %s\nSleeping mat: %s\n\nSLEEP\n%s\nSleep accumulated: %.1f / %.1f hours\nTime awake: %.1f hours\nSleep-deprivation floor: %.1f" % [hunger, thirst, fatigue, rest_status, pad_status, sleep_status, sleep_hours, required_sleep, waking_hours, sleep_floor]
 	elif active_hud_tab == "goals":
+		var aspirational_goals: Array = profile.get("aspirational_goals")
+		var lines := PackedStringArray(["LIFE GOALS", ""])
+		var aspirational_count := 0
+		for aspirational_variant in aspirational_goals:
+			if not aspirational_variant is Dictionary:
+				continue
+			var aspirational: Dictionary = aspirational_variant
+			if str(aspirational.get("status", "active")) != "active":
+				continue
+			aspirational_count += 1
+			lines.append(str(aspirational.get("title", aspirational.get("id", "Goal"))))
+			lines.append("Priority: %.0f / 100" % float(aspirational.get("priority", 0.0)))
+			for objective_variant in aspirational.get("objectives", []):
+				if not objective_variant is Dictionary:
+					continue
+				var objective: Dictionary = objective_variant
+				var objective_status := str(objective.get("status", "pending"))
+				if objective_status == "completed":
+					continue
+				var marker := "▶ " if objective_status == "active" else "• "
+				lines.append("%s%s [%s]" % [marker, str(objective.get("title", objective.get("id", "Objective"))), objective_status])
+				if bool(objective.get("collective", false)):
+					lines.append("  Contributors: %d / %d" % [
+						(objective.get("contributions", {}) as Dictionary).size(),
+						int(objective.get("minimum_contributors", 2))
+					])
+			lines.append("")
+		if aspirational_count == 0:
+			lines.append("No persistent life goals yet.")
+		lines.append("CURRENT OPPORTUNITY GOALS")
 		var goals: Array = profile.get("long_term_goals")
-		var lines := PackedStringArray(["PERSONAL GOALS", ""])
 		var active_count := 0
 		for goal_variant in goals:
 			if not goal_variant is Dictionary:

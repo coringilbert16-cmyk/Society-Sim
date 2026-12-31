@@ -111,8 +111,8 @@ func _run() -> void:
 		return
 
 	var sources: Array[Dictionary] = world.call("get_terrain_illumination_sources")
-	if sources.size() != meeples.size():
-		_fail("World bridge returned %d illumination sources for %d live Meeples." % [sources.size(), meeples.size()])
+	if sources.size() != meeples.size() + 1 or str(sources[0].get("source_type", "")) != "ambient":
+		_fail("World bridge must return one ambient source plus one vision source per live Meeple.")
 		return
 
 	renderer.call("_update_illumination")
@@ -130,7 +130,7 @@ func _run() -> void:
 	for i in range(meeples.size()):
 		var meeple := meeples[i] as Node3D
 		var vision := meeple.get("vision") as Node3D
-		var source: Dictionary = sources[i]
+		var source: Dictionary = sources[i + 1]
 		var expected_position: Vector3 = meeple.global_position
 		var actual_position: Vector4 = shader_positions[i]
 		if not is_equal_approx(actual_position.x, expected_position.x) or not is_equal_approx(actual_position.y, expected_position.z):
@@ -156,51 +156,22 @@ func _run() -> void:
 			return
 
 	var shader_source: String = material.shader.code
-	if not shader_source.contains("render_mode cull_disabled, unshaded;"):
-		_fail("Terrain surfaces must render independently of scene lighting so horizontal faces remain visible.")
+	if not shader_source.contains("render_mode cull_disabled;") or shader_source.contains("unshaded"):
+		_fail("Terrain must use Godot's lit spatial shader so scene lights illuminate the ground.")
 		return
-	if not shader_source.contains("varying vec4 vertex_tint;") or not shader_source.contains("vertex_tint = COLOR;") or not shader_source.contains("vertex_tint.rgb"):
-		_fail("Terrain shader must pass mesh vertex colors into the fragment stage.")
+	if shader_source.contains("ambient_brightness") or shader_source.contains("meeple_light_radius") or shader_source.contains("vision_brightness"):
+		_fail("Terrain must not apply duplicate Meeple or custom ambient brightness.")
 		return
-	var terrain_builder := preload("res://scripts/world_hex_terrain_mesh_builder.gd").new()
-	var grass_color: Color = terrain_builder.call("_top_color", 1.0, 0.0)
-	if grass_color.g < 0.85 or grass_color.r < 0.65 or grass_color.b > 0.35:
-		_fail("Grass terrain must use a bright yellow-green color.")
+	if not shader_source.contains("world_position.xz - meeple_positions[i].xy"):
+		_fail("Vision outlines must be positioned from each Meeple's world position.")
 		return
-	var test_cells: Array[Vector2i] = [Vector2i.ZERO]
-	var test_mesh: ArrayMesh = terrain_builder.call("build_chunk", test_cells, func(_x: float, _z: float) -> float: return 1.0)
-	if test_mesh == null or test_mesh.get_surface_count() != 1:
-		_fail("Terrain builder did not produce the expected test mesh surface.")
+	if not shader_source.contains("ALBEDO = vision_outline ? vec3(1.0)"):
+		_fail("The vision perimeter must remain a white outline.")
 		return
-	var test_arrays: Array = test_mesh.surface_get_arrays(0)
-	var mesh_colors: PackedColorArray = test_arrays[Mesh.ARRAY_COLOR]
-	if mesh_colors.is_empty() or mesh_colors[0].g < 0.85 or mesh_colors[0].r < 0.65 or mesh_colors[0].b > 0.35:
-		_fail("Terrain mesh must store its yellow-green tint in the standard vertex-color array.")
+	if not shader_source.contains("local_light_positions") or not shader_source.contains("smoothstep(0.0, 1.0, normalized_distance)"):
+		_fail("Fire and torch illumination must retain smooth local light falloff.")
 		return
-
-	var diagnostics: Dictionary = renderer.call("get_diagnostics")
-	if not is_equal_approx(float(diagnostics.get("base_brightness", 0.0)), 0.85):
-		_fail("Live terrain base brightness must remain 85%.")
-		return
-	if not is_equal_approx(float(diagnostics.get("meeple_light_radius_m", 0.0)), 5.0):
-		_fail("Meeple circular illumination radius must remain 5.0 metres.")
-		return
-	if not is_equal_approx(float(material.get_shader_parameter("meeple_light_radius")), 5.0):
-		_fail("Terrain shader must receive the five metre Meeple illumination radius.")
-		return
-	if not is_equal_approx(float(material.get_shader_parameter("base_brightness")), 0.85):
-		_fail("Terrain shader must receive 85% ambient brightness.")
-		return
-	if not is_equal_approx(float(diagnostics.get("vision_brightness", 0.0)), 1.0):
-		_fail("Meeple vision brightness must remain at 100%.")
-		return
-	if not is_equal_approx(float(material.get_shader_parameter("vision_brightness")), 1.0):
-		_fail("Terrain shader must receive 100% Meeple vision brightness.")
-		return
-	if not is_equal_approx(float(diagnostics.get("tree_unilluminated_brightness", 1.0)), 0.38):
-		_fail("Trees outside every Meeple's illumination must render at the deeper 38% shade.")
-		return
-
+	
 	var selection_controller := world.get_node_or_null("MeepleSelectionController")
 	if selection_controller == null:
 		_fail("The world has no Meeple selection controller.")
@@ -251,11 +222,11 @@ func _run() -> void:
 		_fail("Temporary Meeple locator markers must remain disabled in the live renderer.")
 		return
 
-	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d base_brightness=%.2f circle_radius_m=%.2f" % [
+	print("LIVE_TERRAIN_INTEGRATION_TEST_OK meeples=%d shader_sources=%d texture_scale=%.2f vision_sources=%.2f" % [
 		meeples.size(),
 		shader_count,
-		float(diagnostics["base_brightness"]),
-		float(diagnostics["meeple_light_radius_m"])
+		float(material.get_shader_parameter("texture_scale")),
+		float(shader_count)
 	])
 	quit(0)
 

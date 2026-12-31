@@ -51,6 +51,15 @@ func _run() -> void:
 	var community := manager.get_community_for_profile(first)
 	var goals: Array = community.get("collective_goals", [])
 	_check(not goals.is_empty() and str(goals[0].get("status", "")) == "completed", "collective objective completes from multiple contributions", failures)
+	world.remove_child(manager)
+	manager.free()
+	var restored_manager := CommunityManager.new()
+	world.add_child(restored_manager)
+	restored_manager.configure(world)
+	restored_manager.call("_reconcile_communities")
+	var restored_community := restored_manager.get_community_for_profile(first)
+	var restored_goals: Array = restored_community.get("collective_goals", [])
+	_check(not restored_goals.is_empty() and str(restored_goals[0].get("status", "")) == "completed", "collective progress is rehydrated from member profiles", failures)
 	world.free()
 
 	if failures.is_empty():

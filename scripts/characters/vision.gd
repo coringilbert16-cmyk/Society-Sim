@@ -41,6 +41,15 @@ func clear_visible_objects() -> void:
 	visible_objects.clear()
 
 
+func get_effective_vision_range() -> float:
+	var base_range := maxf(0.0, vision_range)
+	var observer := get_parent()
+	var world_node := observer.get_parent() if observer != null else null
+	if world_node != null and world_node.has_method("get_effective_vision_range"):
+		return float(world_node.call("get_effective_vision_range", global_position if is_inside_tree() else position, base_range))
+	return base_range
+
+
 func can_see(target: Node3D) -> bool:
 	if not is_instance_valid(target) or target == self or target == get_parent():
 		return false
@@ -50,7 +59,7 @@ func can_see(target: Node3D) -> bool:
 	var offset := target_position - observer_position
 	offset.y = 0.0
 	var distance := offset.length()
-	if distance > vision_range or is_zero_approx(distance):
+	if distance > get_effective_vision_range() or is_zero_approx(distance):
 		return false
 
 	var forward := -global_basis.z if is_inside_tree() else -basis.z
@@ -71,7 +80,7 @@ func _update_visible_objects() -> void:
 		world_node = observer.get_parent()
 	if world_node != null and world_node.has_method("get_active_perceivable_objects_near"):
 		var candidates: Array[Node3D] = world_node.call(
-			"get_active_perceivable_objects_near", global_position if is_inside_tree() else position, vision_range
+			"get_active_perceivable_objects_near", global_position if is_inside_tree() else position, get_effective_vision_range()
 		)
 		last_candidate_count = candidates.size()
 		total_candidate_checks += candidates.size()
@@ -98,5 +107,6 @@ func get_scan_diagnostics() -> Dictionary:
 		"last_candidate_count": last_candidate_count,
 		"total_candidate_checks": total_candidate_checks,
 		"last_scan_duration_usec": last_scan_duration_usec,
-		"currently_visible_objects": visible_objects.size()
+		"currently_visible_objects": visible_objects.size(),
+		"effective_vision_range": get_effective_vision_range()
 	}

@@ -158,10 +158,10 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	var tab_names := PackedStringArray(["health", "needs", "goals", "stats", "activity", "inventory", "equipment"])
+	var tab_names := PackedStringArray(["health", "needs", "goals", "relationships", "stats", "activity", "inventory", "equipment"])
 	for tab_name in tab_names:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "needs": "Needs", "goals": "Goals", "stats": "Bio", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
+		tab_button.text = {"health": "Health", "needs": "Needs", "goals": "Goals", "relationships": "Relations", "stats": "Bio", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
 		tab_button.add_theme_font_size_override("font_size", 12)
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
@@ -269,6 +269,8 @@ func _refresh_meeple_hud() -> void:
 		if active_count == 0:
 			lines.append("No active goals yet.")
 		hud_content.text = "\n".join(lines)
+	elif active_hud_tab == "relationships":
+		hud_content.text = _format_relationships_text(profile)
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")
 		personality_chart.set_traits(traits)
@@ -368,3 +370,55 @@ func _format_inventory_text(inventory: Dictionary) -> String:
 	if item_count == 0:
 		lines.append("No items currently carried.")
 	return "\n".join(lines)
+
+
+## Shows this Meeple's perspective on each established relationship.
+## Relationship values are directional; they are not assumed to be reciprocal.
+func _format_relationships_text(profile: Resource) -> String:
+	var lines := PackedStringArray(["RELATIONSHIPS", ""])
+	var relationships: Dictionary = profile.get("relationships")
+	var community_id := str(profile.get("community_id"))
+	if not community_id.is_empty():
+		var attachment: Dictionary = profile.get("community_attachment")
+		lines.append("COMMUNITY")
+		lines.append(community_id.replace("_", " ").capitalize())
+		lines.append("Attachment: %.0f / 100" % float(attachment.get(community_id, 0.0)))
+		lines.append("")
+	if relationships.is_empty():
+		lines.append("No relationships established yet.")
+		return "\n".join(lines)
+	var entries: Array[Dictionary] = []
+	for other_id_variant in relationships:
+		var other_id := str(other_id_variant)
+		var relationship: Dictionary = relationships[other_id_variant]
+		var other_name := _get_meeple_display_name(other_id)
+		entries.append({
+			"id": other_id,
+			"name": other_name,
+			"relationship": relationship,
+			"score": float(relationship.get("familiarity", 0.0)) * 0.5 + maxf(0.0, float(relationship.get("affinity", 0.0))) * 0.25 + maxf(0.0, float(relationship.get("trust", 0.0))) * 0.25
+		})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a["score"]), float(b["score"])):
+			return float(a["score"]) > float(b["score"])
+		return str(a["name"]).naturalcasecmp_to(str(b["name"])) < 0
+	)
+	for entry in entries:
+		var relationship: Dictionary = entry["relationship"]
+		lines.append(str(entry["name"]))
+		lines.append("  %s  •  %d interactions" % [str(relationship.get("relationship_stage", "stranger")).capitalize(), int(relationship.get("communication_count", 0))])
+		lines.append("  Familiarity: %.0f   Affinity: %+.1f   Trust: %+.1f" % [float(relationship.get("familiarity", 0.0)), float(relationship.get("affinity", 0.0)), float(relationship.get("trust", 0.0))])
+		lines.append("")
+	return "\n".join(lines)
+
+
+func _get_meeple_display_name(character_id: String) -> String:
+	if world != null and world.is_inside_tree():
+		for candidate in world.get_tree().get_nodes_in_group("meeple"):
+			if not is_instance_valid(candidate):
+				continue
+			var other_profile: Resource = candidate.get("character_profile")
+			if other_profile != null and str(other_profile.get("character_id")) == character_id:
+				var display_name := str(other_profile.get("display_name"))
+				return display_name if not display_name.is_empty() else character_id
+	return character_id

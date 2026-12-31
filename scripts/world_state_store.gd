@@ -6,6 +6,8 @@ var object_states: Dictionary = {}
 var removed_objects: Dictionary = {}
 var dynamic_objects: Dictionary = {}
 var persistent_world_objects: Dictionary = {}
+var rope_connections: Dictionary = {}
+var next_rope_connection_id := 1
 var next_crafting_object_id := 1
 var next_dynamic_id := 1
 
@@ -177,6 +179,17 @@ func get_persistent_world_objects_for_chunk(chunk_coordinate: Vector2i) -> Array
 		if floori(position.x / 16.0) == chunk_coordinate.x and floori(position.z / 16.0) == chunk_coordinate.y:
 			result.append(record.duplicate(true))
 	return result
+
+
+func create_rope_connection(start_position: Vector3, end_position: Vector3) -> String:
+	var connection_id := "rope_connection_%08d" % next_rope_connection_id
+	next_rope_connection_id += 1
+	rope_connections[connection_id] = {
+		"id": connection_id,
+		"start_position": start_position,
+		"end_position": end_position
+	}
+	return connection_id
 
 
 func remove_persistent_world_object(object_id: String) -> void:

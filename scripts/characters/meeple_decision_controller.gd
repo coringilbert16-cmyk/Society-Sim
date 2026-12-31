@@ -18,6 +18,8 @@ const CRITICAL_NEED_THRESHOLD := 80.0
 const INTEREST_DECAY_INTERVAL_SECONDS := 60.0
 const GOAL_REFRESH_INTERVAL_SECONDS := 15.0
 const GOAL_INTERACTION_DISTANCE := 1.5
+const EXPLORATION_DISTANCE_BEYOND_VISION := 8.0
+const EXPLORATION_WAYPOINT_EXTRA_RANGE := 10.0
 
 var meeple: Node3D
 var world: Node3D
@@ -297,7 +299,8 @@ func _begin_objective(candidate: Dictionary) -> void:
 				"target_position": destination,
 				"goal_id": str(objective.get("goal_id", ""))
 			}
-			meeple.set("is_pursuing_need", false)
+			# Lock the chosen waypoint against the ordinary wandering timer.
+			meeple.set("is_pursuing_objective", true)
 			meeple.set_movement_enabled(true)
 			meeple.set("wander_target", destination)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
@@ -380,7 +383,7 @@ func _update_active_objective() -> void:
 		return
 	if active_action == "pursue_exploration":
 		var destination: Vector3 = active_objective.get("target_position", meeple.global_position)
-		if meeple.global_position.distance_to(destination) > GOAL_INTERACTION_DISTANCE:
+		if not _has_reached_exploration_waypoint(destination):
 			meeple.set_movement_enabled(true)
 			meeple.set("wander_target", destination)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
@@ -568,11 +571,7 @@ func _get_best_goal_candidate() -> Dictionary:
 		var target_id := str(goal.get("target", ""))
 		var objective: Dictionary = {}
 		if category == "exploration" and target_id == "personal:exploration":
-			var rng := RandomNumberGenerator.new()
-			rng.seed = absi((profile.character_id + str(goal.get("id", "")) + str(goal.get("progress", 0.0))).hash())
-			var angle := rng.randf_range(0.0, TAU)
-			var radius := rng.randf_range(8.0, 16.0)
-			var destination := meeple.global_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+			var destination := _get_exploration_waypoint(goal)
 			objective = {
 				"action": "pursue_exploration",
 				"target_position": destination,
@@ -605,6 +604,35 @@ func _get_best_goal_candidate() -> Dictionary:
 	if not community_goal.is_empty() and float(community_goal.get("score", 0.0)) > best_score:
 		best = community_goal
 	return best
+
+func _get_exploration_waypoint(goal: Dictionary) -> Vector3:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi((
+		profile.character_id + str(goal.get("id", "")) +
+		str(goal.get("progress", 0.0)) + str(meeple.global_position.round())
+	).hash())
+	var angle := rng.randf_range(0.0, TAU)
+	var vision_range := 18.0
+	if vision != null:
+		if vision.has_method("get_effective_vision_range"):
+			vision_range = float(vision.call("get_effective_vision_range"))
+		else:
+			vision_range = float(vision.get("vision_range"))
+	# Pick a destination beyond the current sight radius so exploration
+	# requires travel and the moving vision cone can reveal genuinely new land.
+	var minimum_distance := maxf(vision_range + EXPLORATION_DISTANCE_BEYOND_VISION, 26.0)
+	var radius := rng.randf_range(minimum_distance, minimum_distance + EXPLORATION_WAYPOINT_EXTRA_RANGE)
+	var destination := meeple.global_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+	if world != null and world.has_method("get_terrain_height"):
+		destination.y = float(world.call("get_terrain_height", destination.x, destination.z))
+	return destination
+
+
+func _has_reached_exploration_waypoint(destination: Vector3) -> bool:
+	var current_xz := Vector2(meeple.global_position.x, meeple.global_position.z)
+	var destination_xz := Vector2(destination.x, destination.z)
+	return current_xz.distance_to(destination_xz) <= GOAL_INTERACTION_DISTANCE
+
 
 func _get_community_goal_candidate() -> Dictionary:
 	if profile == null or profile.community_id.is_empty() or vision == null:

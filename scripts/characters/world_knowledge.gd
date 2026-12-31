@@ -207,6 +207,10 @@ func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount
 	return int(_ensure_world_interactions().call("attempt_harvest_plant", profile, plant, base_amount))
 
 
+func attempt_attach_rope(profile: CharacterProfile, first_point: Node3D, second_point: Node3D) -> bool:
+	return bool(_ensure_world_interactions().call("attempt_attach_rope", profile, first_point, second_point))
+
+
 func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
 	return int(_ensure_world_interactions().call("attempt_pickup", profile, object, maximum_items))
 

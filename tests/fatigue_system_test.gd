@@ -40,6 +40,20 @@ func _run() -> void:
 	basic_rest.fatigue = 20.0
 	basic_rest.advance_fatigue(10.0, "running", 0, true)
 	_check(is_equal_approx(basic_rest.fatigue, 18.5), "basic resting reduces fatigue and replaces activity accumulation", failures)
+
+	_check(is_equal_approx(StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), 1.0), "neutral physical traits and midrange fatigue preserve baseline recovery", failures)
+	_check(StateScript.get_fatigue_recovery_multiplier(100, 50, 50, 50) > StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), "high Endurance improves recovery through the reciprocal shared exertion curve", failures)
+	_check(StateScript.get_fatigue_recovery_multiplier(0, 50, 50, 50) < StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), "low Endurance reduces recovery", failures)
+	_check(StateScript.get_fatigue_recovery_multiplier(50, 100, 50, 50) > StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), "high Strength improves fatigue recovery", failures)
+	_check(StateScript.get_fatigue_recovery_multiplier(50, 50, 100, 50) > StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), "high Constitution improves fatigue recovery", failures)
+	_check(StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 100) > StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 0), "recovery rate rises modestly with current fatigue", failures)
+	var low_recovery := StateScript.new()
+	var high_recovery := StateScript.new()
+	low_recovery.fatigue = 20.0
+	high_recovery.fatigue = 20.0
+	low_recovery.advance_fatigue(10.0, "idle", 50, true, false, false, 1.0, 0, 0)
+	high_recovery.advance_fatigue(10.0, "idle", 50, true, false, false, 1.0, 100, 100)
+	_check(high_recovery.fatigue < low_recovery.fatigue, "Strength and Constitution affect actual resting recovery", failures)
 	var fire_rest := StateScript.new()
 	fire_rest.fatigue = 20.0
 	fire_rest.advance_fatigue(10.0, "walking", 0, true, true)

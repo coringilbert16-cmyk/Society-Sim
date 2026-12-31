@@ -62,8 +62,12 @@ func _run() -> void:
 	var experience_profile: CharacterProfile = CharacterProfileScript.new()
 	experience_profile.character_id = "goal_experience_test"
 	experience_profile.long_term_goals = Goals.refresh_goals(
-		[], {"acquisition": 80.0}, {"gathering": {"strength": 20.0}},
-		[{"category": "gathering", "target_id": "personal:gathering", "value": 60.0}], 4_000_000
+		[], {"acquisition": 80.0, "creativity": 80.0},
+		{"gathering": {"strength": 20.0}, "crafting": {"strength": 20.0}},
+		[
+			{"category": "gathering", "target_id": "personal:gathering", "value": 60.0},
+			{"category": "crafting", "target_id": "personal:crafting", "value": 60.0}
+		], 4_000_000
 	)
 	var experience_meeple: Node3D = MeepleScript.new()
 	experience_meeple.set("character_profile", experience_profile)
@@ -74,6 +78,13 @@ func _run() -> void:
 	_check(experience_recorded, "successful Meeple activity records experience", failures)
 	var experience_goal := _find_goal(experience_profile.long_term_goals, "gathering:personal:gathering")
 	_check(float(experience_goal.get("progress", 0.0)) == 8.0, "successful gathering experience advances the personal gathering goal", failures)
+	var crafting_experience := CharacterExperience.new()
+	crafting_experience.activity_description = "Crafted a stone knife"
+	crafting_experience.interest_tags = ["crafting"]
+	crafting_experience.outcome_type = CharacterExperience.OutcomeType.SUCCESSFUL
+	_check(experience_profile.add_experience_record(crafting_experience), "successful crafting experience is recorded", failures)
+	var crafting_goal := _find_goal(experience_profile.long_term_goals, "crafting:personal:crafting")
+	_check(float(crafting_goal.get("progress", 0.0)) == 12.0, "crafting experience advances the personal crafting goal", failures)
 	experience_meeple.free()
 
 	if failures.is_empty():

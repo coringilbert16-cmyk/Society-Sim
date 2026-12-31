@@ -114,6 +114,7 @@ func communicate_concept(concept_id: String, recipient_profile: CharacterProfile
 	if recipient_profile == character_profile:
 		return false
 	SocialDevelopmentScript.record_communication(character_profile, recipient_profile, concept_id)
+	SocialDevelopmentScript.record_communication(recipient_profile, character_profile, concept_id)
 	var community_manager: Node = meeple.get_parent().get_node_or_null("CommunityManager") if meeple.get_parent() != null else null
 	if community_manager != null:
 		community_manager.call("record_communication_contribution", character_profile, recipient_profile, concept_id)

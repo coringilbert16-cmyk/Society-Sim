@@ -8,7 +8,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures: Array[String] = []
 	var selection_source: String = load("res://scripts/meeple_selection_controller.gd").get_source_code()
-	_check(selection_source.contains("Temperature: %.1f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab exposes ambient temperature and both thermal stress values", failures)
+	_check(selection_source.contains("Ambient: %.1f °C") and selection_source.contains("Local: %.1f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab exposes ambient temperature and both thermal stress values", failures)
 	_check(selection_source.contains("thermal_label") and selection_source.contains("thermal_condition in ["), "thermal conditions are formatted from the live CharacterState condition", failures)
 
 	var visual_source: String = load("res://scripts/characters/meeple_visual_factory.gd").get_source_code()

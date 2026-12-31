@@ -492,34 +492,29 @@ func _refresh_dynamic_goals() -> void:
 	for object in vision.call("get_visible_objects"):
 		if not is_instance_valid(object) or object.is_queued_for_deletion():
 			continue
+		var target_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 		var world_tags: Dictionary = object.get_meta("world_tags", {})
+		var object_type := str(object.get_meta("object_type_id", ""))
 		var category := str(object.get_meta("goal_category", object.get_meta("interest_category", ""))).strip_edges()
-		# Social opportunity classification comes from the shared capability tag;
-		# legacy goal metadata remains a compatibility fallback for older objects.
-		if category.is_empty() and WorldObjectTagCatalogScript.has_capability(object, "socialize"):
-			category = "socializing"
-		if not category.is_empty():
-			var target_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
-			opportunities.append({
-				"category": category,
-				"target_id": target_id,
-				"value": float(object.get_meta("goal_value", 50.0)),
-				"goal_type": str(object.get_meta("goal_type", "")),
-				"requirements": object.get_meta("goal_requirements", []),
-				"persistence": float(object.get_meta("goal_persistence", 50.0)),
-				"world_tags": world_tags,
-				"reason": "capability:" + category
-			})
-		if str(object.get_meta("object_type_id", "")) == "meeple":
+		# Social goals are discovered from a capability shared by all social
+		# individuals, not from a Meeple-specific goal-category flag.
+		if WorldObjectTagCatalogScript.has_capability(object, "socialize") and object_type == "meeple":
 			var other_profile := object.get("character_profile") as CharacterProfile
-			if other_profile != null and other_profile.character_id != profile.character_id:
-				opportunities.append({
-					"category": "socializing",
-					"target_id": target_id,
-					"value": 65.0,
-					"goal_type": "social",
-					"persistence": 70.0
-				})
+			if other_profile == null or other_profile.character_id == profile.character_id:
+				continue
+			category = "socializing"
+		if category.is_empty():
+			continue
+		opportunities.append({
+			"category": category,
+			"target_id": target_id,
+			"value": float(object.get_meta("goal_value", 50.0)),
+			"goal_type": str(object.get_meta("goal_type", "")),
+			"requirements": object.get_meta("goal_requirements", []),
+			"persistence": float(object.get_meta("goal_persistence", 50.0)),
+			"world_tags": world_tags,
+			"reason": "capability:" + category if not world_tags.is_empty() else "legacy_object_metadata"
+		})
 	# An intrinsic exploration goal does not depend on a specially tagged prop.
 	# Each completed waypoint advances the goal; it remains active for several outings.
 	if profile.get_motivation_score("exploration") >= 25.0 or profile.get_interest_strength("exploration") >= 10.0:

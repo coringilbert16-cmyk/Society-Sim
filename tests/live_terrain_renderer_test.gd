@@ -144,8 +144,8 @@ func _run() -> void:
 		if not is_equal_approx(actual_vision.x, expected_direction.x) or not is_equal_approx(actual_vision.y, expected_direction.z):
 			_fail("Shader vision direction %d does not match %s Vision component." % [i, meeple.name])
 			return
-		if not is_equal_approx(actual_vision.z, float(vision.get("vision_range"))):
-			_fail("Shader vision range %d does not match %s Vision component." % [i, meeple.name])
+		if not is_equal_approx(actual_vision.z, float(source.get("range", 0.0))):
+			_fail("Shader vision range %d does not match %s effective world illumination source." % [i, meeple.name])
 			return
 		var expected_cos := cos(deg_to_rad(float(vision.get("vision_angle_degrees")) * 0.5))
 		if not is_equal_approx(actual_vision.w, expected_cos):

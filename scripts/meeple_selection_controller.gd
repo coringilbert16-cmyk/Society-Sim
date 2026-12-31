@@ -312,7 +312,10 @@ func _refresh_meeple_hud() -> void:
 			lines.append("")
 		if active_count == 0:
 			lines.append("No active goals yet.")
-		var community_goals: Array = profile.get("community_goals")
+		var community_goals: Array = []
+		var community_manager: Node = world.get("community_manager") as Node if world != null else null
+		if community_manager != null and community_manager.has_method("get_community_goals"):
+			community_goals = community_manager.call("get_community_goals", profile)
 		if not community_goals.is_empty():
 			lines.append("COMMUNITY OBJECTIVES")
 			for community_goal_variant in community_goals:

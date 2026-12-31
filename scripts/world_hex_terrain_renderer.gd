@@ -314,6 +314,69 @@ func _update_illumination() -> void:
 	terrain_material.set_shader_parameter("ambient_energy", ambient_energy)
 	terrain_material.set_shader_parameter("sun_energy", sun_energy)
 	terrain_material.set_shader_parameter("sun_direction", sun_direction)
+	_update_wildlife_illumination()
+
+
+## Wildlife visuals inherit the discovery state of the terrain cell beneath them.
+## Undiscovered terrain is hidden, remembered terrain is dim, and active terrain is fully visible.
+func _update_wildlife_illumination() -> void:
+	for mob_variant in get_tree().get_nodes_in_group("terrain_discovered_wildlife"):
+		var mob_root := mob_variant as Node3D
+		if mob_root == null or not is_instance_valid(mob_root):
+			continue
+		var visibility_state := _get_wildlife_terrain_visibility(mob_root.global_position, cell_states)
+		mob_root.visible = bool(visibility_state.get("visible", false))
+		if mob_root.visible:
+			_set_wildlife_brightness(mob_root, float(visibility_state.get("brightness", 1.0)))
+
+
+static func _get_wildlife_terrain_visibility(position: Vector3, known_cells: Dictionary) -> Dictionary:
+	var cell: Vector2i = GRID.world_to_hex(position)
+	var state: Dictionary = known_cells.get(GRID.cell_id(cell), {})
+	if state.is_empty():
+		return {"visible": false, "brightness": 0.0}
+	var remembered := bool(state.get("remembered", false))
+	return {
+		"visible": true,
+		"brightness": 0.42 if remembered else 1.0
+	}
+
+
+func _set_wildlife_brightness(root_node: Node3D, brightness: float) -> void:
+	var mesh_nodes: Array[Node] = []
+	if root_node is MeshInstance3D:
+		mesh_nodes.append(root_node)
+	mesh_nodes.append_array(root_node.find_children("*", "MeshInstance3D", true, false))
+	for mesh_node in mesh_nodes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		if not mesh_instance.has_meta("wildlife_terrain_materials"):
+			var material_entries: Array[Dictionary] = []
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var original_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+				if original_material == null:
+					continue
+				var terrain_material_copy := original_material.duplicate() as StandardMaterial3D
+				terrain_material_copy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mesh_instance.set_surface_override_material(surface_index, terrain_material_copy)
+				material_entries.append({
+					"material": terrain_material_copy,
+					"base_color": original_material.albedo_color
+				})
+			mesh_instance.set_meta("wildlife_terrain_materials", material_entries)
+		var cached_entries: Array = mesh_instance.get_meta("wildlife_terrain_materials", [])
+		for entry_variant in cached_entries:
+			var entry: Dictionary = entry_variant
+			var material := entry.get("material") as StandardMaterial3D
+			if material != null:
+				var base_color: Color = entry.get("base_color", Color.WHITE)
+				material.albedo_color = Color(
+					base_color.r * brightness,
+					base_color.g * brightness,
+					base_color.b * brightness,
+					base_color.a
+				)
 
 
 func _lod_step(distance_metres: float) -> int:

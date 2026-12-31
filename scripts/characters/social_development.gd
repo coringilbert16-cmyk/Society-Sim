@@ -42,7 +42,7 @@ static func get_relationship_score(profile: CharacterProfile, other_id: String) 
 	var familiarity := float(relationship.get("familiarity", 0.0))
 	var affinity := float(relationship.get("affinity", 0.0))
 	var trust := float(relationship.get("trust", 0.0))
-	return clampf(familiarity * 0.35 + (affinity + 100.0) * 0.25 + (trust + 100.0) * 0.15, 0.0, 100.0)
+	return clampf(familiarity * 0.5 + maxf(0.0, affinity) * 0.25 + maxf(0.0, trust) * 0.25, 0.0, 100.0)
 
 
 static func _relationship_stage(familiarity: float, affinity: float) -> String:

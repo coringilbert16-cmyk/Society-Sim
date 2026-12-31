@@ -152,7 +152,6 @@ func _die() -> void:
 			_model_root.rotation.z = PI * 0.5
 	else:
 		rotation.z = PI * 0.5
-		_model_root.rotation.z = 0.0 if _model_root != null else 0.0
 	if world_context != null and world_context.has_method("spawn_resource_pickup"):
 		for index in range(RAW_MEAT_DROP_COUNT):
 			var offset := Vector3(rng.randf_range(-1.2, 1.2), 0.12, rng.randf_range(-1.2, 1.2))

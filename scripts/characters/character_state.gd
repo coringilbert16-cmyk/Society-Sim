@@ -5,7 +5,8 @@ extends Resource
 ## Hunger, thirst, and exposure rise from 0 toward 100.
 ## Health falls from 100 toward 0.
 
-const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.15679
+const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.15679146679
+const FATIGUE_MAX_INTEGRATION_STEP_SECONDS := 0.1
 const FATIGUE_SIGMOID_MIDPOINT := 72.5
 const FATIGUE_SIGMOID_STEEPNESS := 7.0
 const FATIGUE_MINIMUM_RATE_MULTIPLIER := 0.35
@@ -163,13 +164,19 @@ func advance_fatigue(
 		return
 	var activity_multiplier := get_activity_fatigue_multiplier(activity)
 	var endurance_multiplier := get_endurance_fatigue_multiplier(endurance)
-	var curve_multiplier := get_fatigue_accumulation_curve(fatigue)
 	var exposure_multiplier := 1.0 + EXPOSURE_MAX_FATIGUE_ACCUMULATION_MULTIPLIER * exposure_fraction
-	fatigue = clampf(
-		fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * exposure_multiplier * delta,
-		get_sleep_deprivation_fatigue_floor(),
-		100.0
-	)
+	# Integrate in fixed-size steps so large and small update intervals produce
+	# the same fatigue curve instead of diverging through Euler-step size.
+	var remaining_delta := delta
+	while remaining_delta > 0.0:
+		var step_delta := minf(remaining_delta, FATIGUE_MAX_INTEGRATION_STEP_SECONDS)
+		var curve_multiplier := get_fatigue_accumulation_curve(fatigue)
+		fatigue = clampf(
+			fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * exposure_multiplier * step_delta,
+			get_sleep_deprivation_fatigue_floor(),
+			100.0
+		)
+		remaining_delta -= step_delta
 
 
 func add_fatigue(amount: float) -> void:

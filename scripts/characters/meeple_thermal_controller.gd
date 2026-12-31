@@ -57,9 +57,8 @@ func _process(delta: float) -> void:
 		if world.has_method("get_shelter_protection_factor") else 0.0,
 		0.0, 1.0
 	)
-	if _shelter_protection_factor > 0.0:
-		state.reduce_exposure(0.15 * _shelter_protection_factor * delta)
 	is_sheltered = _shelter_protection_factor > 0.0
+	shelter_protection_factor = _shelter_protection_factor
 	_update_body_temperature(delta)
 	_update_exposure(delta)
 	_update_thermal_stress(delta)
@@ -91,8 +90,6 @@ func _update_exposure(delta: float) -> void:
 	var heat_severity := clampf((_local_temperature_c - HEAT_ONSET_C) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
 	var weather_severity := maxf(cold_severity, heat_severity)
 	var protection_multiplier := lerpf(1.0, 0.25, shelter_protection_factor)
-	if is_sheltered and is_zero_approx(shelter_protection_factor):
-		protection_multiplier *= 0.25
 	if has_clothing:
 		protection_multiplier *= 0.5
 	if weather_severity > 0.0:

@@ -13,13 +13,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	var diagnostic_overlay := world.get_node_or_null("WorldRuntimeDiagnosticOverlay")
-	if diagnostic_overlay == null:
-		_fail("The world did not create its dedicated runtime diagnostics component.")
-		return
-	var diagnostic_label := diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay/RuntimeDiagnosticText") as Label
-	if diagnostic_label == null:
-		_fail("The dedicated runtime diagnostics component did not create its label.")
+	if world.get_node_or_null("WorldRuntimeDiagnosticOverlay") != null:
+		_fail("The removed pink runtime diagnostic overlay must not be created in the live world.")
 		return
 
 	var meeples := get_nodes_in_group("meeple")
@@ -219,11 +214,6 @@ func _run() -> void:
 	if camera_controller.get("follow_target") != null:
 		_fail("Closing the selected Meeple HUD must release camera tracking.")
 		return
-	var diagnostic_canvas := diagnostic_overlay.get_node_or_null("RuntimeDiagnosticOverlay") as CanvasLayer
-	if diagnostic_canvas == null or diagnostic_canvas.visible:
-		_fail("Escape must close other registered HUD overlays as well.")
-		return
-
 	if renderer.get_node_or_null("MeepleLocator_Meeple_01") != null:
 		_fail("Temporary Meeple locator markers must remain disabled in the live renderer.")
 		return

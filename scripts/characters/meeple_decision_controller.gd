@@ -12,6 +12,7 @@ const WARMTH_SEEK_COLD_STRESS_THRESHOLD := 10.0
 const WARMTH_SEEK_EXPOSURE_THRESHOLD := 25.0
 const FIRE_INTERACTION_DISTANCE := 4.5
 const CRITICAL_NEED_THRESHOLD := 80.0
+const INTEREST_DECAY_INTERVAL_SECONDS := 60.0
 
 var meeple: Node3D
 var world: Node3D
@@ -20,6 +21,7 @@ var profile: CharacterProfile
 var state: CharacterState
 var decision_clock := 0.0
 var decision_interval_seconds := 2.0
+var interest_decay_clock := INTEREST_DECAY_INTERVAL_SECONDS
 var active_objective: Dictionary = {}
 var failed_food_targets: Dictionary = {}
 var resting := false
@@ -46,6 +48,10 @@ func setup(meeple_node: Node3D, world_node: Node3D, vision_node: Node3D,
 func update(delta: float) -> void:
 	if meeple == null or world == null or profile == null or state == null:
 		return
+	interest_decay_clock -= delta
+	if interest_decay_clock <= 0.0:
+		interest_decay_clock = INTEREST_DECAY_INTERVAL_SECONDS
+		profile.decay_acquired_interests()
 	if not str(meeple.get("active_crafting_job_id")).is_empty():
 		_clear_objective()
 		return

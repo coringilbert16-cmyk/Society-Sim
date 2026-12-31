@@ -183,7 +183,10 @@ func _refresh_meeple_hud() -> void:
 					injury_name = "Injury"
 				injury_names.append(str(injury_name))
 			injury_text = ", ".join(injury_names)
-		var thermal_condition := str(state.get("thermal_condition", "comfortable"))
+		var thermal_condition_value: Variant = state.get("thermal_condition")
+		if thermal_condition_value == null:
+			thermal_condition_value = "comfortable"
+		var thermal_condition := str(thermal_condition_value)
 		var thermal_label := thermal_condition.replace("_", " ").capitalize()
 		var thermal_status := "Comfortable"
 		if thermal_condition in ["slightly_cold", "cold", "very_cold", "hypothermic"]:

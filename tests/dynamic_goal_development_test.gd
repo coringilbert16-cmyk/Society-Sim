@@ -42,6 +42,21 @@ func _run() -> void:
 	var stale := Goals.refresh_goals(refreshed, drives, interests, [], 2_000_200 + 15 * 86400)
 	_check(str(_find_goal_by_id(stale, abandoned_id).get("status", "")) == "abandoned", "abandoned goals remain terminal when opportunities disappear", failures)
 
+	var activity_goals := Goals.refresh_goals(
+		[], {"acquisition": 80.0}, {"gathering": {"strength": 50.0}},
+		[{"category": "gathering", "target_id": "personal:gathering", "value": 60.0}], 3_000_000
+	)
+	var gathering_goal := _find_goal(activity_goals, "gathering:personal:gathering")
+	_check(not gathering_goal.is_empty(), "intrinsic activity opportunities create personal goals", failures)
+	_check(gathering_goal.get("stages", []).size() == 3, "gathering goal has meaningful action stages", failures)
+	activity_goals = Goals.advance_category_goals(activity_goals, "gathering", 40.0, 3_000_100)
+	gathering_goal = _find_goal(activity_goals, "gathering:personal:gathering")
+	_check(float(gathering_goal.get("progress", 0.0)) == 40.0, "successful activity advances matching category goals", failures)
+	_check(int(gathering_goal.get("current_stage", 0)) == 1, "goal stage advances with real activity progress", failures)
+	activity_goals = Goals.advance_category_goals(activity_goals, "gathering", 60.0, 3_000_200)
+	gathering_goal = _find_goal(activity_goals, "gathering:personal:gathering")
+	_check(str(gathering_goal.get("status", "")) == "completed", "activity goals complete after sufficient progress", failures)
+
 	if failures.is_empty():
 		print("DYNAMIC GOAL DEVELOPMENT TEST PASS")
 	else:

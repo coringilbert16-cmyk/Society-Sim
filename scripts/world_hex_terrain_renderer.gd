@@ -44,8 +44,6 @@ var total_chunks_released := 0
 var total_mesh_payload_bytes := 0
 var peak_mesh_payload_bytes := 0
 var max_build_step_usec := 0
-var tree_illumination_clock := 0.0
-var tree_illumination_updates := 0
 
 
 func configure(camera: Camera3D, sampler: Callable, illumination_provider: Callable) -> void:
@@ -91,7 +89,6 @@ uniform float texture_scale = 1.0;
 uniform int meeple_count = 0;
 uniform float base_brightness = 0.85;
 uniform float ambient_brightness = 0.85;
-uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
 uniform int local_light_count = 0;
 uniform vec4 local_light_positions[100];
@@ -283,75 +280,6 @@ func _update_illumination() -> void:
 	terrain_material.set_shader_parameter("local_light_count", local_light_count)
 	terrain_material.set_shader_parameter("local_light_positions", light_positions)
 	terrain_material.set_shader_parameter("local_light_colors", light_colors)
-
-
-## GLB tree materials use normal scene lighting by default, which bypasses the
-## terrain's vision shader. Convert each tree's imported StandardMaterial3D
-## surfaces to unshaded duplicates once, retaining their textures and colors,
-## then apply the same shared Meeple vision/light test as the terrain.
-func _update_tree_illumination(sources: Array) -> void:
-	for tree_variant in get_tree().get_nodes_in_group("vision_illuminated_tree"):
-		var tree_root := tree_variant as Node3D
-		if tree_root == null or not is_instance_valid(tree_root):
-			continue
-		var illuminated := false
-		var local_light_energy := 0.0
-		for source_variant in sources:
-			var source: Dictionary = source_variant
-			var source_position: Vector3 = source.get("position", Vector3.ZERO)
-			if str(source.get("source_type", "vision")) == "local_light":
-				var light_radius := maxf(0.001, float(source.get("range", 0.0)))
-				var light_distance := tree_root.global_position.distance_to(source_position)
-				var light_falloff := 1.0 - smoothstep(0.0, 1.0, clampf(light_distance / light_radius, 0.0, 1.0))
-				local_light_energy += float(source.get("energy", 1.0)) * light_falloff
-				continue
-			var offset := Vector2(tree_root.global_position.x - source_position.x, tree_root.global_position.z - source_position.z)
-			var distance_to_meeple := offset.length()
-			if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
-				illuminated = true
-				continue
-			var vision_range := maxf(0.0, float(source.get("range", 0.0)))
-			if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
-				var direction: Vector3 = source.get("direction", Vector3.FORWARD)
-				var facing := Vector2(direction.x, direction.z)
-				if facing.length_squared() < 0.0001:
-					facing = Vector2(0.0, -1.0)
-				else:
-					facing = facing.normalized()
-				var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-				if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
-					illuminated = true
-		var brightness := (VISION_BRIGHTNESS if illuminated else TREE_UNILLUMINATED_BRIGHTNESS) + local_light_energy
-		var mesh_nodes: Array[Node] = []
-		if tree_root is MeshInstance3D:
-			mesh_nodes.append(tree_root)
-		mesh_nodes.append_array(tree_root.find_children("*", "MeshInstance3D", true, false))
-		for mesh_node in mesh_nodes:
-			var mesh_instance := mesh_node as MeshInstance3D
-			if mesh_instance == null or mesh_instance.mesh == null:
-				continue
-			if not mesh_instance.has_meta("tree_illumination_materials"):
-				var material_entries: Array[Dictionary] = []
-				for surface_index in range(mesh_instance.mesh.get_surface_count()):
-					var original_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
-					if original_material == null:
-						continue
-					var vision_material := original_material.duplicate() as StandardMaterial3D
-					vision_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-					mesh_instance.set_surface_override_material(surface_index, vision_material)
-					material_entries.append({
-						"material": vision_material,
-						"base_color": original_material.albedo_color
-					})
-				mesh_instance.set_meta("tree_illumination_materials", material_entries)
-			var cached_entries: Array = mesh_instance.get_meta("tree_illumination_materials", [])
-			for entry_variant in cached_entries:
-				var entry: Dictionary = entry_variant
-				var material := entry.get("material") as StandardMaterial3D
-				if material != null:
-					var base_color: Color = entry.get("base_color", Color.WHITE)
-					material.albedo_color = Color(base_color.r * brightness, base_color.g * brightness, base_color.b * brightness, base_color.a)
-		tree_illumination_updates += 1
 
 
 func _lod_step(distance_metres: float) -> int:

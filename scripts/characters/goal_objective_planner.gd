@@ -65,6 +65,75 @@ static func create_goal(goal_id: String, priority: float = 50.0, now_unix: int =
 	}
 
 
+## Rebuilds the actionable portion of a goal from opportunities that exist
+## now. Stable IDs retain progress; completed and interrupted work survives
+## when an opportunity temporarily leaves perception.
+static func refresh_situation_objectives(goal: Dictionary, opportunities: Array[Dictionary]) -> Dictionary:
+	var updated := goal.duplicate(true)
+	var existing_by_id: Dictionary = {}
+	for existing in goal.get("objectives", []):
+		if existing is Dictionary:
+			existing_by_id[str(existing.get("id", ""))] = existing.duplicate(true)
+	var generated: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for opportunity in opportunities:
+		var category := str(opportunity.get("category", "")).strip_edges().to_lower().replace(" ", "_")
+		var target_id := str(opportunity.get("target_id", "")).strip_edges()
+		if category.is_empty() or target_id.is_empty():
+			continue
+		# Motivation-only placeholders are not actionable until a real target
+		# or a concrete material/recipe requirement is available.
+		if target_id.begins_with("personal:") and category in ["gathering", "crafting"]:
+			continue
+		var kind := str(opportunity.get("objective_kind", ""))
+		if kind.is_empty():
+			match category:
+				"exploration":
+					kind = "explore"
+				"socializing":
+					kind = "social"
+				_:
+					kind = "observe"
+		if kind not in ["explore", "social", "observe", "gather", "craft", "construct"]:
+			continue
+		var objective_id := "situation_" + str(abs((category + ":" + target_id).hash()))
+		if seen.has(objective_id):
+			continue
+		seen[objective_id] = true
+		var objective := {
+			"id": objective_id,
+			"title": str(opportunity.get("title", category.replace("_", " ").capitalize())),
+			"kind": kind,
+			"category": category,
+			"target_id": target_id,
+			"requires": (opportunity.get("prerequisites", []) as Array).duplicate(true),
+			"status": STATUS_PENDING,
+			"progress": 0.0,
+			"contributions": {}
+		}
+		for field in ["material_id", "quantity", "recipe_id", "collective", "minimum_contributors"]:
+			if opportunity.has(field):
+				objective[field] = opportunity[field]
+		if existing_by_id.has(objective_id):
+			var previous: Dictionary = existing_by_id[objective_id]
+			objective["status"] = str(previous.get("status", STATUS_PENDING))
+			objective["progress"] = float(previous.get("progress", 0.0))
+			objective["contributions"] = (previous.get("contributions", {}) as Dictionary).duplicate(true)
+		generated.append(objective)
+	# Keep completed history and active work even while its target is out of
+	# sight. Stale, never-started opportunities are safely discarded.
+	for objective_id in existing_by_id:
+		if seen.has(objective_id):
+			continue
+		var previous: Dictionary = existing_by_id[objective_id]
+		if str(previous.get("status", "")) in [STATUS_ACTIVE, STATUS_COMPLETED]:
+			generated.append(previous)
+	updated["objectives"] = generated
+	if not generated.is_empty() and str(updated.get("status", "")) == "completed":
+		updated["status"] = "active"
+	return updated
+
+
 static func get_ready_objectives(goal: Dictionary) -> Array[Dictionary]:
 	var completed: Dictionary = {}
 	for objective in goal.get("objectives", []):

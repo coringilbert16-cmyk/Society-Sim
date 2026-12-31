@@ -39,6 +39,7 @@ var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
 var sleeping := false
+var rest_pose := "standing"
 var fatigue_activity_override := ""
 var fatigue_activity_override_remaining := 0.0
 var last_fire_crafting_failure := ""
@@ -176,15 +177,35 @@ func start_sleeping() -> void:
 	sleeping = true
 	resting_by_fire = false
 	stop_moving()
-	if action_animation_controller != null:
-		action_animation_controller.call("play", "sleep_side")
+	set_rest_pose("lying_side" if randf() < 0.5 else "lying_back")
 	_record_activity("Sleeping")
+
+
+func set_rest_pose(pose: String) -> void:
+	if pose not in ["standing", "sitting", "lying_back", "lying_side"]:
+		return
+	rest_pose = pose
+	if meeple_visual == null:
+		return
+	meeple_visual.rotation = Vector3.ZERO
+	match pose:
+		"sitting":
+			if meeple_articulation != null:
+				meeple_articulation.call("set_waist", 70.0, 0.25)
+		"lying_back":
+			meeple_visual.rotation.x = PI * 0.5
+		"lying_side":
+			meeple_visual.rotation.z = PI * 0.5
+		_:
+			if meeple_articulation != null:
+				meeple_articulation.call("return_to_neutral", 0.2)
 
 
 func stop_sleeping() -> void:
 	if not sleeping:
 		return
 	sleeping = false
+	set_rest_pose("standing")
 	if character_state != null:
 		character_state.begin_new_waking_period()
 	if action_animation_controller != null:

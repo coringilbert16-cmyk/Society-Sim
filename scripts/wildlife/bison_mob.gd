@@ -1,4 +1,5 @@
 extends CharacterBody3D
+class_name BisonMob
 ## World-resident bison. Simulation and collision continue while the visual is hidden.
 
 const MODEL_PATH := "res://blender/bison.glb"
@@ -37,7 +38,7 @@ static func spawn_pack(
 		var spawn_position := center + offset
 		if world_node != null and world_node.has_method("get_terrain_height"):
 			spawn_position.y = float(world_node.call("get_terrain_height", spawn_position.x, spawn_position.z))
-		var bison := BisonMobScript.new()
+		var bison := BisonMob.new()
 		bison.name = "Bison_Pack_%02d_%02d" % [pack_index + 1, i + 1]
 		bison.configure(world_node, spawn_position, center, world_seed + pack_index * 1009 + i * 7919)
 		parent.add_child(bison)

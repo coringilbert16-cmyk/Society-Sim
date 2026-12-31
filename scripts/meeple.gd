@@ -13,6 +13,7 @@ const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_
 const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
 const MeepleThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
 const MeepleLanguageControllerScript = preload("res://scripts/characters/meeple_language_controller.gd")
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -85,6 +86,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	set_meta("goal_category", "socializing")
 	set_meta("goal_value", 55.0)
 	set_meta("goal_type", "social")
+	WorldObjectTagCatalogScript.apply(self, "meeple")
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
 	# Resolve the spawn position immediately so newly created Meeples cannot

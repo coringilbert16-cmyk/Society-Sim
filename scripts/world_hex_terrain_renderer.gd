@@ -317,6 +317,38 @@ func _update_tree_illumination(sources: Array) -> void:
 					var base_color: Color = entry.get("base_color", Color.WHITE)
 					material.albedo_color = Color(base_color.r * brightness, base_color.g * brightness, base_color.b * brightness, base_color.a)
 		tree_illumination_updates += 1
+	_update_wildlife_illumination(sources)
+
+
+## Wildlife continues to simulate outside the illuminated area, but its visual
+## is hidden until a Meeple's light footprint or vision cone reaches it.
+func _update_wildlife_illumination(sources: Array) -> void:
+	for mob_variant in get_tree().get_nodes_in_group("vision_illuminated_mob"):
+		var mob_root := mob_variant as Node3D
+		if mob_root == null or not is_instance_valid(mob_root):
+			continue
+		var illuminated := false
+		for source_variant in sources:
+			var source: Dictionary = source_variant
+			var source_position: Vector3 = source.get("position", Vector3.ZERO)
+			var offset := Vector2(mob_root.global_position.x - source_position.x, mob_root.global_position.z - source_position.z)
+			var distance_to_meeple := offset.length()
+			if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
+				illuminated = true
+				break
+			var vision_range := maxf(0.0, float(source.get("range", 0.0)))
+			if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
+				var direction: Vector3 = source.get("direction", Vector3.FORWARD)
+				var facing := Vector2(direction.x, direction.z)
+				if facing.length_squared() < 0.0001:
+					facing = Vector2(0.0, -1.0)
+				else:
+					facing = facing.normalized()
+				var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
+				if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
+					illuminated = true
+					break
+		mob_root.visible = illuminated
 
 
 func _lod_step(distance_metres: float) -> int:

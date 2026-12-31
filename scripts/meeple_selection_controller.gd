@@ -261,6 +261,19 @@ func _refresh_meeple_hud() -> void:
 			if not target.is_empty():
 				lines.append("Target: %s" % target.capitalize())
 			lines.append("Status: %s    Progress: %.0f%%" % [status.capitalize(), progress])
+			var motivation_source: Dictionary = goal.get("motivation_source", {})
+			var motivation_labels := PackedStringArray()
+			var drive_label := str(motivation_source.get("drive", ""))
+			var interest_label := str(motivation_source.get("interest", ""))
+			if not drive_label.is_empty():
+				motivation_labels.append("Drive: " + drive_label.replace("_", " "))
+			if not interest_label.is_empty():
+				motivation_labels.append("Interest: " + interest_label.replace("_", " "))
+			if not motivation_labels.is_empty():
+				lines.append("Motivation: " + " / ".join(motivation_labels))
+			var goal_reason := str(goal.get("goal_reason", ""))
+			if not goal_reason.is_empty():
+				lines.append("Opportunity: " + goal_reason.replace("capability:", "").replace("_", " ").capitalize())
 			var stages: Array = goal.get("stages", [])
 			if not stages.is_empty():
 				var stage_index := clampi(int(goal.get("current_stage", 0)), 0, stages.size() - 1)
@@ -282,6 +295,10 @@ func _refresh_meeple_hud() -> void:
 					continue
 				lines.append(str(community_goal.get("title", community_goal.get("id", "Community goal"))))
 				lines.append("Progress: %.0f%%" % float(community_goal.get("progress", 0.0)))
+				var contributions: Dictionary = community_goal.get("contributions", {})
+				lines.append("Contributors: %d    Your contribution: %.1f" % [
+					contributions.size(), float(contributions.get(str(profile.get("character_id")), 0.0))
+				])
 				lines.append("")
 		hud_content.text = "\n".join(lines)
 	elif active_hud_tab == "relationships":

@@ -413,19 +413,42 @@ func _update_active_objective() -> void:
 			meeple.call("resume_moving")
 			return
 		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
-		if crafting_controller != null:
-			crafting_controller.call("pursue_material_for_objective",material_id)
+		if crafting_controller == null or not crafting_controller.has_method("has_material_source") or not bool(crafting_controller.call("has_material_source",material_id)):
+			# Keep the persistent objective active, but release control so the
+			# Meeple can wander and retry when a suitable source becomes available.
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		meeple.call("_record_activity", "Gathering " + material_id.replace("_"," "))
+		crafting_controller.call("pursue_material_for_objective",material_id)
 		return
 	if active_action == "pursue_planner_recipe":
 		var recipe_id := str(active_objective.get("recipe_id",""))
 		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
-		if crafting_controller != null and bool(crafting_controller.call("recipe_output_available",recipe_id)):
+		if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		if bool(crafting_controller.call("recipe_output_available",recipe_id)):
 			profile.complete_aspirational_objective(str(active_objective.get("goal_id","")),str(active_objective.get("objective_id","")))
 			_clear_objective()
 			meeple.call("resume_moving")
 			return
-		if crafting_controller != null and str(meeple.get("active_crafting_job_id")).is_empty():
+		if not bool(crafting_controller.call("can_pursue_recipe_for_objective",recipe_id)):
+			# Missing materials/sources must never leave a Meeple locked into
+			# an objective that cannot currently make progress.
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		meeple.call("_record_activity", "Working toward " + recipe_id.replace("_"," "))
+		if str(meeple.get("active_crafting_job_id")).is_empty():
 			crafting_controller.call("pursue_recipe_for_objective",recipe_id)
+			var pursuing_material := bool(crafting_controller.get("pursuing_material"))
+			if str(meeple.get("active_crafting_job_id")).is_empty() and not pursuing_material:
+				# A failed gather/craft request is retried later by the planner,
+				# rather than retaining a motionless active objective.
+				_clear_objective()
+				meeple.call("resume_moving")
 		return
 	if active_action == "pursue_planner_social":
 		var social_target_value: Variant = active_objective.get("target")

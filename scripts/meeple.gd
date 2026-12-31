@@ -157,7 +157,9 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		basic_resting or resting_by_fire or sleeping,
 		resting_by_fire,
 		sleeping,
-		0.6 if rest_pose == "sitting" else 1.0
+		0.6 if rest_pose == "sitting" else 1.0,
+		character_profile.get_strength() if character_profile != null else 50,
+		character_profile.get_constitution() if character_profile != null else 50
 	)
 	if sleeping and character_state.sleep_requirement_satisfied:
 		stop_sleeping()

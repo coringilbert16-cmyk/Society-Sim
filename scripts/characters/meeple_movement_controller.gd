@@ -9,6 +9,7 @@ var walk_speed := 0.0
 
 var hop_count := 0
 var hop_duration := 0.30
+var unfatigued_hop_duration := 0.30
 var landing_pause := 0.09
 var hop_height := 0.12
 var hop_timer := 0.0
@@ -34,6 +35,7 @@ func setup(meeple_node: Node3D, world_node: Node3D, visual_node: Node3D,
 	rhythm_rng.seed = meeple_node.get_instance_id()
 	hop_duration = rhythm_rng.randf_range(0.27, 0.33)
 	landing_pause = rhythm_rng.randf_range(0.05, 0.13)
+	unfatigued_hop_duration = hop_duration
 	hop_timer = rhythm_rng.randf_range(0.0, hop_duration + landing_pause)
 
 
@@ -102,6 +104,8 @@ func _start_hop(wander_target: Vector3) -> void:
 	direction = direction.normalized()
 	meeple.rotation.y = atan2(-direction.x, -direction.z)
 	hop_start = meeple.global_position
+	var fatigue_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple.has_method("get_fatigue_performance_multiplier") else 1.0
+	hop_duration = unfatigued_hop_duration / maxf(fatigue_performance, 0.5)
 	var remaining_distance := Vector2(wander_target.x - meeple.global_position.x, wander_target.z - meeple.global_position.z).length()
 	var hop_distance := minf(walk_speed * hop_duration, remaining_distance)
 	hop_end = meeple.global_position + direction * hop_distance

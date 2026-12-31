@@ -324,7 +324,7 @@ func _update_tree_illumination(sources: Array) -> void:
 ## Undiscovered terrain has no renderable ground, remembered terrain is dim,
 ## and currently active terrain is fully lit.
 func _update_wildlife_illumination(_sources: Array) -> void:
-	for mob_variant in get_tree().get_nodes_in_group("vision_illuminated_mob"):
+	for mob_variant in get_tree().get_nodes_in_group("terrain_discovered_wildlife"):
 		var mob_root := mob_variant as Node3D
 		if mob_root == null or not is_instance_valid(mob_root):
 			continue

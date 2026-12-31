@@ -52,7 +52,6 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	meeple_id = id
 	position = spawn
 	character_state = CharacterState.new()
-	character_state.required_sleep_hours = trait_rng.randf_range(6.0, 8.0)
 	character_profile = CharacterProfile.new()
 	character_profile.character_id = "meeple_%02d" % (id + 1)
 	character_profile.display_name = "Meeple %02d" % (id + 1)
@@ -60,6 +59,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 		world_node.call("initialize_meeple_crafting_knowledge", character_profile)
 	var trait_rng := RandomNumberGenerator.new()
 	trait_rng.randomize()
+	character_state.required_sleep_hours = trait_rng.randf_range(6.0, 8.0)
 	var generated_traits: Dictionary = TraitGenerator.generate_trait_set(trait_rng)
 	for trait_id in initial_traits:
 		generated_traits[trait_id] = initial_traits[trait_id]
@@ -159,6 +159,8 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 	)
 	if sleeping and character_state.sleep_requirement_satisfied:
 		stop_sleeping()
+		if decision_controller != null:
+			decision_controller.call("_clear_objective")
 	elif not sleeping and character_state.fatigue >= 100.0:
 		# Exhaustion overrides every activity: collapse and sleep in place.
 		start_sleeping()

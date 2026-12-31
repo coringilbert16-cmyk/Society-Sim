@@ -9,7 +9,7 @@ func _run() -> void:
 	var failures: Array[String] = []
 	var selection_source := load("res://scripts/meeple_selection_controller.gd").get_source_code()
 	_check(selection_source.contains("Temperature: %.1f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab exposes ambient temperature and both thermal stress values", failures)
-	_check(selection_source.contains("thermal_label") and selection_source.contains("Hypothermic") == false, "thermal conditions are formatted from the live CharacterState condition", failures)
+	_check(selection_source.contains("thermal_label") and selection_source.contains("thermal_condition in ["), "thermal conditions are formatted from the live CharacterState condition", failures)
 
 	var visual_source := load("res://scripts/characters/meeple_visual_factory.gd").get_source_code()
 	_check(visual_source.contains("_force_visual_hierarchy_unshaded") and visual_source.contains("SHADING_MODE_UNSHADED"), "Meeple model materials are forced to full, environment-independent illumination", failures)

@@ -425,6 +425,7 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 			"position": (fire_visual as Node3D).global_position + Vector3(0.0, 0.45, 0.0),
 			"range": 10.0,
 			"energy": 1.6,
+			"heat_output_c": 30.0,
 			"color": Color(1.0, 0.55, 0.2)
 		})
 	for torch in get_tree().get_nodes_in_group("torch_light_source"):
@@ -436,9 +437,22 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 			"position": (torch as Node3D).global_transform * flame_offset,
 			"range": 3.0,
 			"energy": 1.3,
+			"heat_output_c": 14.0,
 			"color": Color(1.0, 0.55, 0.2)
 		})
 	return sources
+
+
+## Returns the same lit local sources as terrain illumination, with thermal output.
+func get_thermal_heat_sources() -> Array[Dictionary]:
+	var heat_sources: Array[Dictionary] = []
+	for source in get_terrain_illumination_sources():
+		if str(source.get("source_type", "")) != "local_light":
+			continue
+		if float(source.get("heat_output_c", 0.0)) <= 0.0:
+			continue
+		heat_sources.append(source)
+	return heat_sources
 
 
 func _process(delta: float) -> void:

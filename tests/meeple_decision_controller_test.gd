@@ -26,6 +26,9 @@ class FakeInterestController:
 	func get_discovered_cell_count() -> int:
 		return discovered_cell_count
 
+	func get_meeple_discovered_cell_count(_meeple_id: String) -> int:
+		return discovered_cell_count
+
 
 class FakeWorld:
 	extends Node3D

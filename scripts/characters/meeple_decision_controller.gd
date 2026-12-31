@@ -906,9 +906,12 @@ func _has_reached_exploration_waypoint(destination: Vector3) -> bool:
 func _get_community_goal_candidate() -> Dictionary:
 	if profile == null or profile.community_id.is_empty() or vision == null:
 		return {}
+	var community_manager: Node = world.get("community_manager") as Node if world != null else null
+	if community_manager == null or not community_manager.has_method("get_community_goals"):
+		return {}
 	var bonding_goal_id := profile.community_id + ":strengthen_community_bonds"
 	var active_bonding_goal := false
-	for goal in profile.community_goals:
+	for goal in community_manager.call("get_community_goals", profile):
 		if str(goal.get("id", "")) == bonding_goal_id and str(goal.get("status", "")) == "active":
 			active_bonding_goal = true
 			break

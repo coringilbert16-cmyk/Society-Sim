@@ -187,6 +187,8 @@ func recipe_output_available(recipe_id: String) -> bool:
 func can_pursue_recipe_for_objective(recipe_id: String) -> bool:
 	if recipe_id.is_empty() or _is_busy():
 		return false
+	if _has_joinable_cooperative_job(recipe_id):
+		return true
 	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
 	var action := str(plan.get("action", "wait"))
 	if action in ["craft", "complete"]:
@@ -199,6 +201,8 @@ func can_pursue_recipe_for_objective(recipe_id: String) -> bool:
 func pursue_recipe_for_objective(recipe_id: String) -> bool:
 	if recipe_id.is_empty() or _is_busy():
 		return false
+	if _try_join_cooperative_job(recipe_id):
+		return false
 	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
 	match str(plan.get("action", "wait")):
 		"complete":
@@ -207,6 +211,52 @@ func pursue_recipe_for_objective(recipe_id: String) -> bool:
 			_pursue_material(str(plan.get("material_id", "")))
 		"craft":
 			_start_crafting(str(plan.get("recipe_id", recipe_id)))
+	return false
+
+
+## Cooperative recipes pool materials across participants. A Meeple
+## joins a nearby waiting job before starting a duplicate job of its own.
+func _has_joinable_cooperative_job(recipe_id: String) -> bool:
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	if manager == null or get_tree() == null:
+		return false
+	for job_id in manager.call("get_active_job_ids"):
+		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+		if job == null or job.recipe_id != recipe_id or job.participation_mode != "cooperative":
+			continue
+		if job.state not in ["waiting_for_participants", "waiting_for_resources"]:
+			continue
+		if job.participant_ids.has(profile.character_id):
+			continue
+		var placement: Dictionary = job.output_context.get("placement", {})
+		var work_position: Vector3 = placement.get("position", meeple.global_position)
+		if meeple.global_position.distance_to(work_position) <= 8.0:
+			return true
+	return false
+
+
+func _try_join_cooperative_job(recipe_id: String) -> bool:
+	if not _has_joinable_cooperative_job(recipe_id):
+		return false
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	for job_id in manager.call("get_active_job_ids"):
+		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+		if job == null or job.recipe_id != recipe_id or job.participation_mode != "cooperative":
+			continue
+		if job.state not in ["waiting_for_participants", "waiting_for_resources"] or job.participant_ids.has(profile.character_id):
+			continue
+		var placement: Dictionary = job.output_context.get("placement", {})
+		var work_position: Vector3 = placement.get("position", meeple.global_position)
+		if meeple.global_position.distance_to(work_position) > 8.0:
+			continue
+		var context := job.output_context.duplicate(true)
+		var result: Dictionary = manager.call("join_job", job.job_id, profile, context)
+		if not bool(result.get("success", false)):
+			continue
+		meeple.set("active_crafting_job_id", job.job_id)
+		meeple.call("stop_moving")
+		meeple.call("_record_activity", "Joined cooperative " + recipe_id.replace("_", " "))
+		return true
 	return false
 
 

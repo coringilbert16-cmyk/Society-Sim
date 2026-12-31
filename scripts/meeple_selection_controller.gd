@@ -176,7 +176,12 @@ func _refresh_meeple_hud() -> void:
 		if not injuries.is_empty():
 			var injury_names := PackedStringArray()
 			for injury in injuries:
-				injury_names.append(str(injury.get("name", injury.get("type", "Injury"))))
+				var injury_name: Variant = injury.get("name")
+				if str(injury_name).is_empty():
+					injury_name = injury.get("type")
+				if str(injury_name).is_empty():
+					injury_name = "Injury"
+				injury_names.append(str(injury_name))
 			injury_text = ", ".join(injury_names)
 		var thermal_condition := str(state.get("thermal_condition", "comfortable"))
 		var thermal_label := thermal_condition.replace("_", " ").capitalize()

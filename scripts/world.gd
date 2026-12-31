@@ -3,6 +3,7 @@ extends Node3D
 const MeepleScript = preload("res://scripts/meeple.gd")
 const BisonMobScript = preload("res://scripts/wildlife/bison_mob.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
+const CommunityManagerScript = preload("res://scripts/characters/community_manager.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
 const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
@@ -43,6 +44,7 @@ var sun_light: DirectionalLight3D
 ## Optional per-meeple innate drive overrides, indexed by spawn order.
 @export var meeple_drive_profiles: Array[Dictionary] = []
 var world_knowledge: Node
+var community_manager: Node
 var crafting_recipe_registry: RefCounted
 var crafting_knowledge: RefCounted
 var crafting_learning_service: RefCounted
@@ -104,6 +106,10 @@ func _ready() -> void:
 	world_knowledge = WorldKnowledgeScript.new() as Node
 	world_knowledge.name = "WorldKnowledge"
 	add_child(world_knowledge)
+	community_manager = CommunityManagerScript.new()
+	community_manager.name = "CommunityManager"
+	add_child(community_manager)
+	community_manager.call("configure", self)
 	_setup_crafting()
 	_setup_lighting()
 	_create_meeples()
@@ -523,6 +529,8 @@ func _process(delta: float) -> void:
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
 	if crafting_job_manager != null:
 		crafting_job_manager.call("advance_all", delta)
+	if community_manager != null:
+		community_manager.call("update", delta)
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:

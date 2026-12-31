@@ -60,13 +60,30 @@ func advance_time(delta: float) -> void:
 
 
 ## Endurance's established bounded inverse curve: 0 = 2x, 50 = 1x, 100 = 2/3x.
-## Recovery is deliberately not modified by Endurance; the trait currently
-## governs sustained exertion and accumulation, not physiological recovery.
 static func get_endurance_fatigue_multiplier(endurance: int) -> float:
 	var value := clampi(endurance, 0, 100)
 	if value <= 50:
 		return 2.0 - float(value) * 0.02
 	return 1.0 - float(value - 50) / 150.0
+
+
+## Recovery uses the reciprocal of the shared Endurance exertion multiplier:
+## low Endurance slows recovery; high Endurance improves it.
+## Strength and Constitution contribute smaller, centered modifiers. Current
+## fatigue increases restorative recovery modestly as the individual becomes
+## more exhausted. Neutral traits and 50 fatigue produce a 1.0x multiplier.
+static func get_fatigue_recovery_multiplier(
+	endurance: int,
+	strength: int,
+	constitution: int,
+	current_fatigue: float
+) -> float:
+	var endurance_factor := 1.0 / get_endurance_fatigue_multiplier(endurance)
+	var strength_factor := lerpf(0.8, 1.2, clampf(float(strength) / 100.0, 0.0, 1.0))
+	var constitution_factor := lerpf(0.8, 1.2, clampf(float(constitution) / 100.0, 0.0, 1.0))
+	var trait_factor := endurance_factor * 0.4 + strength_factor * 0.2 + constitution_factor * 0.4
+	var fatigue_factor := lerpf(0.8, 1.2, clampf(current_fatigue / 100.0, 0.0, 1.0))
+	return trait_factor * fatigue_factor
 
 
 static func get_activity_fatigue_multiplier(activity: String) -> float:
@@ -101,7 +118,9 @@ func advance_fatigue(
 	is_resting: bool = false,
 	near_fire: bool = false,
 	is_sleeping: bool = false,
-	sleep_quality_multiplier: float = 1.0
+	sleep_quality_multiplier: float = 1.0,
+	strength: int = 50,
+	constitution: int = 50
 ) -> void:
 	if delta <= 0.0:
 		return
@@ -129,6 +148,7 @@ func advance_fatigue(
 	var exposure_fraction := clampf(exposure / 100.0, 0.0, 1.0)
 	if is_sleeping or is_resting:
 		var recovery_rate := FATIGUE_BASIC_RECOVERY_PER_SECOND
+		recovery_rate *= get_fatigue_recovery_multiplier(endurance, strength, constitution, fatigue)
 		recovery_rate *= 1.0 - EXPOSURE_MAX_REST_RECOVERY_PENALTY * exposure_fraction
 		if near_fire:
 			recovery_rate *= FATIGUE_FIRE_RECOVERY_MULTIPLIER

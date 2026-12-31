@@ -52,7 +52,8 @@ func update(delta: float) -> void:
 	if not active_objective.is_empty():
 		_update_active_objective()
 		return
-	decision_clock -= delta
+	var mental_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple != null and meeple.has_method("get_fatigue_performance_multiplier") else 1.0
+	decision_clock -= delta * mental_performance
 	if decision_clock > 0.0:
 		return
 	decision_clock = decision_interval_seconds

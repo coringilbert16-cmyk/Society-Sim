@@ -8,8 +8,10 @@ const COLD_BODY_TEMPERATURE_C := 36.5
 const HEAT_BODY_TEMPERATURE_C := 37.5
 const BODY_TEMPERATURE_RESPONSE_RATE := 0.0003
 const BODY_TEMPERATURE_RECOVERY_RATE := 0.0002
-const STRESS_BUILD_RATE := 0.08
+const STRESS_BUILD_RATE := 0.8
 const STRESS_RECOVERY_RATE := 0.12
+const STRESS_ENVIRONMENT_RANGE_C := 20.0
+const STRESS_BODY_RANGE_C := 1.5
 const MIN_BODY_TEMPERATURE_C := 34.0
 const MAX_BODY_TEMPERATURE_C := 40.0
 const MAX_SAFE_LOCAL_TEMPERATURE_C := 24.0
@@ -37,7 +39,7 @@ func _process(delta: float) -> void:
 	if delta <= 0.0 or world == null or state == null:
 		return
 	_ambient_temperature_c = float(world.call("get_ambient_temperature_c"))
-	var heat_sources: Array = world.call("get_thermal_heat_sources") if world.has_method("get_thermal_heat_sources") else []
+	var heat_sources: Array = world.call("get_thermal_heat_sources") if world.has_method("get_thermal_heat_sources") and profile != null and bool(profile.innate_environmental_knowledge.get("fire_provides_heat", false)) else []
 	var meeple_node := get_parent() as Node3D
 	var meeple_position := meeple_node.global_position if meeple_node != null else Vector3.ZERO
 	_local_temperature_c = get_local_temperature_c(_ambient_temperature_c, meeple_position, heat_sources)
@@ -87,12 +89,21 @@ func _update_body_temperature(delta: float) -> void:
 
 func _update_thermal_stress(delta: float) -> void:
 	var body_temperature := state.body_temperature_c
-	if body_temperature < COLD_BODY_TEMPERATURE_C:
-		cold_stress = clampf(cold_stress + (COLD_BODY_TEMPERATURE_C - body_temperature) * STRESS_BUILD_RATE * delta, 0.0, 100.0)
+	# Stress responds to both internal temperature and the severity of the
+	# surrounding environment. Nonlinear scaling makes extreme exposure
+	# accelerate sharply instead of using a nearly constant rate.
+	var cold_environment_severity := maxf(0.0, (COLD_ONSET_C - _local_temperature_c) / STRESS_ENVIRONMENT_RANGE_C)
+	var cold_body_severity := maxf(0.0, (COLD_BODY_TEMPERATURE_C - body_temperature) / STRESS_BODY_RANGE_C)
+	var cold_severity := maxf(cold_environment_severity, cold_body_severity)
+	if cold_severity > 0.0:
+		cold_stress = clampf(cold_stress + pow(cold_severity, 1.5) * STRESS_BUILD_RATE * delta, 0.0, 100.0)
 	else:
 		cold_stress = maxf(0.0, cold_stress - STRESS_RECOVERY_RATE * delta)
-	if body_temperature > HEAT_BODY_TEMPERATURE_C:
-		heat_stress = clampf(heat_stress + (body_temperature - HEAT_BODY_TEMPERATURE_C) * STRESS_BUILD_RATE * delta, 0.0, 100.0)
+	var heat_environment_severity := maxf(0.0, (_local_temperature_c - HEAT_ONSET_C) / STRESS_ENVIRONMENT_RANGE_C)
+	var heat_body_severity := maxf(0.0, (body_temperature - HEAT_BODY_TEMPERATURE_C) / STRESS_BODY_RANGE_C)
+	var heat_severity := maxf(heat_environment_severity, heat_body_severity)
+	if heat_severity > 0.0:
+		heat_stress = clampf(heat_stress + pow(heat_severity, 1.5) * STRESS_BUILD_RATE * delta, 0.0, 100.0)
 	else:
 		heat_stress = maxf(0.0, heat_stress - STRESS_RECOVERY_RATE * delta)
 

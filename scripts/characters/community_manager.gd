@@ -202,6 +202,7 @@ func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3
 		var member_profile := member.get("character_profile") as CharacterProfile
 		if member_profile == null:
 			continue
+		member_profile.community_id = community_id
 		member_profile.migrate_legacy_goals()
 		for stored_goal in member_profile.unified_goals:
 			if str(stored_goal.get("owner_type", "")) != GoalRecordScript.OWNER_COMMUNITY:

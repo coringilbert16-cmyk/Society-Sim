@@ -321,6 +321,15 @@ func _update_active_objective() -> void:
 
 
 func _update_rest(_delta: float) -> void:
+	# Rest cannot finish below the sleep-deprivation fatigue floor. Escalate
+	# directly to sleep once the biological sleep deadline or critical fatigue
+	# threshold is reached, rather than leaving the Meeple lying down forever.
+	if state.waking_hours_since_sleep >= 16.0 or state.fatigue >= CRITICAL_NEED_THRESHOLD:
+		resting = false
+		active_objective = {"id": "need_sleep", "action": "sleep"}
+		meeple.set("is_pursuing_need", true)
+		meeple.call("start_sleeping")
+		return
 	# CharacterState.advance_fatigue is the single source of recovery.
 	if state.fatigue > REST_FINISH_THRESHOLD:
 		return

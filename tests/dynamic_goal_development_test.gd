@@ -1,0 +1,77 @@
+extends SceneTree
+
+const Goals = preload("res://scripts/characters/goal_development.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var failures: Array[String] = []
+	var opportunities: Array[Dictionary] = [
+		{"category": "construction", "target_id": "shelter_1", "value": 80.0},
+		{"category": "exploration", "target_id": "river_1", "value": 60.0},
+		{"category": "socializing", "target_id": "meeple_2", "value": 50.0},
+		{"category": "crafting", "target_id": "basket_recipe", "value": 90.0}
+	]
+	var drives := {"creativity": 90.0, "exploration": 70.0, "social_connection": 60.0}
+	var interests := {"construction": {"strength": 85.0}, "crafting": {"strength": 80.0}}
+	var goals := Goals.refresh_goals([], drives, interests, opportunities, 2_000_000)
+	var active := _active_count(goals)
+	_check(active == 3, "goal refresh maintains a bounded active goal set", failures)
+	var construction: Dictionary = _find_goal(goals, "construction:shelter_1")
+	_check(not construction.is_empty(), "opportunities generate persistent goals", failures)
+	_check(construction.get("stages", []).size() == 3, "construction goal has hierarchical stages", failures)
+	_check(construction.get("motivation_source", {}).get("interest", "") == "construction", "goal records its motivational source", failures)
+
+	var goal_id := str(construction.get("id", ""))
+	goals = Goals.advance_goal(goals, goal_id, 45.0)
+	var progressed: Dictionary = _find_goal_by_id(goals, goal_id)
+	_check(float(progressed.get("progress", 0.0)) == 45.0, "goal progress persists", failures)
+	goals = Goals.advance_goal(goals, goal_id, 60.0)
+	var completed: Dictionary = _find_goal_by_id(goals, goal_id)
+	_check(str(completed.get("status", "")) == "completed", "goal completes at full progress", failures)
+	var refreshed := Goals.refresh_goals(goals, drives, interests, opportunities, 2_000_100)
+	var completed_again: Dictionary = _find_goal_by_id(refreshed, goal_id)
+	_check(str(completed_again.get("status", "")) == "completed", "completed goals are not regenerated while the same opportunity remains", failures)
+
+	var abandoned_id := str(_find_goal(refreshed, "exploration:river_1").get("id", ""))
+	refreshed = Goals.abandon_goal(refreshed, abandoned_id, 2_000_200)
+	_check(str(_find_goal_by_id(refreshed, abandoned_id).get("status", "")) == "abandoned", "goals can be deliberately abandoned", failures)
+	var stale := Goals.refresh_goals(refreshed, drives, interests, [], 2_000_200 + 15 * 86400)
+	_check(str(_find_goal_by_id(stale, abandoned_id).get("status", "")) == "abandoned", "abandoned goals remain terminal when opportunities disappear", failures)
+
+	if failures.is_empty():
+		print("DYNAMIC GOAL DEVELOPMENT TEST PASS")
+	else:
+		for failure in failures:
+			push_error(failure)
+	quit(1 if not failures.is_empty() else 0)
+
+
+func _active_count(goals: Array[Dictionary]) -> int:
+	var count := 0
+	for goal in goals:
+		if str(goal.get("status", "")) == "active":
+			count += 1
+	return count
+
+
+func _find_goal(goals: Array[Dictionary], key: String) -> Dictionary:
+	for goal in goals:
+		if str(goal.get("key", "")) == key:
+			return goal
+	return {}
+
+
+func _find_goal_by_id(goals: Array[Dictionary], goal_id: String) -> Dictionary:
+	for goal in goals:
+		if str(goal.get("id", "")) == goal_id:
+			return goal
+	return {}
+
+
+func _check(condition: bool, description: String, failures: Array[String]) -> void:
+	if not condition:
+		failures.append(description)

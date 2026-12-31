@@ -216,7 +216,7 @@ func _refresh_meeple_hud() -> void:
 			rest_status = "Sleeping"
 		elif resting:
 			rest_status = "Resting" + (" by a fire" if resting_by_fire else "")
-		var sleep_status := "Requirement met" if bool(state.get("sleep_requirement_satisfied")) else "Sleep needed"
+		var sleep_status := "Requirement met" if bool(state.get("sleep_requirement_satisfied")) else ("Sleep required" if waking_hours >= 16.0 or sleep_floor > 0.0 else "Not yet due")
 		var pad_status := "Deployed" if profile.call("is_item_equipped", "sleeping_pad") else "Not in use"
 		hud_content.text = "NEEDS\n\nHUNGER\n%.1f / 100\n\nTHIRST\n%.1f / 100\n\nREST\nFatigue: %.1f / 100\nCurrent state: %s\nSleeping mat: %s\n\nSLEEP\n%s\nSleep accumulated: %.1f / %.1f hours\nTime awake: %.1f hours\nSleep-deprivation floor: %.1f" % [hunger, thirst, fatigue, rest_status, pad_status, sleep_status, sleep_hours, required_sleep, waking_hours, sleep_floor]
 	elif active_hud_tab == "stats":

@@ -155,8 +155,10 @@ func _setup_selection_hud() -> void:
 	close_button.custom_minimum_size = Vector2(32.0, 30.0)
 	close_button.pressed.connect(_set_selected_meeple.bind(null))
 	header.add_child(close_button)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 5)
+	var tabs := GridContainer.new()
+	tabs.columns = 4
+	tabs.add_theme_constant_override("h_separation", 5)
+	tabs.add_theme_constant_override("v_separation", 5)
 	layout.add_child(tabs)
 	var tab_names := PackedStringArray(["health", "needs", "goals", "relationships", "stats", "activity", "inventory", "equipment"])
 	for tab_name in tab_names:

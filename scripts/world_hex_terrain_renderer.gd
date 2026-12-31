@@ -254,8 +254,12 @@ func _update_illumination() -> void:
 	var local_light_count := 0
 	for source_variant in sources:
 		var source: Dictionary = source_variant
+		var source_type := str(source.get("source_type", "vision"))
+		if source_type == "ambient":
+			terrain_material.set_shader_parameter("ambient_brightness", maxf(0.0, float(source.get("energy", 0.12))))
+			continue
 		var source_position: Vector3 = source.get("position", Vector3.ZERO)
-		if str(source.get("source_type", "vision")) == "local_light":
+		if source_type == "local_light":
 			if local_light_count >= MAX_MEEPLES:
 				continue
 			var light_color: Color = source.get("color", Color(1.0, 0.55, 0.2))

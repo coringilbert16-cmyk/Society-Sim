@@ -525,7 +525,19 @@ func _record_experience(
 		experience.materials_used.append(str(material_id))
 	for participant_id in participants:
 		experience.participants.append(str(participant_id))
-	return character_profile.add_experience_record(experience)
+	var recorded := character_profile.add_experience_record(experience)
+	if recorded and outcome_type == CharacterExperience.OutcomeType.SUCCESSFUL:
+		for tag_variant in interest_tags:
+			var category := str(tag_variant).strip_edges().to_lower()
+			var progress_delta := 5.0
+			if category == "gathering":
+				progress_delta = 8.0
+			elif category == "crafting":
+				progress_delta = 12.0
+			elif category == "socializing":
+				progress_delta = 10.0
+			character_profile.advance_long_term_goals_for_category(category, progress_delta)
+	return recorded
 
 
 func _record_activity(activity: String) -> void:

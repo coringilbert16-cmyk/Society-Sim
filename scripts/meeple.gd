@@ -12,6 +12,7 @@ const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters
 const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
 const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
 const MeepleThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
+const MeepleLanguageControllerScript = preload("res://scripts/characters/meeple_language_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -35,6 +36,7 @@ var handheld_item_sync_clock := 0.0
 var crafting_behavior_controller: Node
 var decision_controller: Node
 var thermal_controller: Node
+var language_controller: Node
 var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
@@ -104,6 +106,10 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	interaction_controller.name = "MeepleInteractionController"
 	add_child(interaction_controller)
 	interaction_controller.call("setup", self, vision, world, character_profile, character_state)
+	language_controller = MeepleLanguageControllerScript.new()
+	language_controller.name = "MeepleLanguageController"
+	add_child(language_controller)
+	language_controller.call("setup", self, character_profile)
 	decision_controller = MeepleDecisionControllerScript.new()
 	decision_controller.name = "MeepleDecisionController"
 	add_child(decision_controller)

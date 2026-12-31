@@ -11,6 +11,11 @@ var hud_content: Label
 var camera_controller: Node
 var active_hud_tab: String = "health"
 
+const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
+const PersonalityRadarChartScript = preload("res://scripts/ui/personality_radar_chart.gd")
+
+var personality_chart: Control
+
 
 func setup(world_node: Node3D, camera: Camera3D) -> void:
 	world = world_node
@@ -111,7 +116,7 @@ func _setup_selection_hud() -> void:
 	hud_panel.name = "MeepleInfoPanel"
 	hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	hud_panel.position = Vector2(-370.0, 18.0)
-	hud_panel.size = Vector2(350.0, 430.0)
+	hud_panel.size = Vector2(350.0, 500.0)
 	hud_panel.visible = false
 	hud_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(hud_panel)
@@ -142,15 +147,18 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	var tab_names := PackedStringArray(["health", "needs", "stats", "activity", "inventory", "equipment"])
+	var tab_names := PackedStringArray(["health", "needs", "goals", "stats", "activity", "inventory", "equipment"])
 	for tab_name in tab_names:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "needs": "Needs", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
+		tab_button.text = {"health": "Health", "needs": "Needs", "goals": "Goals", "stats": "Bio", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
 		tab_button.add_theme_font_size_override("font_size", 12)
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
 		tabs.add_child(tab_button)
 	layout.add_child(HSeparator.new())
+	personality_chart = PersonalityRadarChartScript.new()
+	personality_chart.visible = false
+	layout.add_child(personality_chart)
 	hud_content = Label.new()
 	hud_content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -163,6 +171,8 @@ func _change_hud_tab(tab: String) -> void:
 	_refresh_meeple_hud()
 
 func _refresh_meeple_hud() -> void:
+	if personality_chart != null:
+		personality_chart.visible = active_hud_tab == "stats"
 	if selected_meeple == null or not is_instance_valid(selected_meeple):
 		hud_panel.visible = false
 		return
@@ -219,9 +229,39 @@ func _refresh_meeple_hud() -> void:
 		var sleep_status := "Requirement met" if bool(state.get("sleep_requirement_satisfied")) else ("Sleep required" if waking_hours >= 16.0 or sleep_floor > 0.0 or fatigue >= 80.0 else "Not yet due")
 		var pad_status := "Deployed" if profile.call("is_item_equipped", "sleeping_pad") else "Not in use"
 		hud_content.text = "NEEDS\n\nHUNGER\n%.1f / 100\n\nTHIRST\n%.1f / 100\n\nREST\nFatigue: %.1f / 100\nCurrent state: %s\nSleeping mat: %s\n\nSLEEP\n%s\nSleep accumulated: %.1f / %.1f hours\nTime awake: %.1f hours\nSleep-deprivation floor: %.1f" % [hunger, thirst, fatigue, rest_status, pad_status, sleep_status, sleep_hours, required_sleep, waking_hours, sleep_floor]
+	elif active_hud_tab == "goals":
+		var goals: Array = profile.get("long_term_goals")
+		var lines := PackedStringArray(["PERSONAL GOALS", ""])
+		var active_count := 0
+		for goal_variant in goals:
+			if not goal_variant is Dictionary:
+				continue
+			var goal: Dictionary = goal_variant
+			var status := str(goal.get("status", "potential"))
+			if status in ["completed", "abandoned"]:
+				continue
+			active_count += 1
+			var category := str(goal.get("category", goal.get("goal_type", "Goal"))).replace("_", " ").capitalize()
+			var target := str(goal.get("target", goal.get("target_id", ""))).replace("_", " ")
+			var progress := clampf(float(goal.get("progress", 0.0)), 0.0, 100.0)
+			lines.append("%s" % category)
+			if not target.is_empty():
+				lines.append("Target: %s" % target.capitalize())
+			lines.append("Status: %s    Progress: %.0f%%" % [status.capitalize(), progress])
+			var stages: Array = goal.get("stages", [])
+			if not stages.is_empty():
+				var stage_index := clampi(int(goal.get("current_stage", 0)), 0, stages.size() - 1)
+				var stage: Variant = stages[stage_index]
+				if stage is Dictionary:
+					lines.append("Current step: %s" % str(stage.get("label", stage.get("id", "In progress"))).replace("_", " ").capitalize())
+			lines.append("")
+		if active_count == 0:
+			lines.append("No active goals yet.")
+		hud_content.text = "\n".join(lines)
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")
-		var lines := PackedStringArray(["PHYSICAL TRAITS"])
+		personality_chart.set_traits(traits)
+		var lines := PackedStringArray(["PHYSICAL"])
 		for trait_id in ["strength", "endurance", "agility", "constitution", "speed"]:
 			var default_value: Variant = 50
 			if trait_id == "speed":

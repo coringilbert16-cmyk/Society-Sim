@@ -291,7 +291,9 @@ func _pursue_material(material_id: String) -> void:
 			meeple.call("_record_activity", "Gathered raw materials from the environment")
 	if success:
 		var activity := "Gathered " + material_id.replace("_", " ")
-		meeple.call("_record_experience", activity, ["gathering"], CharacterExperience.OutcomeType.SUCCESSFUL, [material_id])
+		var interest_tags: Array[String] = ["gathering"]
+		var materials_used: Array[String] = [material_id]
+		meeple.call("_record_experience", activity, interest_tags, CharacterExperience.OutcomeType.SUCCESSFUL, materials_used)
 	if not success:
 		failed_source_attempts[attempt_key] = {
 			"reason": "pickup_rejected" if target.is_in_group("resource_pickup") else "break_rejected",

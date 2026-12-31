@@ -72,12 +72,14 @@ func _draw() -> void:
 		draw_circle(point, 3.0, PROFILE_LINE_COLOR)
 		var label_point := _axis_point(center, radius + 23.0, index)
 		var label := TRAIT_LABELS[index]
-		var label_width := 94.0
-		var label_position := label_point - Vector2(label_width * 0.5, -4.0)
+		var label_width := 100.0
+		var label_position := label_point - Vector2(label_width * 0.5, -2.0)
 		if index == 0:
 			label_position.y += 1.0
 		draw_string(font, label_position, label, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, TEXT_COLOR)
-	draw_string(font, Vector2(center.x - 28.0, center.y + radius + 38.0), "0                         100", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 9, Color(0.65, 0.7, 0.76, 0.8))
+		var value_text := "%d" % roundi(float(trait_values.get(TRAIT_IDS[index], 50.0)))
+		draw_string(font, label_position + Vector2(0.0, 12.0), value_text, HORIZONTAL_ALIGNMENT_CENTER, label_width, 10, PROFILE_LINE_COLOR)
+	draw_string(font, Vector2(center.x - 64.0, center.y + radius + 39.0), "PERSONALITY  •  0–100", HORIZONTAL_ALIGNMENT_CENTER, 128.0, 9, Color(0.65, 0.7, 0.76, 0.8))
 
 
 func _axis_point(center: Vector2, distance: float, index: int) -> Vector2:

@@ -7,6 +7,7 @@ const NORMAL_BODY_TEMPERATURE_C := 37.0
 const COLD_BODY_TEMPERATURE_C := 36.5
 const HEAT_BODY_TEMPERATURE_C := 37.5
 const BODY_TEMPERATURE_RESPONSE_RATE := 0.000012
+const BODY_TEMPERATURE_RECOVERY_RATE := 0.00003
 const STRESS_BUILD_RATE := 0.08
 const STRESS_RECOVERY_RATE := 0.12
 const MIN_BODY_TEMPERATURE_C := 34.0
@@ -71,13 +72,14 @@ func _update_body_temperature(delta: float) -> void:
 		thermal_load = _local_temperature_c - COLD_ONSET_C
 	elif _local_temperature_c > HEAT_ONSET_C:
 		thermal_load = _local_temperature_c - HEAT_ONSET_C
-	if is_zero_approx(thermal_load):
-		return
 	var constitution_factor := 1.0
 	if profile != null:
 		constitution_factor = 1.25 - float(profile.get_constitution()) / 200.0
+	var temperature_change := thermal_load * BODY_TEMPERATURE_RESPONSE_RATE * constitution_factor
+	if is_zero_approx(thermal_load):
+		temperature_change = (NORMAL_BODY_TEMPERATURE_C - state.body_temperature_c) * BODY_TEMPERATURE_RECOVERY_RATE
 	state.body_temperature_c = clampf(
-		state.body_temperature_c + thermal_load * BODY_TEMPERATURE_RESPONSE_RATE * constitution_factor * delta,
+		state.body_temperature_c + temperature_change * delta,
 		MIN_BODY_TEMPERATURE_C,
 		MAX_BODY_TEMPERATURE_C
 	)

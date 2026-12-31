@@ -22,6 +22,10 @@ class FakeWorld:
 	extends Node3D
 
 	var world_knowledge: Node
+	var shelter_protection_factor := 0.0
+
+	func get_shelter_protection_factor(_position: Vector3) -> float:
+		return shelter_protection_factor
 
 
 class FakeVision:
@@ -150,6 +154,13 @@ func _run() -> void:
 	controller.set("resting", true)
 	controller.call("_update_rest", 2.0)
 	_check(is_equal_approx(state.fatigue, 18.0), "resting without a sleeping pad uses the baseline recovery rate", failures)
+
+	world.shelter_protection_factor = 1.0
+	state.fatigue = 20.0
+	controller.set("resting", true)
+	controller.call("_update_rest", 2.0)
+	_check(is_equal_approx(state.fatigue, 17.5), "a lean-to improves rest recovery even without a sleeping pad", failures)
+	world.shelter_protection_factor = 0.0
 
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")

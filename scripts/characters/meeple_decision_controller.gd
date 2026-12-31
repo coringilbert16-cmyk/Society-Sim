@@ -788,6 +788,8 @@ func _get_best_aspirational_objective_candidate() -> Dictionary:
 					var recipe_id := str(objective.get("recipe_id", ""))
 					if crafting_controller == null or recipe_id.is_empty():
 						continue
+					if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
+						continue
 					if bool(crafting_controller.call("recipe_output_available", recipe_id)):
 						profile.complete_aspirational_objective(goal_id, objective_id)
 						continue

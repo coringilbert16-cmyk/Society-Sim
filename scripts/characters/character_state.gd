@@ -17,6 +17,8 @@ const SIMULATED_SECONDS_PER_ENGINE_SECOND := 120.0
 const FATIGUE_BASIC_RECOVERY_PER_SECOND := 0.15
 const FATIGUE_FIRE_RECOVERY_MULTIPLIER := 1.5
 const FATIGUE_SLEEP_RECOVERY_MULTIPLIER := 2.5
+const EXPOSURE_MAX_FATIGUE_ACCUMULATION_MULTIPLIER := 0.5
+const EXPOSURE_MAX_REST_RECOVERY_PENALTY := 0.5
 const FATIGUE_ACTIVITY_MULTIPLIERS := {
 	"idle": 1.0,
 	"walking": 1.5,
@@ -124,8 +126,10 @@ func advance_fatigue(
 			0.0,
 			100.0
 		)
+	var exposure_fraction := clampf(exposure / 100.0, 0.0, 1.0)
 	if is_sleeping or is_resting:
 		var recovery_rate := FATIGUE_BASIC_RECOVERY_PER_SECOND
+		recovery_rate *= 1.0 - EXPOSURE_MAX_REST_RECOVERY_PENALTY * exposure_fraction
 		if near_fire:
 			recovery_rate *= FATIGUE_FIRE_RECOVERY_MULTIPLIER
 		if is_sleeping:
@@ -135,8 +139,9 @@ func advance_fatigue(
 	var activity_multiplier := get_activity_fatigue_multiplier(activity)
 	var endurance_multiplier := get_endurance_fatigue_multiplier(endurance)
 	var curve_multiplier := get_fatigue_accumulation_curve(fatigue)
+	var exposure_multiplier := 1.0 + EXPOSURE_MAX_FATIGUE_ACCUMULATION_MULTIPLIER * exposure_fraction
 	fatigue = clampf(
-		fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * delta,
+		fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * exposure_multiplier * delta,
 		get_sleep_deprivation_fatigue_floor(),
 		100.0
 	)

@@ -43,6 +43,8 @@ func setup(meeple_node: Node3D, world_node: Node3D, vision_node: Node3D,
 	vision = vision_node
 	profile = character_profile
 	state = character_state
+	if profile != null:
+		profile.migrate_legacy_goals()
 	# Give each individual a stable, distinct decision phase and cadence.
 	# This spreads expensive perception/goal scans across frames instead of
 	# making the whole population reconsider actions simultaneously.

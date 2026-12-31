@@ -156,7 +156,8 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		character_profile.get_endurance() if character_profile != null else 50,
 		basic_resting or resting_by_fire or sleeping,
 		resting_by_fire,
-		sleeping
+		sleeping,
+		0.6 if rest_pose == "sitting" else 1.0
 	)
 	if sleeping and character_state.sleep_requirement_satisfied:
 		stop_sleeping()
@@ -164,20 +165,24 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 			decision_controller.call("_clear_objective")
 	elif not sleeping and character_state.fatigue >= 100.0:
 		# Exhaustion overrides every activity: collapse and sleep in place.
-		start_sleeping()
+		start_sleeping(true)
 	if character_profile != null:
 		character_profile.set_meta("fatigue_performance_multiplier", get_fatigue_performance_multiplier())
 
 
 ## Explicit sleep-state API. Sleep is currently a simple high-recovery state;
 ## schedules, quality, and interruptions are intentionally deferred.
-func start_sleeping() -> void:
+func start_sleeping(force_lying: bool = false) -> void:
 	if sleeping:
 		return
 	sleeping = true
 	resting_by_fire = false
 	stop_moving()
-	set_rest_pose("lying_side" if randf() < 0.5 else "lying_back")
+	if force_lying:
+		set_rest_pose("lying_side" if randf() < 0.5 else "lying_back")
+	else:
+		var pose_roll := randf()
+		set_rest_pose("sitting" if pose_roll < 0.2 else ("lying_back" if pose_roll < 0.6 else "lying_side"))
 	_record_activity("Sleeping")
 
 
@@ -193,8 +198,12 @@ func set_rest_pose(pose: String) -> void:
 			if meeple_articulation != null:
 				meeple_articulation.call("set_waist", 70.0, 0.25)
 		"lying_back":
+			if meeple_articulation != null:
+				meeple_articulation.call("return_to_neutral", 0.2)
 			meeple_visual.rotation.x = PI * 0.5
 		"lying_side":
+			if meeple_articulation != null:
+				meeple_articulation.call("return_to_neutral", 0.2)
 			meeple_visual.rotation.z = PI * 0.5
 		_:
 			if meeple_articulation != null:

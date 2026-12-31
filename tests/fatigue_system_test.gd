@@ -11,7 +11,7 @@ func _run() -> void:
 	var failures: Array[String] = []
 	var idle := StateScript.new()
 	idle.advance_fatigue(10.0, "idle", 50)
-	_check(is_equal_approx(idle.fatigue, 0.4), "fatigue accumulates continuously while standing idle", failures)
+	_check(is_equal_approx(idle.fatigue, 0.04 * StateScript.get_fatigue_accumulation_curve(0.0) * 10.0), "fatigue accumulates continuously while standing idle using the low-fatigue sigmoid rate", failures)
 
 	var walking := StateScript.new()
 	walking.advance_fatigue(10.0, "walking", 50)

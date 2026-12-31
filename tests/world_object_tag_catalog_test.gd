@@ -1,6 +1,7 @@
 extends SceneTree
 
 const TagCatalog = preload("res://scripts/world_object_tag_catalog.gd")
+const GoalDevelopment = preload("res://scripts/characters/goal_development.gd")
 
 
 func _initialize() -> void:
@@ -36,6 +37,21 @@ func _initialize() -> void:
 	var meeple := Node.new()
 	TagCatalog.apply(meeple, "meeple")
 	_check(TagCatalog.has_capability(meeple, "socialize"), "Meeples expose social capability", failures)
+
+	var social_opportunity := {
+		"category": "socializing",
+		"target_id": "meeple_02",
+		"value": 65.0,
+		"world_tags": meeple.get_meta("world_tags", {}),
+		"reason": "capability:socializing"
+	}
+	var generated_goals := GoalDevelopment.refresh_goals(
+		[], {"social_connection": 70.0}, {}, [social_opportunity], 1000
+	)
+	_check(not generated_goals.is_empty(), "tag-derived opportunities create personal goals", failures)
+	if not generated_goals.is_empty():
+		_check(generated_goals[0].get("world_tags", {}).get("capabilities", []).has("socialize"), "generated goals retain their source capabilities", failures)
+		_check(str(generated_goals[0].get("goal_reason", "")) == "capability:socializing", "generated goals retain their opportunity reason", failures)
 
 	tree.free()
 	bush.free()

@@ -25,6 +25,7 @@ var persistent_tree_nodes_by_id: Dictionary = {}
 var persistent_berry_bush_nodes_by_id: Dictionary = {}
 var persistent_rock_nodes_by_id: Dictionary = {}
 var persistent_crafting_world_objects_by_id: Dictionary = {}
+var persistent_dynamic_pickup_nodes_by_id: Dictionary = {}
 
 
 func configure(
@@ -171,6 +172,24 @@ func remember_hex(cell: Vector2i) -> void:
 	_record_performance("stream_cache_release", Time.get_ticks_usec() - release_started)
 	terrain_state_callback.call(cell, true)
 	performance_metrics["stream_last_deactivation_objects"] = live_objects.size()
+
+
+## Loose pickups stay instantiated and perceivable after their original hex streams out.
+func track_dynamic_pickup(object: Node3D) -> void:
+	if object == null or not is_instance_valid(object):
+		return
+	var object_id := str(object.get_meta("discovery_instance_id", ""))
+	if object_id.is_empty():
+		return
+	persistent_dynamic_pickup_nodes_by_id[object_id] = object
+	if perception_index != null:
+		perception_index.call("track_cell_object", "__persistent_dynamic_pickups__", object)
+
+
+func unregister_dynamic_pickup(object_id: String) -> void:
+	if object_id.is_empty():
+		return
+	persistent_dynamic_pickup_nodes_by_id.erase(object_id)
 
 
 func get_or_create_persistent_berry_bush(record: Dictionary) -> Node3D:

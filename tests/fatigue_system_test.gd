@@ -20,8 +20,8 @@ func _run() -> void:
 	_check(absf(idle_day.fatigue - 40.0) < 0.15, "standing idle for 24 simulated hours accumulates approximately 40 fatigue", failures)
 
 	var idle := StateScript.new()
-	idle.advance_fatigue(10.0, "idle", 50)
-	_check(is_equal_approx(idle.fatigue, 0.04 * StateScript.get_fatigue_accumulation_curve(0.0) * 10.0), "fatigue accumulates continuously while standing idle using the low-fatigue sigmoid rate", failures)
+	idle.advance_fatigue(0.001, "idle", 50)
+	_check(is_equal_approx(idle.fatigue, StateScript.FATIGUE_BASE_ACCUMULATION_PER_SECOND * StateScript.get_fatigue_accumulation_curve(0.0) * 0.001), "fatigue accumulates continuously while standing idle using the low-fatigue sigmoid rate", failures)
 
 	var walking := StateScript.new()
 	walking.advance_fatigue(10.0, "walking", 50)

@@ -62,7 +62,8 @@ func get_local_temperature_c(ambient_c: float, position: Vector3, heat_sources: 
 		if radius <= 0.0 or output_c <= 0.0:
 			continue
 		var normalized_distance := clampf(position.distance_to(source_position) / radius, 0.0, 1.0)
-		var falloff := 1.0 - smoothstep(0.0, 1.0, normalized_distance)
+		var smooth_falloff := normalized_distance * normalized_distance * (3.0 - 2.0 * normalized_distance)
+		var falloff := 1.0 - smooth_falloff
 		warmth_c += output_c * falloff
 	return minf(ambient_c + warmth_c, maxf(ambient_c, MAX_SAFE_LOCAL_TEMPERATURE_C))
 

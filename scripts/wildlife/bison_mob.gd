@@ -1,6 +1,6 @@
 extends CharacterBody3D
 class_name BisonMob
-## World-resident bison. Simulation and collision continue while the visual is hidden.
+## World-resident bison. Visual visibility follows the terrain cell beneath each animal.
 
 const MODEL_PATH := "res://blender/bison.glb"
 const PACK_SIZE := 5
@@ -60,10 +60,9 @@ func configure(world_node: Node3D, spawn_position: Vector3, home_position: Vecto
 	floor_snap_length = 0.0
 	add_to_group("wildlife")
 	add_to_group("bison")
-	add_to_group("vision_illuminated_mob")
+	add_to_group("terrain_discovered_wildlife")
 	if not pack_group_name.is_empty():
 		add_to_group(pack_group_name)
-	visible = false
 	_create_body_collision()
 	_create_model()
 	_choose_new_target()

@@ -82,8 +82,7 @@ static func apply_experience(
 	var change := _outcome_change(experience.outcome_type, failure_resilience)
 	for category in tags:
 		var entry: Dictionary = updated.get(category, {}).duplicate(true)
-		var first_experience := entry.is_empty()
-		if first_experience:
+		if entry.is_empty():
 			entry = {
 				"strength": 5.0,
 				"experience_count": 0,
@@ -91,6 +90,7 @@ static func apply_experience(
 				"failed_experiences": 0,
 				"first_experienced_at_unix": now,
 				"last_experienced_at_unix": now,
+				"last_decay_at_unix": now,
 				"last_outcome": "not_assessed",
 				"source_tags": []
 			}
@@ -103,6 +103,7 @@ static func apply_experience(
 		elif experience.outcome_type == CharacterExperience.OutcomeType.FAILED:
 			entry["failed_experiences"] = int(entry.get("failed_experiences", 0)) + 1
 		entry["last_experienced_at_unix"] = now
+		entry["last_decay_at_unix"] = now
 		entry["last_outcome"] = _outcome_name(experience.outcome_type)
 		var source_tags: Array = entry.get("source_tags", [])
 		var source_interest_tags: Array[String] = experience.interest_tags if not experience.interest_tags.is_empty() else experience.context_tags
@@ -132,10 +133,14 @@ static func _decay_all(interests: Dictionary, now: int) -> void:
 	for category in interests.keys():
 		var entry: Dictionary = interests[category].duplicate(true)
 		var last_experienced := int(entry.get("last_experienced_at_unix", now))
-		var inactive_days := maxf(0.0, float(now - last_experienced) / 86400.0 - DECAY_GRACE_DAYS)
-		var decay_days := minf(inactive_days, MAX_DECAY_DAYS_PER_UPDATE)
+		var decay_start := last_experienced + int(DECAY_GRACE_DAYS * 86400.0)
+		var last_decay := int(entry.get("last_decay_at_unix", decay_start))
+		var decay_from := maxi(last_decay, decay_start)
+		var elapsed_days := maxf(0.0, float(now - decay_from) / 86400.0)
+		var decay_days := minf(elapsed_days, MAX_DECAY_DAYS_PER_UPDATE)
 		if decay_days > 0.0:
 			entry["strength"] = maxf(MIN_STRENGTH, float(entry.get("strength", 0.0)) - decay_days * DECAY_PER_DAY)
+		entry["last_decay_at_unix"] = now
 		interests[category] = entry
 
 

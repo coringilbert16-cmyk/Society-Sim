@@ -18,9 +18,19 @@ class FakeKnowledge:
 		return true
 
 
+class FakeInterestController:
+	extends RefCounted
+
+	var discovered_cell_count := 0
+
+	func get_discovered_cell_count() -> int:
+		return discovered_cell_count
+
+
 class FakeWorld:
 	extends Node3D
 
+	var interest_controller: RefCounted
 	var world_knowledge: Node
 	var shelter_protection_factor := 0.0
 
@@ -150,6 +160,33 @@ func _run() -> void:
 	_check(bool(meeple.is_pursuing_objective), "active exploration locks its waypoint against ordinary wandering", failures)
 	controller.call("_clear_objective")
 	_check(not bool(meeple.is_pursuing_objective), "completed or cancelled exploration releases the waypoint lock", failures)
+
+	var fake_interest := FakeInterestController.new()
+	world.interest_controller = fake_interest
+	profile.long_term_goals = [{
+		"id": "exploration:personal:exploration",
+		"category": "exploration",
+		"status": "active",
+		"progress": 0.0
+	}]
+	var exploration_candidate := {
+		"id": "exploration_test",
+		"objective": {
+			"action": "pursue_exploration",
+			"target_position": exploration_waypoint,
+			"goal_id": "exploration:personal:exploration"
+		}
+	}
+	controller.call("_begin_objective", exploration_candidate)
+	meeple.global_position = Vector3(exploration_waypoint.x, 0.0, exploration_waypoint.z)
+	controller.call("_update_active_objective")
+	_check(not controller.get("active_objective").is_empty(), "reaching already-known land selects another exploration waypoint", failures)
+	_check(is_equal_approx(float(profile.long_term_goals[0].get("progress", 0.0)), 0.0), "exploration does not progress without revealing new cells", failures)
+	fake_interest.discovered_cell_count = 1
+	var next_waypoint: Vector3 = controller.get("active_objective").get("target_position")
+	meeple.global_position = Vector3(next_waypoint.x, 0.0, next_waypoint.z)
+	controller.call("_update_active_objective")
+	_check(is_equal_approx(float(profile.long_term_goals[0].get("progress", 0.0)), 25.0), "newly discovered land advances the exploration goal meter", failures)
 
 	var second_berry := Node3D.new()
 	second_berry.set_meta("object_type_id", "berry")

@@ -157,9 +157,11 @@ void fragment() {
 			+ texture(rock_texture, uv_y).rgb * blend_weights.y
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
-	float discovery_visibility = (inside_vision || inside_local_light) ? 1.0 : vertex_tint.a;
+	// Discovery controls whether geometry exists, not its lighting. Remembered
+	// terrain must receive the same ambient/directional illumination as other
+	// world surfaces rather than being permanently multiplied by its alpha.
 	vec3 terrain_color = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12);
-	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * discovery_visibility;
+	ALBEDO = vision_outline ? vec3(1.0) : terrain_color;
 	ROUGHNESS = 1.0;
 }
 """

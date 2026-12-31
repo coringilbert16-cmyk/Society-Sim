@@ -32,6 +32,13 @@ func _run() -> void:
 	_check(renderer_source.contains("world_position.xz - meeple_positions[i].xy") and renderer_source.contains("meeple_positions[meeple_count] = Vector4(source_position.x, source_position.z"), "vision outline reads the configured Meeple vision position", failures)
 	_check(renderer_source.contains("local_light_positions") and renderer_source.contains("smoothstep(0.0, 1.0, normalized_distance)"), "terrain local lights use a smooth spherical falloff", failures)
 	_check(renderer_source.contains("ALBEDO = vision_outline ? vec3(1.0)"), "vision boundaries render white without changing the illuminated interior", failures)
+	var vision_source: String = load("res://scripts/characters/vision.gd").get_source_code()
+	var world_vision_source: String = load("res://scripts/world.gd").get_source_code()
+	var interest_source: String = load("res://scripts/world_interest_controller.gd").get_source_code()
+	_check(vision_source.contains("get_effective_vision_range()") and vision_source.contains("get_active_perceivable_objects_near"), "object perception uses light-adjusted vision distance", failures)
+	_check(world_vision_source.contains("func get_effective_vision_range") and world_vision_source.contains("get_ambient_light_energy()") and world_vision_source.contains("source.get(\"energy\", 0.0)"), "ambient and local light determine effective vision", failures)
+	_check(world_vision_source.contains("get_effective_vision_range(meeple.global_position"), "terrain vision outline uses effective range", failures)
+	_check(interest_source.contains('vision.call("get_effective_vision_range")'), "terrain discovery uses effective vision distance", failures)
 	_check(not renderer_source.contains("_update_tree_illumination(sources)"), "trees no longer receive Meeple-specific brightness overrides", failures)
 
 	var fire_source := FileAccess.get_file_as_string("res://blender/campfire/campfire.gd")

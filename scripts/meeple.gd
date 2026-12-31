@@ -52,6 +52,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	meeple_id = id
 	position = spawn
 	character_state = CharacterState.new()
+	character_state.required_sleep_hours = trait_rng.randf_range(6.0, 8.0)
 	character_profile = CharacterProfile.new()
 	character_profile.character_id = "meeple_%02d" % (id + 1)
 	character_profile.display_name = "Meeple %02d" % (id + 1)

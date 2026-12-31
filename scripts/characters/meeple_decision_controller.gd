@@ -396,7 +396,7 @@ func _update_active_objective() -> void:
 			# traveling until this outing opens genuinely new shared map cells.
 			var next_waypoint := _get_exploration_waypoint({
 				"id": str(active_objective.get("goal_id", "exploration")),
-				"progress": profile.get_goal_progress(str(active_objective.get("goal_id", "")))
+				"progress": 0.0
 			})
 			active_objective["target_position"] = next_waypoint
 			active_objective["starting_discovered_cell_count"] = current_discoveries

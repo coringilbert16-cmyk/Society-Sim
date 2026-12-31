@@ -20,7 +20,7 @@ func _run() -> void:
 		{"category":"observation","target_id":"tree_17","title":"Study an unfamiliar tree"},
 		{"category":"socializing","target_id":"meeple_2"},
 		{"category":"gathering","target_id":"personal:gathering"},
-		{"category":"construction","target_id":"shelter_site","objective_kind":"construct","prerequisites":["materials_ready"]},
+		{"category":"construction","target_id":"shelter_site","objective_kind":"construct","prerequisites":["situation_" + str(abs(("preparation:materials_ready").hash()))]},
 		{"category":"gathering","target_id":"sticks_patch","objective_kind":"gather","material_id":"sticks","quantity":5},
 		{"category":"preparation","target_id":"materials_ready","objective_kind":"observe"}
 	]
@@ -34,7 +34,11 @@ func _run() -> void:
 	_check(str(ids[observation_id].get("kind", "")) == "observe", "object opportunity becomes an observation objective", failures)
 	_check(str(ids[observation_id].get("title", "")) == "Study an unfamiliar tree", "objective retains its situation-specific description", failures)
 	var shelter_id := "situation_" + str(abs(("construction:shelter_site").hash()))
-	_check(not Planner.get_ready_objectives(situation_goal).any(func(item): return str(item.get("id", "")) == shelter_id), "prerequisites block objectives until evidence is complete", failures)
+	var shelter_unlocked_early := false
+	for objective in Planner.get_ready_objectives(situation_goal):
+		if str(objective.get("id", "")) == shelter_id:
+			shelter_unlocked_early = true
+	_check(not shelter_unlocked_early, "prerequisites block objectives until evidence is complete", failures)
 	var materials_id := "situation_" + str(abs(("preparation:materials_ready").hash()))
 	situation_goal = Planner.complete_objective(situation_goal, materials_id, "planner_test")
 	var ready_ids: Dictionary = {}

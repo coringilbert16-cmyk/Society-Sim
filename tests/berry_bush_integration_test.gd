@@ -201,7 +201,7 @@ func _run_tests() -> void:
 	_check(bool(axe_knowledge.call("attempt_break", axe_profile, test_tree, 1.0)), "an equipped stone axe increases tree-breaking force")
 
 
-	# Breaking a bush must preserve only the berries still visibly attached.
+	# Breaking a bush converts all remaining visible berries into one ground pile.
 	var break_world := BreakTestWorld.new()
 	root.add_child(break_world)
 	var knowledge: Node = WorldKnowledgeScript.new()
@@ -216,7 +216,7 @@ func _run_tests() -> void:
 	knowledge.call("observe_object", break_profile, break_bush)
 	_check(int(break_bush.call("harvest", 4)) == 4, "test bush has already had four berries harvested before breaking")
 	_check(bool(knowledge.call("attempt_break", break_profile, break_bush, 1.0)), "a berry bush can be broken after partial harvesting")
-	_check(int(break_world.spawned_by_material.get("berries", 0)) == 8, "breaking a bush drops every one of its eight remaining berries")
+	_check(int(break_world.spawned_by_material.get("berries", 0)) == 1, "breaking a bush creates exactly one berry pile from its eight remaining berries")
 	_check(int(break_world.spawned_by_material.get("sticks", 0)) == 3 and int(break_world.spawned_by_material.get("plant_fiber", 0)) == 5, "breaking a bush still releases its normal stick and fiber yields")
 
 	# The berries produced by that break use the authored berry pile model.

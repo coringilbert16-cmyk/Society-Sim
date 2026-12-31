@@ -6,6 +6,8 @@ extends Resource
 
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
+const BASE_INVENTORY_SLOTS := 10
+const WOVEN_BASKET_BONUS_SLOTS := 5
 
 @export var character_id: String = ""
 @export var display_name: String = ""
@@ -87,6 +89,35 @@ func set_item_equipped(item_id: String, equipped: bool) -> void:
 			equipped_item_ids.append(item_id)
 	else:
 		equipped_item_ids.erase(item_id)
+
+
+## Inventory slots count distinct material stacks, not individual units.
+## A woven basket expands capacity only while it is equipped.
+func get_inventory_slot_capacity() -> int:
+	return BASE_INVENTORY_SLOTS + (WOVEN_BASKET_BONUS_SLOTS if is_item_equipped("woven_basket") else 0)
+
+
+func get_used_inventory_slots() -> int:
+	var used := 0
+	for material_id in inventory:
+		if int(inventory[material_id]) > 0:
+			used += 1
+	return used
+
+
+func can_add_inventory_item(material_id: String) -> bool:
+	if material_id.is_empty():
+		return false
+	if int(inventory.get(material_id, 0)) > 0:
+		return true
+	return get_used_inventory_slots() < get_inventory_slot_capacity()
+
+
+func add_inventory_items(material_id: String, amount: int) -> int:
+	if amount <= 0 or not can_add_inventory_item(material_id):
+		return 0
+	inventory[material_id] = int(inventory.get(material_id, 0)) + amount
+	return amount
 
 
 func add_experience_record(experience: CharacterExperience) -> bool:

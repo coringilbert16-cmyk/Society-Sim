@@ -268,6 +268,24 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_target", target.global_position)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Seeking warmth at a fire")
+		"pursue_community_goal":
+			var community_target_value: Variant = objective.get("target")
+			if not is_instance_valid(community_target_value):
+				return
+			var community_target := community_target_value as Node3D
+			if community_target == null:
+				return
+			active_objective = {
+				"id": str(candidate.get("id", "")),
+				"action": "pursue_community_goal",
+				"target": community_target,
+				"goal_id": str(objective.get("goal_id", ""))
+			}
+			meeple.set("is_pursuing_need", false)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", community_target.global_position)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Joining community activity")
 		"pursue_goal":
 			var target_value: Variant = objective.get("target")
 			if not is_instance_valid(target_value):
@@ -320,6 +338,29 @@ func _update_active_objective() -> void:
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", fire.global_position)
 		meeple.set("wander_clock", decision_interval_seconds + 0.5)
+		return
+	if active_action == "pursue_community_goal":
+		var community_target_value: Variant = active_objective.get("target")
+		if not is_instance_valid(community_target_value):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var community_target := community_target_value as Node3D
+		if community_target == null or community_target.is_queued_for_deletion():
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		if meeple.global_position.distance_to(community_target.global_position) > GOAL_INTERACTION_DISTANCE:
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", community_target.global_position)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			return
+		var community_manager: Node = world.get("community_manager") as Node
+		if community_manager != null:
+			community_manager.call("record_contribution", profile, "strengthen_community_bonds", 2.0)
+		meeple.call("_record_activity", "Contributed to community bonds")
+		_clear_objective()
+		meeple.call("resume_moving")
 		return
 	if active_action == "pursue_goal":
 		var goal_target_value: Variant = active_objective.get("target")
@@ -460,7 +501,55 @@ func _get_best_goal_candidate() -> Dictionary:
 					"target_id": target_id
 				}
 			}
+	var community_goal: Dictionary = _get_community_goal_candidate()
+	if not community_goal.is_empty() and float(community_goal.get("score", 0.0)) > best_score:
+		best = community_goal
 	return best
+
+
+func _get_community_goal_candidate() -> Dictionary:
+	if profile == null or profile.community_id.is_empty() or vision == null:
+		return {}
+	var bonding_goal_id := profile.community_id + ":strengthen_community_bonds"
+	var active_bonding_goal := false
+	for goal in profile.community_goals:
+		if str(goal.get("id", "")) == bonding_goal_id and str(goal.get("status", "")) == "active":
+			active_bonding_goal = true
+			break
+	if not active_bonding_goal:
+		return {}
+	var nearest: Node3D
+	var nearest_distance := INF
+	for candidate in vision.call("get_visible_objects"):
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if str(candidate.get_meta("object_type_id", "")) != "meeple":
+			continue
+		var other_profile := candidate.get("character_profile") as CharacterProfile
+		if other_profile == null or other_profile.community_id != profile.community_id:
+			continue
+		var distance := meeple.global_position.distance_to(candidate.global_position)
+		if distance < nearest_distance:
+			nearest = candidate as Node3D
+			nearest_distance = distance
+	if nearest == null:
+		return {}
+	var attachment := float(profile.community_attachment.get(profile.community_id, 0.0))
+	var community_drive := profile.get_motivation_score("community")
+	var score := 0.5 * community_drive + 0.5 * attachment
+	return {
+		"id": "community_" + bonding_goal_id,
+		"kind": "community_goal",
+		"tier": 0,
+		"score": score,
+		"feasible": true,
+		"objective": {
+			"action": "pursue_community_goal",
+			"target": nearest,
+			"goal_id": bonding_goal_id
+		}
+	}
+
 
 func _clear_objective() -> void:
 	active_objective.clear()

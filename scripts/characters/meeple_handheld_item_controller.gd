@@ -258,7 +258,9 @@ func attach_item(item_id: String) -> bool:
 	if item_id == "torch":
 		_add_carried_torch_light(model)
 	held_items[item_id] = {"visual": model, "hand": hand}
-	profile.set_item_equipped(item_id, true)
+	# A sleeping pad only counts as equipped while deployed on the ground, not while carried.
+	if item_id != "sleeping_pad":
+		profile.set_item_equipped(item_id, true)
 	_refresh_primary_item()
 	_update_arm_pose()
 	return true

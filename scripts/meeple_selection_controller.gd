@@ -270,6 +270,19 @@ func _refresh_meeple_hud() -> void:
 			lines.append("")
 		if active_count == 0:
 			lines.append("No active goals yet.")
+		var community_goals: Array = profile.get("community_goals")
+		if not community_goals.is_empty():
+			lines.append("COMMUNITY OBJECTIVES")
+			for community_goal_variant in community_goals:
+				if not community_goal_variant is Dictionary:
+					continue
+				var community_goal: Dictionary = community_goal_variant
+				var community_status := str(community_goal.get("status", "active"))
+				if community_status == "completed":
+					continue
+				lines.append(str(community_goal.get("title", community_goal.get("id", "Community goal"))))
+				lines.append("Progress: %.0f%%" % float(community_goal.get("progress", 0.0)))
+				lines.append("")
 		hud_content.text = "\n".join(lines)
 	elif active_hud_tab == "relationships":
 		hud_content.text = _format_relationships_text(profile)

@@ -288,6 +288,19 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_target", community_target.global_position)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Joining community activity")
+		"pursue_exploration":
+			var destination: Vector3 = objective.get("target_position", meeple.global_position)
+			active_objective = {
+				"id": str(candidate.get("id", "")),
+				"action": "pursue_exploration",
+				"target_position": destination,
+				"goal_id": str(objective.get("goal_id", ""))
+			}
+			meeple.set("is_pursuing_need", false)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", destination)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Exploring new surroundings")
 		"pursue_goal":
 			var target_value: Variant = objective.get("target")
 			if not is_instance_valid(target_value):
@@ -364,6 +377,20 @@ func _update_active_objective() -> void:
 		_clear_objective()
 		meeple.call("resume_moving")
 		return
+	if active_action == "pursue_exploration":
+		var destination: Vector3 = active_objective.get("target_position", meeple.global_position)
+		if meeple.global_position.distance_to(destination) > GOAL_INTERACTION_DISTANCE:
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", destination)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			return
+		var exploration_goal_id := str(active_objective.get("goal_id", ""))
+		if not exploration_goal_id.is_empty():
+			profile.advance_long_term_goal(exploration_goal_id, 25.0)
+		meeple.call("_record_activity", "Discovered more of the surrounding area")
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
 	if active_action == "pursue_goal":
 		var goal_target_value: Variant = active_objective.get("target")
 		if not is_instance_valid(goal_target_value):
@@ -381,9 +408,17 @@ func _update_active_objective() -> void:
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			return
 		var goal_id := str(active_objective.get("goal_id", ""))
+		var goal_category := str(active_objective.get("category", ""))
+		if goal_category == "socializing":
+			var other_profile := goal_target.get("character_profile") as CharacterProfile
+			if other_profile != null:
+				SocialDevelopmentScript.record_communication(profile, other_profile, "social.greeting")
+				SocialDevelopmentScript.record_communication(other_profile, profile, "social.greeting")
+			meeple.call("_record_activity", "Spent time with another Meeple")
+		else:
+			meeple.call("_record_activity", "Explored a personal goal opportunity")
 		if not goal_id.is_empty():
 			profile.advance_long_term_goal(goal_id, 100.0)
-		meeple.call("_record_activity", "Exploring a personal goal opportunity")
 		_clear_objective()
 		meeple.call("resume_moving")
 		return
@@ -447,8 +482,8 @@ func _update_rest(_delta: float) -> void:
 
 
 
-## Refresh personal ambitions from currently visible, explicitly classified opportunities.
-## World objects opt in through goal_category metadata; ordinary perception remains unchanged.
+## Build personal opportunities from the world and from an individual's own motivations.
+## Exploration is always available; social goals appear when another Meeple is perceived.
 func _refresh_dynamic_goals() -> void:
 	if profile == null or vision == null:
 		return
@@ -468,8 +503,27 @@ func _refresh_dynamic_goals() -> void:
 			"requirements": object.get_meta("goal_requirements", []),
 			"persistence": float(object.get_meta("goal_persistence", 50.0))
 		})
+		if str(object.get_meta("object_type_id", "")) == "meeple":
+			var other_profile := object.get("character_profile") as CharacterProfile
+			if other_profile != null and other_profile.character_id != profile.character_id:
+				opportunities.append({
+					"category": "socializing",
+					"target_id": target_id,
+					"value": 65.0,
+					"goal_type": "social",
+					"persistence": 70.0
+				})
+	# An intrinsic exploration goal does not depend on a specially tagged prop.
+	# Each completed waypoint advances the goal; it remains active for several outings.
+	if profile.get_motivation_score("exploration") >= 25.0 or profile.get_interest_strength("exploration") >= 10.0:
+		opportunities.append({
+			"category": "exploration",
+			"target_id": "personal:exploration",
+			"value": 55.0,
+			"goal_type": "development",
+			"persistence": 65.0
+		})
 	profile.refresh_long_term_goals(opportunities)
-
 
 func _get_best_goal_candidate() -> Dictionary:
 	if profile == null or vision == null:
@@ -484,11 +538,32 @@ func _get_best_goal_candidate() -> Dictionary:
 	for goal in profile.long_term_goals:
 		if str(goal.get("status", "")) != "active":
 			continue
+		var category := str(goal.get("category", ""))
 		var target_id := str(goal.get("target", ""))
-		if not visible_by_id.has(target_id):
+		var objective: Dictionary = {}
+		if category == "exploration" and target_id == "personal:exploration":
+			var rng := RandomNumberGenerator.new()
+			rng.seed = absi((profile.character_id + str(goal.get("id", "")) + str(goal.get("progress", 0.0))).hash())
+			var angle := rng.randf_range(0.0, TAU)
+			var radius := rng.randf_range(8.0, 16.0)
+			var destination := meeple.global_position + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+			objective = {
+				"action": "pursue_exploration",
+				"target_position": destination,
+				"goal_id": str(goal.get("id", ""))
+			}
+		elif visible_by_id.has(target_id):
+			objective = {
+				"action": "pursue_goal",
+				"target": visible_by_id[target_id],
+				"goal_id": str(goal.get("id", "")),
+				"target_id": target_id,
+				"category": category
+			}
+		else:
 			continue
 		var score := float(goal.get("priority", 0.0))
-		if str(goal.get("category", "")) == "socializing":
+		if category == "socializing":
 			score += SocialDevelopmentScript.get_relationship_score(profile, target_id) * 0.25
 		if score > best_score:
 			best_score = score
@@ -498,18 +573,12 @@ func _get_best_goal_candidate() -> Dictionary:
 				"tier": 0,
 				"score": score,
 				"feasible": true,
-				"objective": {
-					"action": "pursue_goal",
-					"target": visible_by_id[target_id],
-					"goal_id": str(goal.get("id", "")),
-					"target_id": target_id
-				}
+				"objective": objective
 			}
 	var community_goal: Dictionary = _get_community_goal_candidate()
 	if not community_goal.is_empty() and float(community_goal.get("score", 0.0)) > best_score:
 		best = community_goal
 	return best
-
 
 func _get_community_goal_candidate() -> Dictionary:
 	if profile == null or profile.community_id.is_empty() or vision == null:

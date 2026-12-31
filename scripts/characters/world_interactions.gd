@@ -5,6 +5,8 @@ extends Node
 
 var knowledge_registry: Node
 
+const STONE_AXE_BREAK_FORCE_MULTIPLIER := 1.5
+
 
 func _node_world_position(node: Node3D) -> Vector3:
 	return node.global_position if node.is_inside_tree() else node.position
@@ -39,12 +41,15 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 
 	var stage := str(object.get_meta("break_stage", "intact"))
 	var resistance := float(object.get_meta("break_resistance", 0.0))
+	var effective_strength := strength
+	if int(profile.inventory.get("stone_axe", 0)) > 0:
+		effective_strength *= STONE_AXE_BREAK_FORCE_MULTIPLIER
 	if stage == "standing_tree":
-		if strength < resistance:
+		if effective_strength < resistance:
 			_record_discovery_evidence(profile, type_id, "breaking", {
 				"outcome": "could_not_knock_down",
 				"required_force": resistance,
-				"applied_force": strength,
+				"applied_force": effective_strength,
 				"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 			})
 			return false

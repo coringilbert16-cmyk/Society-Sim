@@ -58,7 +58,7 @@ func update(delta: float) -> void:
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
 	decision_clock = decision_interval_seconds
-	if meeple.get("is_pursuing_need") == true:
+	if meeple.get("is_pursuing_need") == true or meeple.get("is_pursuing_objective") == true:
 		pursuing_material = false
 		return
 	if _is_busy():
@@ -161,6 +161,41 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inve
 		return {"action": "gather", "material_id": ingredient.material_id, "quantity": missing, "for_recipe_id": recipe_id}
 
 	return {"action": "craft", "recipe_id": recipe_id}
+
+
+## Objective execution hooks used by the higher-level goal planner. They
+## reuse the same recipe dependency resolver and material-gathering behavior
+## as autonomous crafting, rather than duplicating physical interaction rules.
+func has_material_source(material_id: String) -> bool:
+	return not material_id.is_empty() and _find_material_source(material_id) != null
+
+
+func pursue_material_for_objective(material_id: String) -> void:
+	if meeple == null or profile == null or material_id.is_empty():
+		return
+	_pursue_material(material_id)
+
+
+func recipe_output_available(recipe_id: String) -> bool:
+	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+	if registry == null:
+		return false
+	var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
+	return recipe != null and _output_already_exists(recipe, _get_individual_inventory())
+
+
+func pursue_recipe_for_objective(recipe_id: String) -> bool:
+	if recipe_id.is_empty() or _is_busy():
+		return false
+	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	match str(plan.get("action", "wait")):
+		"complete":
+			return true
+		"gather":
+			_pursue_material(str(plan.get("material_id", "")))
+		"craft":
+			_start_crafting(str(plan.get("recipe_id", recipe_id)))
+	return false
 
 
 func _find_recipe_for_output(output_id: String) -> CraftingRecipe:

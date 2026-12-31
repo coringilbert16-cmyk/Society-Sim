@@ -59,6 +59,8 @@ static func refresh_goals(
 			"priority": score,
 			"expected_benefit": opportunity_value,
 			"requirements": (opportunity.get("requirements", []) as Array).duplicate(true),
+			"world_tags": (opportunity.get("world_tags", {}) as Dictionary).duplicate(true),
+			"goal_reason": str(opportunity.get("reason", "")),
 			"stages": stages.duplicate(true),
 			"progress": 0.0,
 			"persistence": clampf(float(opportunity.get("persistence", 50.0)), 0.0, 100.0),

@@ -65,8 +65,9 @@ func _run() -> void:
 	sleep_debt.advance_fatigue(1.0, "idle", 50, true)
 	_check(is_equal_approx(sleep_debt.fatigue, sleep_debt.get_sleep_deprivation_fatigue_floor()), "rest cannot lower fatigue below accumulated sleep-deprivation floor", failures)
 	sleep_debt.fatigue = 80.0
+	var floor_before_sleep := sleep_debt.get_sleep_deprivation_fatigue_floor()
 	sleep_debt.advance_fatigue(3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND, "idle", 50, true, false, true)
-	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 53.0), "one simulated hour of sleep lowers the deprivation floor by exactly one point", failures)
+	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), floor_before_sleep - 1.0), "one simulated hour of sleep lowers the deprivation floor by exactly one point", failures)
 	_check(sleep_debt.fatigue < 80.0, "sleep still applies normal fatigue recovery while reducing the deprivation floor", failures)
 	var sitting_sleep := StateScript.new()
 	var lying_sleep := StateScript.new()
@@ -89,10 +90,10 @@ func _run() -> void:
 	_check(is_equal_approx(coarse.fatigue, fine.fatigue), "fatigue accumulation is independent of update interval", failures)
 
 	var bounded := StateScript.new()
+	bounded.sleep_requirement_satisfied = true
 	bounded.fatigue = 99.9
 	bounded.advance_fatigue(1000.0, "running", 0)
 	_check(is_equal_approx(bounded.fatigue, 100.0), "fatigue accumulation is capped at 100", failures)
-	bounded.sleep_requirement_satisfied = true
 	bounded.advance_fatigue(1000.0, "idle", 50, true)
 	_check(is_equal_approx(bounded.fatigue, 0.0), "fatigue recovery is floored at zero after the sleep requirement is met", failures)
 

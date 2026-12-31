@@ -176,6 +176,17 @@ func add_experience_record(experience: CharacterExperience) -> bool:
 		experience.recorded_at_unix = int(Time.get_unix_time_from_system())
 	experience_records.append(experience)
 	acquired_interests = InterestDevelopmentScript.apply_experience(acquired_interests, experience, innate_traits)
+	if experience.outcome_type == CharacterExperience.OutcomeType.SUCCESSFUL:
+		for tag_variant in experience.interest_tags:
+			var category := str(tag_variant).strip_edges().to_lower()
+			var progress_delta := 5.0
+			if category == "gathering":
+				progress_delta = 8.0
+			elif category == "crafting":
+				progress_delta = 12.0
+			elif category == "socializing":
+				progress_delta = 10.0
+			advance_long_term_goals_for_category(category, progress_delta)
 	return true
 
 

@@ -34,7 +34,7 @@ Endurance is an innate baseline trait. It influences:
 - How quickly fatigue accumulates during physical exertion.
 - How effectively an individual maintains performance as fatigue increases.
 
-Fatigue is a health condition stored on CharacterState on a 0–100 scale. It accumulates continuously while a Meeple is not resting, including while idle, with activity-specific multipliers applied to a shared baseline rate. Basic rest reduces fatigue; fire-assisted rest and sleeping increase recovery. Endurance modifies accumulation through a bounded inverse curve (0 = 2x, 50 = 1x, 100 = 2/3x). Endurance does not modify recovery in the initial implementation; recovery remains a separate tunable rate.
+Fatigue is a health condition stored on CharacterState on a 0–100 scale. It accumulates continuously while a Meeple is not resting, including while idle, with activity-specific multipliers applied to a shared baseline rate. Basic rest reduces fatigue; fire-assisted rest and sleeping increase recovery. Endurance modifies accumulation through a bounded inverse curve (0 = 2x, 50 = 1x, 100 = 2/3x). Fatigue recovery also accounts for Endurance, Strength, Constitution, and current fatigue: Endurance uses the reciprocal of its accumulation multiplier; Strength and Constitution each contribute a centered 0.8–1.2 factor; and the current-fatigue factor rises from 0.8 at zero fatigue to 1.2 at maximum fatigue. The combined trait factor weights Endurance at 40%, Strength at 20%, and Constitution at 40%. All factors are neutral at trait/fatigue value 50.
 
 #### Agility
 

@@ -297,7 +297,8 @@ func _begin_objective(candidate: Dictionary) -> void:
 				"id": str(candidate.get("id", "")),
 				"action": "pursue_exploration",
 				"target_position": destination,
-				"goal_id": str(objective.get("goal_id", ""))
+				"goal_id": str(objective.get("goal_id", "")),
+				"starting_discovered_cell_count": _get_discovered_cell_count()
 			}
 			# Lock the chosen waypoint against the ordinary wandering timer.
 			meeple.set("is_pursuing_objective", true)
@@ -388,10 +389,24 @@ func _update_active_objective() -> void:
 			meeple.set("wander_target", destination)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			return
+		var starting_discoveries := int(active_objective.get("starting_discovered_cell_count", -1))
+		var current_discoveries := _get_discovered_cell_count()
+		if starting_discoveries >= 0 and current_discoveries <= starting_discoveries:
+			# Another Meeple may already have revealed this destination. Keep
+			# traveling until this outing opens genuinely new shared map cells.
+			var next_waypoint := _get_exploration_waypoint({
+				"id": str(active_objective.get("goal_id", "exploration")),
+				"progress": profile.get_goal_progress(str(active_objective.get("goal_id", "")))
+			})
+			active_objective["target_position"] = next_waypoint
+			active_objective["starting_discovered_cell_count"] = current_discoveries
+			meeple.set("wander_target", next_waypoint)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			return
 		var exploration_goal_id := str(active_objective.get("goal_id", ""))
 		if not exploration_goal_id.is_empty():
 			profile.advance_long_term_goal(exploration_goal_id, 25.0)
-		meeple.call("_record_activity", "Discovered more of the surrounding area")
+		meeple.call("_record_activity", "Discovered new land")
 		_clear_objective()
 		meeple.call("resume_moving")
 		return
@@ -604,6 +619,15 @@ func _get_best_goal_candidate() -> Dictionary:
 	if not community_goal.is_empty() and float(community_goal.get("score", 0.0)) > best_score:
 		best = community_goal
 	return best
+
+func _get_discovered_cell_count() -> int:
+	if world == null:
+		return -1
+	var interest_controller: Variant = world.get("interest_controller")
+	if interest_controller != null and interest_controller.has_method("get_discovered_cell_count"):
+		return int(interest_controller.call("get_discovered_cell_count"))
+	return -1
+
 
 func _get_exploration_waypoint(goal: Dictionary) -> Vector3:
 	var rng := RandomNumberGenerator.new()

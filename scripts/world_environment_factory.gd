@@ -6,6 +6,7 @@ const BerryBushScript = preload("res://scripts/berry_bush.gd")
 const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
 const CraftingWorldObjectScript = preload("res://scripts/crafting/crafting_world_object.gd")
 const WorldEnvironmentLibraryScript = preload("res://scripts/world_environment_library.gd")
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
 const TREE_MODEL_PATHS := {
 	"oak": "res://blender/Trees/oak.glb",
 	"pine": "res://blender/Trees/pine.glb",
@@ -139,6 +140,7 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 	bush.set_script(BerryBushScript)
 	bush.name = object_id
 	bush.set_meta("object_type_id", "berry_bush")
+	WorldObjectTagCatalogScript.apply(bush, "berry_bush")
 	bush.set_meta("discovery_instance_id", object_id)
 	bush.set_meta("observation_data", {"visible_form": "A faceted leafy shrub bearing clusters of red berries", "visual_hints": ["leafy", "woody", "red fruit"]})
 	bush.set_meta("break_yields", {"sticks": 3, "plant_fiber": 5})
@@ -151,6 +153,7 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 			continue
 		var cluster_id := "%s_%s" % [object_id, cluster.name]
 		cluster.set_meta("object_type_id", "berry")
+		WorldObjectTagCatalogScript.apply(cluster, "berry")
 		cluster.set_meta("discovery_instance_id", cluster_id)
 		cluster.set_meta("observation_data", {"visible_form": "A ripe cluster of small red berries", "visual_hints": ["small", "red", "fruit_like"]})
 		cluster.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
@@ -175,6 +178,7 @@ func _create_tree(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 		return null
 	tree.name = object_id
 	tree.set_meta("object_type_id", "tree")
+	WorldObjectTagCatalogScript.apply(tree, "tree", {"tree_model": model_id})
 	tree.set_meta("tree_model", model_id)
 	tree.set_meta("discovery_instance_id", object_id)
 	tree.set_meta("observation_data", {"visible_form": "A %s tree with a woody trunk and distinctive crown" % model_id.replace("_", " "), "visual_hints": ["tall", "woody", "leafy", model_id]})
@@ -207,6 +211,7 @@ func _create_rock(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 	rock.name = object_id
 	rock.scale = Vector3.ONE * float(record.get("scale", 1.0))
 	rock.set_meta("object_type_id", "rock")
+	WorldObjectTagCatalogScript.apply(rock, "rock", {"rock_class": rock_class, "inventory_eligible": bool(record.get("inventory_eligible", rock_class == "small"))})
 	rock.set_meta("discovery_instance_id", object_id)
 	rock.set_meta("rock_class", rock_class)
 	rock.set_meta("rock_model", model_id)
@@ -271,6 +276,7 @@ func instantiate_resource_pickup(parent: Node3D, object_id: String, material_id:
 	pickup.set_script(ResourcePickupScript)
 	pickup.set_meta("resource_material_id", material_id)
 	pickup.set_meta("object_type_id", "material_" + material_id)
+	WorldObjectTagCatalogScript.apply(pickup, "resource_pickup", {"material_id": material_id})
 	pickup.set_meta("discovery_instance_id", object_id)
 	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
 	pickup.add_to_group("perceivable")
@@ -304,6 +310,7 @@ func _create_crafting_world_object(parent: Node3D, record: Dictionary) -> Node3D
 	var object := Node3D.new()
 	object.set_script(CraftingWorldObjectScript)
 	object.call("setup_from_record", record)
+	WorldObjectTagCatalogScript.apply(object, "crafting_world_object", {"output_id": str(record.get("output_id", ""))})
 	if not _restore_object_state(object, str(record.get("id", ""))):
 		object.free()
 		return null

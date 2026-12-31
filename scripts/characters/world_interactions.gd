@@ -126,6 +126,25 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	return true
 
 
+## Harvests a small, harvestable plant without destroying the plant itself.
+## A stone knife doubles the number of ripe clusters gathered per interaction.
+func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount: int = 1) -> int:
+	if profile == null or not is_instance_valid(plant):
+		return 0
+	if not plant.has_method("harvest") or not plant.has_method("available_count"):
+		return 0
+	var requested := maxi(1, base_amount)
+	if int(profile.inventory.get("stone_knife", 0)) > 0:
+		requested *= 2
+	var harvested := mini(requested, int(plant.call("available_count")))
+	if harvested <= 0:
+		return 0
+	var actual := int(plant.call("harvest", harvested))
+	if actual > 0:
+		profile.inventory["berries"] = int(profile.inventory.get("berries", 0)) + actual
+	return actual
+
+
 func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
 	if profile == null or not is_instance_valid(object):
 		return 0

@@ -228,6 +228,8 @@ func attach_item(item_id: String) -> bool:
 		model.transform = Transform3D(item_basis.scaled(Vector3.ONE * item_scale), item_position)
 		socket.add_child(model)
 	_configure_item_animation(model, configuration)
+	if item_id == "torch":
+		_add_carried_torch_light(model)
 	held_items[item_id] = {"visual": model, "hand": hand}
 	_refresh_primary_item()
 	_update_arm_pose()
@@ -252,6 +254,21 @@ func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
 		player.play(animation_name)
 		return
 	push_warning("Meeple handheld item has no playable embedded animation.")
+
+
+func _add_carried_torch_light(model: Node3D) -> void:
+	if model.has_node("TorchFlameLight"):
+		return
+	var light := OmniLight3D.new()
+	light.name = "TorchFlameLight"
+	light.position = Vector3(0.0, 0.62, 0.0)
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.light_energy = 1.3
+	light.omni_range = 3.0
+	light.omni_attenuation = 1.0
+	model.add_child(light)
+	model.add_to_group("torch_light_source")
+	model.set_meta("torch_flame_local_position", light.position)
 
 
 func detach_item(item_id: String = "") -> void:

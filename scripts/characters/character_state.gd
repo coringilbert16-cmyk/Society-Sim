@@ -5,7 +5,7 @@ extends Resource
 ## Hunger, thirst, and exposure rise from 0 toward 100.
 ## Health falls from 100 toward 0.
 
-const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.04
+const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.15679
 const FATIGUE_SIGMOID_MIDPOINT := 72.5
 const FATIGUE_SIGMOID_STEEPNESS := 7.0
 const FATIGUE_MINIMUM_RATE_MULTIPLIER := 0.35
@@ -14,6 +14,8 @@ const HOURS_BEFORE_SLEEP_DEBT := 16.0
 const FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR := 3.0
 const SLEEP_DEPRIVATION_FLOOR_RECOVERY_PER_SLEEP_HOUR := 1.0
 const SIMULATED_SECONDS_PER_ENGINE_SECOND := 120.0
+const HUNGER_DAILY_ACCUMULATION := 70.0
+const HUNGER_BASE_ACCUMULATION_PER_SECOND := HUNGER_DAILY_ACCUMULATION / (24.0 * 3600.0 / SIMULATED_SECONDS_PER_ENGINE_SECOND)
 const FATIGUE_BASIC_RECOVERY_PER_SECOND := 0.15
 const FATIGUE_FIRE_RECOVERY_MULTIPLIER := 1.5
 const FATIGUE_SLEEP_RECOVERY_MULTIPLIER := 2.5
@@ -38,7 +40,7 @@ const FATIGUE_ACTIVITY_MULTIPLIERS := {
 @export var thermal_condition: String = "comfortable"
 
 ## Prototype accumulation rates. Exposure is changed by environmental systems.
-@export var hunger_rate_per_second: float = 0.02
+@export var hunger_rate_per_second: float = HUNGER_BASE_ACCUMULATION_PER_SECOND
 @export var thirst_rate_per_second: float = 0.03
 
 @export var emotions: Dictionary = {}

@@ -490,6 +490,24 @@ func get_thermal_heat_sources() -> Array[Dictionary]:
 	return heat_sources
 
 
+const LEAN_TO_PROTECTION_RADIUS_METRES := 3.0
+
+
+## Returns full shelter protection while inside a constructed lean-to's cover area.
+## This shared query is also available to future weather/exposure systems.
+func get_shelter_protection_factor(position: Vector3) -> float:
+	var protection := 0.0
+	for shelter in get_tree().get_nodes_in_group("crafting_world_object"):
+		if not is_instance_valid(shelter) or not shelter is Node3D:
+			continue
+		if str(shelter.get("output_id")) != "lean_to":
+			continue
+		var distance := position.distance_to((shelter as Node3D).global_position)
+		if distance <= LEAN_TO_PROTECTION_RADIUS_METRES:
+			protection = maxf(protection, 1.0)
+	return protection
+
+
 func _process(delta: float) -> void:
 	_update_lighting()
 	visibility_reconcile_clock -= delta

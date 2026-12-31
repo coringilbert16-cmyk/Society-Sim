@@ -151,9 +151,9 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		activity = "walking"
 	var basic_resting := decision_controller != null and bool(decision_controller.get("resting"))
 	var sleep_quality_multiplier := 0.6 if rest_pose == "sitting" else 1.0
-	if sleeping and character_profile != null and int(character_profile.inventory.get("sleeping_pad", 0)) > 0:
+	if character_profile != null and character_profile.is_item_equipped("sleeping_pad"):
 		sleep_quality_multiplier *= 1.5
-	if sleeping and world != null and world.has_method("get_shelter_protection_factor"):
+	if (basic_resting or resting_by_fire or sleeping) and world != null and world.has_method("get_shelter_protection_factor"):
 		var shelter_factor := clampf(float(world.call("get_shelter_protection_factor", global_position)), 0.0, 1.0)
 		sleep_quality_multiplier *= 1.0 + 0.25 * shelter_factor
 	character_state.advance_fatigue(
@@ -186,6 +186,7 @@ func start_sleeping(force_lying: bool = false) -> void:
 	sleeping = true
 	resting_by_fire = false
 	stop_moving()
+	deploy_sleeping_pad()
 	if force_lying:
 		set_rest_pose("lying_side" if randf() < 0.5 else "lying_back")
 	else:
@@ -225,6 +226,7 @@ func stop_sleeping() -> void:
 	set_rest_pose("standing")
 	if character_state != null:
 		character_state.begin_new_waking_period()
+	stow_sleeping_pad()
 	if action_animation_controller != null:
 		action_animation_controller.call("play", "rest")
 	_record_activity("Woke up")
@@ -233,6 +235,20 @@ func stop_sleeping() -> void:
 
 ## Allows current and future action systems to classify a sustained activity.
 ## Supported values are idle, walking, running, crafting, tool_use, heavy_physical.
+func deploy_sleeping_pad() -> bool:
+	if handheld_item_controller == null:
+		return false
+	var deployed := bool(handheld_item_controller.call("deploy_sleeping_pad"))
+	if deployed:
+		_record_activity("Unrolled sleeping mat")
+	return deployed
+
+
+func stow_sleeping_pad() -> void:
+	if handheld_item_controller != null:
+		handheld_item_controller.call("stow_sleeping_pad")
+
+
 func set_fatigue_activity(activity: String, duration_seconds: float = 0.0) -> void:
 	var allowed := ["idle", "walking", "running", "crafting", "tool_use", "heavy_physical"]
 	if activity not in allowed:
@@ -298,18 +314,24 @@ func _update_fire_rest(delta: float) -> bool:
 			continue
 		nearby_fire = true
 		break
-	if nearby_fire and character_state.fatigue > 0.5:
+	var needs_warmth := character_state.cold_stress >= 10.0 or character_state.exposure >= 25.0
+	if nearby_fire and (character_state.fatigue > 0.5 or needs_warmth):
 		if not resting_by_fire:
 			resting_by_fire = true
 			stop_moving()
+			deploy_sleeping_pad()
+			set_rest_pose("lying_back" if randf() < 0.5 else "lying_side")
 			_record_activity("Resting by the fire")
-		if character_state.fatigue <= 0.5:
+		if character_state.fatigue <= 0.5 and not needs_warmth:
 			resting_by_fire = false
+			stow_sleeping_pad()
 			resume_moving()
 			return false
 		return true
 	if resting_by_fire:
 		resting_by_fire = false
+		stow_sleeping_pad()
+		set_rest_pose("standing")
 		resume_moving()
 	return false
 

@@ -29,7 +29,7 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 		var vision := meeple.get("vision") as Node3D
 		if vision == null:
 			vision = meeple.get_node_or_null("Vision") as Node3D
-		var vision_range := float(vision.get("vision_range")) if vision != null else 0.0
+		var vision_range := float(vision.call("get_effective_vision_range")) if vision != null and vision.has_method("get_effective_vision_range") else (float(vision.get("vision_range")) if vision != null else 0.0)
 		var vision_angle := float(vision.get("vision_angle_degrees")) if vision != null else 0.0
 		var center := WorldHexGridScript.world_to_hex(world_position)
 		# Quantization avoids rescanning the cone for insignificant transform noise,

@@ -18,7 +18,7 @@ func _run() -> void:
 	_check(renderer_source.contains("vision_outline") and renderer_source.contains("abs(distance_to_meeple - vision_range)"), "the original vision cone receives a white perimeter outline", failures)
 	_check(renderer_source.contains("render_mode cull_disabled;") and not renderer_source.contains("unshaded"), "terrain uses Godot's lit spatial shader and responds to scene lighting", failures)
 	_check(not renderer_source.contains("ambient_brightness") and not renderer_source.contains("MEEPLE_LIGHT_RADIUS") and not renderer_source.contains("vision_brightness"), "terrain has no duplicate manual brightness or Meeple halo lighting", failures)
-	_check(renderer_source.contains("world_position.xz - meeple_vision[i].xy"), "vision outline reads the configured Meeple vision position", failures)
+	_check(renderer_source.contains("world_position.xz - meeple_positions[i].xy") and renderer_source.contains("meeple_positions[meeple_count] = Vector4(source_position.x, source_position.z"), "vision outline reads the configured Meeple vision position", failures)
 	_check(renderer_source.contains("local_light_positions") and renderer_source.contains("smoothstep(0.0, 1.0, normalized_distance)"), "terrain local lights use a smooth spherical falloff", failures)
 	_check(renderer_source.contains("ALBEDO = vision_outline ? vec3(1.0)"), "vision boundaries render white without changing the illuminated interior", failures)
 	_check(not renderer_source.contains("_update_tree_illumination(sources)"), "trees no longer receive Meeple-specific brightness overrides", failures)

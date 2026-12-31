@@ -13,7 +13,6 @@ const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_f
 const WorldClockScript = preload("res://scripts/world_clock.gd")
 const EnvironmentTemperatureScript = preload("res://scripts/environment_temperature.gd")
 const WorldClockHudScript = preload("res://scripts/world_clock_hud.gd")
-const SocietyHudScript = preload("res://scripts/society_hud.gd")
 const WorldEnvironmentLifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -114,10 +113,6 @@ func _ready() -> void:
 	clock_hud.name = "WorldClockHud"
 	clock_hud.call("configure", self, world_clock)
 	add_child(clock_hud)
-	var society_hud := SocietyHudScript.new()
-	society_hud.name = "SocietyHud"
-	society_hud.call("configure", self)
-	add_child(society_hud)
 	_create_terrain_renderer()
 
 

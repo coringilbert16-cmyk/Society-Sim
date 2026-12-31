@@ -48,7 +48,8 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 
 
 func update(delta: float) -> void:
-	decision_clock -= delta
+	var mental_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple != null and meeple.has_method("get_fatigue_performance_multiplier") else 1.0
+	decision_clock -= delta * mental_performance
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
 	decision_clock = decision_interval_seconds

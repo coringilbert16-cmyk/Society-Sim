@@ -38,8 +38,11 @@ var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
+var sleeping := false
+var rest_pose := "standing"
+var fatigue_activity_override := ""
+var fatigue_activity_override_remaining := 0.0
 var last_fire_crafting_failure := ""
-const FIRE_FATIGUE_RECOVERY_PER_SECOND := 0.15
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
@@ -57,6 +60,7 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 		world_node.call("initialize_meeple_crafting_knowledge", character_profile)
 	var trait_rng := RandomNumberGenerator.new()
 	trait_rng.randomize()
+	character_state.required_sleep_hours = trait_rng.randf_range(6.0, 8.0)
 	var generated_traits: Dictionary = TraitGenerator.generate_trait_set(trait_rng)
 	for trait_id in initial_traits:
 		generated_traits[trait_id] = initial_traits[trait_id]
@@ -104,7 +108,9 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 func _process(delta: float) -> void:
 	character_state.advance_time(delta)
 	var crafting_in_progress := _sync_active_crafting_job()
-	if crafting_in_progress:
+	if sleeping:
+		set_movement_enabled(false)
+	elif crafting_in_progress:
 		set_movement_enabled(false)
 	elif _update_fire_rest(delta):
 		pass
@@ -117,6 +123,7 @@ func _process(delta: float) -> void:
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)
+	_update_fatigue(delta, crafting_in_progress)
 	if interaction_controller != null:
 		interaction_controller.call("update", delta)
 	handheld_item_sync_clock -= delta
@@ -127,6 +134,105 @@ func _process(delta: float) -> void:
 			handheld_item_controller.call("update_environmental_equipment")
 	if crafting_behavior_controller != null:
 		crafting_behavior_controller.call("update", delta)
+
+
+func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
+	if character_state == null:
+		return
+	fatigue_activity_override_remaining = maxf(0.0, fatigue_activity_override_remaining - delta)
+	if fatigue_activity_override_remaining <= 0.0:
+		fatigue_activity_override = ""
+	var activity := "idle"
+	if not fatigue_activity_override.is_empty():
+		activity = fatigue_activity_override
+	elif crafting_in_progress:
+		activity = "crafting"
+	elif movement_controller != null and bool(movement_controller.call("is_moving", wander_target)):
+		activity = "walking"
+	var basic_resting := decision_controller != null and bool(decision_controller.get("resting"))
+	character_state.advance_fatigue(
+		delta,
+		activity,
+		character_profile.get_endurance() if character_profile != null else 50,
+		basic_resting or resting_by_fire or sleeping,
+		resting_by_fire,
+		sleeping,
+		0.6 if rest_pose == "sitting" else 1.0,
+		character_profile.get_strength() if character_profile != null else 50,
+		character_profile.get_constitution() if character_profile != null else 50
+	)
+	if sleeping and character_state.sleep_requirement_satisfied:
+		stop_sleeping()
+		if decision_controller != null:
+			decision_controller.call("_clear_objective")
+	elif not sleeping and character_state.fatigue >= 100.0:
+		# Exhaustion overrides every activity: collapse and sleep in place.
+		start_sleeping(true)
+	if character_profile != null:
+		character_profile.set_meta("fatigue_performance_multiplier", get_fatigue_performance_multiplier())
+
+
+## Explicit sleep-state API. Autonomous sleep duration and pose quality are tracked;
+## circadian schedules and environmental interruptions remain future work.
+func start_sleeping(force_lying: bool = false) -> void:
+	if sleeping:
+		return
+	sleeping = true
+	resting_by_fire = false
+	stop_moving()
+	if force_lying:
+		set_rest_pose("lying_side" if randf() < 0.5 else "lying_back")
+	else:
+		var pose_roll := randf()
+		set_rest_pose("sitting" if pose_roll < 0.2 else ("lying_back" if pose_roll < 0.6 else "lying_side"))
+	_record_activity("Sleeping")
+
+
+func set_rest_pose(pose: String) -> void:
+	if pose not in ["standing", "sitting", "lying_back", "lying_side"]:
+		return
+	rest_pose = pose
+	if meeple_visual == null:
+		return
+	meeple_visual.rotation = Vector3.ZERO
+	match pose:
+		"sitting":
+			if meeple_articulation != null:
+				meeple_articulation.call("set_waist", 70.0, 0.25)
+		"lying_back":
+			if meeple_articulation != null:
+				meeple_articulation.call("return_to_neutral", 0.2)
+			meeple_visual.rotation.x = PI * 0.5
+		"lying_side":
+			if meeple_articulation != null:
+				meeple_articulation.call("return_to_neutral", 0.2)
+			meeple_visual.rotation.z = PI * 0.5
+		_:
+			if meeple_articulation != null:
+				meeple_articulation.call("return_to_neutral", 0.2)
+
+
+func stop_sleeping() -> void:
+	if not sleeping:
+		return
+	sleeping = false
+	set_rest_pose("standing")
+	if character_state != null:
+		character_state.begin_new_waking_period()
+	if action_animation_controller != null:
+		action_animation_controller.call("play", "rest")
+	_record_activity("Woke up")
+	resume_moving()
+
+
+## Allows current and future action systems to classify a sustained activity.
+## Supported values are idle, walking, running, crafting, tool_use, heavy_physical.
+func set_fatigue_activity(activity: String, duration_seconds: float = 0.0) -> void:
+	var allowed := ["idle", "walking", "running", "crafting", "tool_use", "heavy_physical"]
+	if activity not in allowed:
+		return
+	fatigue_activity_override = "" if activity == "idle" else activity
+	fatigue_activity_override_remaining = duration_seconds if duration_seconds > 0.0 else INF
 
 
 func set_movement_enabled(enabled: bool) -> void:
@@ -191,7 +297,6 @@ func _update_fire_rest(delta: float) -> bool:
 			resting_by_fire = true
 			stop_moving()
 			_record_activity("Resting by the fire")
-		character_state.fatigue = maxf(0.0, character_state.fatigue - FIRE_FATIGUE_RECOVERY_PER_SECOND * delta)
 		if character_state.fatigue <= 0.5:
 			resting_by_fire = false
 			resume_moving()
@@ -306,6 +411,9 @@ func record_crafting_experiment(ingredients: Dictionary, method_id: String, evid
 
 
 func play_action_animation(action: String) -> void:
+	if action in ["break", "gather", "swing", "use_tool", "tool_use", "strike", "block", "dodge", "jump", "climb"]:
+		fatigue_activity_override = "tool_use" if action in ["break", "gather", "swing", "use_tool", "tool_use"] else "heavy_physical"
+		fatigue_activity_override_remaining = maxf(fatigue_activity_override_remaining, 0.8)
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)
 
@@ -335,8 +443,14 @@ func drop_held_item(item_id: String = "") -> bool:
 	return bool(handheld_item_controller.call("drop_held_item", item_id))
 
 
+func get_fatigue_performance_multiplier() -> float:
+	if character_state == null:
+		return 1.0
+	return CharacterState.get_fatigue_performance_multiplier(character_state.fatigue)
+
+
 func _get_physical_strength() -> float:
-	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE
+	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE * get_fatigue_performance_multiplier()
 
 
 func _record_activity(activity: String) -> void:

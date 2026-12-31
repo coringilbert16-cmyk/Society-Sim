@@ -28,7 +28,7 @@ func _run() -> void:
 	_check(fire_source.contains("_light.omni_range = 10.0"), "campfires use a ten-metre omni-light radius", failures)
 	_check(torch_source.contains("_light.omni_range = 3.0"), "torches use a three-metre omni-light radius", failures)
 	var world_source: String = load("res://scripts/world.gd").get_source_code()
-	_check(world_source.contains("\\\"heat_output_c\\\": 30.0") and world_source.contains("\\\"heat_output_c\\\": 14.0") and world_source.contains("func get_thermal_heat_sources()"), "lit campfires and torches expose heat using their existing light positions and radii", failures)
+	_check(world_source.contains("\"heat_output_c\": 30.0") and world_source.contains("\"heat_output_c\": 14.0") and world_source.contains("func get_thermal_heat_sources()"), "lit campfires and torches expose heat using their existing light positions and radii", failures)
 
 	var thermal_controller: Node = load("res://scripts/characters/meeple_thermal_controller.gd").new()
 	var fire_sources: Array = [{"position": Vector3.ZERO, "range": 10.0, "heat_output_c": 30.0}]

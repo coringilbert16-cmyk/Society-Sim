@@ -183,6 +183,7 @@ func _begin_objective(candidate: Dictionary) -> void:
 			active_objective = {"id": str(candidate.get("id", "")), "action": "rest"}
 			meeple.set("is_pursuing_need", true)
 			meeple.call("stop_moving")
+			meeple.call("set_rest_pose", "sitting")
 			meeple.call("_record_activity", "Resting")
 		"sleep":
 			active_objective = {"id": str(candidate.get("id", "")), "action": "sleep"}
@@ -231,6 +232,7 @@ func _update_rest(delta: float) -> void:
 		return
 	resting = false
 	_clear_objective()
+	meeple.call("set_rest_pose", "standing")
 	meeple.call("_record_activity", "Finished resting")
 	meeple.call("resume_moving")
 

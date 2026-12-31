@@ -118,8 +118,10 @@ func _run() -> void:
 	incomplete_recovery.sleep_requirement_satisfied = true
 	incomplete_recovery.fatigue = 85.0
 	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples remain asleep after minimum sleep if fatigue is still critical", failures)
-	incomplete_recovery.fatigue = 79.9
-	_check(incomplete_recovery.can_wake_from_sleep(), "Meeples can wake once minimum sleep is met and fatigue falls below the critical threshold", failures)
+	incomplete_recovery.fatigue = 65.0
+	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples do not wake while fatigue is still high enough to trigger ordinary rest", failures)
+	incomplete_recovery.fatigue = 59.9
+	_check(incomplete_recovery.can_wake_from_sleep(), "Meeples wake only after fatigue falls below the ordinary-rest threshold", failures)
 
 	var coarse := StateScript.new()
 	var fine := StateScript.new()

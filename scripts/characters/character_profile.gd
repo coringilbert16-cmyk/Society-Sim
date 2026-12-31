@@ -4,6 +4,8 @@ extends Resource
 ## Persistent characteristics and accumulated experience for one individual.
 ## Temporary needs, emotions, health conditions, and injuries belong in CharacterState.
 
+const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
+
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 const BASE_INVENTORY_SLOTS := 10
@@ -12,6 +14,8 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 @export var character_id: String = ""
 @export var display_name: String = ""
 @export var innate_traits: Dictionary = {}
+## Stable, individually generated motivational tendencies; distinct from personality traits.
+@export var innate_drives: Dictionary = {}
 @export var developed_abilities: Array[DevelopedAbility] = []
 @export var experience_records: Array[CharacterExperience] = []
 @export var knowledge: Dictionary = {}
@@ -50,6 +54,26 @@ func set_innate_traits(traits: Dictionary) -> bool:
 	for trait_id in traits:
 		innate_traits[trait_id] = traits[trait_id]
 	return true
+
+
+
+## Assigns supplied innate drive values without changing unspecified drives.
+func set_innate_drives(drives: Dictionary) -> bool:
+	if not MotivationEvaluatorScript.validate_drive_set(drives).is_empty():
+		return false
+	for drive_id in drives:
+		innate_drives[drive_id] = clampf(float(drives[drive_id]), 0.0, 100.0)
+	return true
+
+
+func get_innate_drive(drive_id: String) -> float:
+	return clampf(float(innate_drives.get(drive_id, 50.0)), 0.0, 100.0)
+
+
+## Preference score for an opportunity associated with a drive. This is not
+## an action priority and must never be used to bypass critical-need tiers.
+func get_motivation_score(drive_id: String) -> float:
+	return MotivationEvaluatorScript.score_drive(drive_id, innate_drives, innate_traits)
 
 
 ## Returns baseline Strength on the shared integer 0–100 scale.

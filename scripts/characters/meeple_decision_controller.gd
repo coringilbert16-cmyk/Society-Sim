@@ -392,8 +392,8 @@ func _update_active_objective() -> void:
 		var starting_discoveries := int(active_objective.get("starting_discovered_cell_count", -1))
 		var current_discoveries := _get_discovered_cell_count()
 		if starting_discoveries >= 0 and current_discoveries <= starting_discoveries:
-			# Another Meeple may already have revealed this destination. Keep
-			# traveling until this outing opens genuinely new shared map cells.
+			# This destination did not reveal any new cells for this Meeple. Keep
+			# traveling until this outing opens genuinely new map cells.
 			var next_waypoint := _get_exploration_waypoint({
 				"id": str(active_objective.get("goal_id", "exploration")),
 				"progress": 0.0
@@ -624,7 +624,11 @@ func _get_discovered_cell_count() -> int:
 	if world == null:
 		return -1
 	var interest_controller: Variant = world.get("interest_controller")
-	if interest_controller != null and interest_controller.has_method("get_discovered_cell_count"):
+	if interest_controller == null:
+		return -1
+	if interest_controller.has_method("get_meeple_discovered_cell_count"):
+		return int(interest_controller.call("get_meeple_discovered_cell_count", profile.character_id))
+	if interest_controller.has_method("get_discovered_cell_count"):
 		return int(interest_controller.call("get_discovered_cell_count"))
 	return -1
 

@@ -185,7 +185,7 @@ func attempt_attach_rope(profile: CharacterProfile, first_point: Node3D, second_
 	rope_visual.material_override = rope_material
 	world.add_child(rope_visual)
 	rope_visual.global_position = (start_position + end_position) * 0.5
-	rope_visual.global_basis = Basis(Vector3.UP, (end_position - start_position).normalized())
+	rope_visual.global_basis = Basis(Quaternion(Vector3.UP, (end_position - start_position).normalized()))
 
 	var remaining := int(profile.inventory.get("rope", 0)) - 1
 	if remaining > 0:

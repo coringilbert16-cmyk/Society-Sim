@@ -15,10 +15,6 @@ const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
-const BASE_BRIGHTNESS := 0.85
-const TREE_UNILLUMINATED_BRIGHTNESS := 0.38
-const VISION_BRIGHTNESS := 1.0
-const MEEPLE_LIGHT_RADIUS := 5.0
 
 var world_camera: Camera3D
 var height_sampler: Callable
@@ -47,8 +43,6 @@ var total_chunks_released := 0
 var total_mesh_payload_bytes := 0
 var peak_mesh_payload_bytes := 0
 var max_build_step_usec := 0
-var tree_illumination_clock := 0.0
-var tree_illumination_updates := 0
 
 
 func configure(camera: Camera3D, sampler: Callable, illumination_provider: Callable) -> void:
@@ -82,7 +76,7 @@ func _create_shared_material() -> void:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+render_mode unshaded, cull_disabled;
 varying vec3 world_position;
 varying vec4 vertex_tint;
 varying vec3 world_normal;
@@ -92,41 +86,56 @@ uniform sampler2D rock_texture : source_color, filter_linear_mipmap, repeat_enab
 uniform sampler2D snow_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform float texture_scale = 1.0;
 uniform int meeple_count = 0;
-uniform float base_brightness = 0.85;
-uniform float vision_brightness = 1.0;
-uniform float meeple_light_radius = 5.0;
-uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
+uniform vec4 meeple_positions[100];
+uniform int local_light_count = 0;
+uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
+uniform float sun_energy = 0.0;
+uniform float ambient_energy = 0.7;
+uniform vec4 local_light_positions[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vertex_tint = COLOR;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 void fragment() {
-	float brightness = base_brightness;
-	bool inside_vision = false;
-	bool inside_meeple_light = false;
+		bool inside_vision = false;
+	bool inside_local_light = false;
+	bool vision_outline = false;
 	for (int i = 0; i < 100; i++) {
 		if (i >= meeple_count) {
 			break;
 		}
 		vec2 offset = world_position.xz - meeple_positions[i].xy;
 		float distance_to_meeple = length(offset);
-		if (distance_to_meeple <= meeple_light_radius) {
-			brightness = 1.0;
-			inside_meeple_light = true;
-			break;
-		}
 		float vision_range = meeple_vision[i].z;
 		if (distance_to_meeple <= vision_range && distance_to_meeple > 0.0001) {
 			vec2 direction = normalize(meeple_vision[i].xy);
 			float facing_dot = dot(direction, normalize(offset));
-			if (facing_dot >= meeple_vision[i].w) {
-				brightness = max(brightness, vision_brightness);
+			float cone_edge = meeple_vision[i].w;
+			if (facing_dot >= cone_edge) {
 				inside_vision = true;
-				break;
+			}
+			if (facing_dot >= cone_edge && abs(distance_to_meeple - vision_range) <= 0.12) {
+				vision_outline = true;
+			}
+			if (distance_to_meeple <= vision_range && abs(facing_dot - cone_edge) <= 0.008) {
+				vision_outline = true;
 			}
 		}
+	}
+	float local_light_energy = 0.0;
+	for (int i = 0; i < 100; i++) {
+		if (i >= local_light_count) {
+			break;
+		}
+		vec3 light_position = local_light_positions[i].xyz;
+		float light_radius = max(local_light_positions[i].w, 0.001);
+		float distance_to_light = distance(world_position, light_position);
+		float normalized_distance = clamp(distance_to_light / light_radius, 0.0, 1.0);
+		float falloff = 1.0 - smoothstep(0.0, 1.0, normalized_distance);
+		local_light_energy += falloff * 0.8;
+		inside_local_light = inside_local_light || falloff > 0.001;
 	}
 	vec3 blend_weights = pow(abs(normalize(world_normal)), vec3(4.0));
 	blend_weights /= max(dot(blend_weights, vec3(1.0)), 0.0001);
@@ -152,10 +161,16 @@ void fragment() {
 			+ texture(rock_texture, uv_y).rgb * blend_weights.y
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
-	float discovery_visibility = (inside_vision || inside_meeple_light) ? 1.0 : vertex_tint.a;
-	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * discovery_visibility;
+	// Discovery controls whether geometry exists, not its lighting. Remembered
+	// terrain must receive the same ambient/directional illumination as other
+	// world surfaces rather than being permanently multiplied by its alpha.
+	vec3 terrain_color = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12);
+	float direct_sun = max(dot(normalize(world_normal), normalize(sun_direction)), 0.0) * sun_energy;
+	float illumination = max(0.08, ambient_energy + direct_sun + local_light_energy);
+	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * illumination;
 	ROUGHNESS = 1.0;
 }
+
 """
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = shader
@@ -164,9 +179,9 @@ void fragment() {
 	terrain_material.set_shader_parameter("rock_texture", rock_texture)
 	terrain_material.set_shader_parameter("snow_texture", snow_texture)
 	terrain_material.set_shader_parameter("texture_scale", 1.0)
-	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
-	terrain_material.set_shader_parameter("vision_brightness", VISION_BRIGHTNESS)
-	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)
+	terrain_material.set_shader_parameter("ambient_energy", 0.7)
+	terrain_material.set_shader_parameter("sun_energy", 0.0)
+	terrain_material.set_shader_parameter("sun_direction", Vector3.UP)
 
 
 ## Called only by the world's Meeple-driven discovery state machine.
@@ -179,7 +194,7 @@ func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 	cell_states[cell_id] = {"cell": cell, "remembered": remembered}
 	# Active/Remembered is presentation state, not terrain geometry. The base
 	# mesh keeps remembered alpha; the shared shader brightens cells currently
-	# inside a Meeple's vision cone or 5 m light footprint. Only first discovery
+	# inside a Meeple's vision cone. Only first discovery
 	# adds geometry and therefore dirties the containing chunk.
 	if not is_new_cell:
 		return
@@ -222,22 +237,65 @@ func _get_discovered_cells_for_chunk(key: Vector2i) -> Array[Vector2i]:
 
 
 func _load_image_texture(path: String) -> Texture2D:
-	var texture := load(path) as Texture2D
-	if texture == null:
-		push_error("Unable to load imported terrain texture: %s" % path)
-	return texture
+	# SVG imports are not always available when a SceneTree test is launched
+	# directly with --script. Prefer the imported artwork, but keep a textured
+	# fallback so headless integration tests and first-run projects can render.
+	if ResourceLoader.exists(path, "Texture2D"):
+		var texture := load(path) as Texture2D
+		if texture != null:
+			return texture
+	return _create_fallback_texture(path.get_file().get_basename())
+
+
+func _create_fallback_texture(kind: String) -> Texture2D:
+	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var base := Color(0.40, 0.58, 0.22)
+	match kind:
+		"grass":
+			base = Color(0.52, 0.68, 0.25)
+		"dirt":
+			base = Color(0.42, 0.29, 0.18)
+		"rock":
+			base = Color(0.48, 0.51, 0.50)
+		"snow":
+			base = Color(0.82, 0.89, 0.94)
+	for y in range(64):
+		for x in range(64):
+			var variation := 0.88 + float((x * 17 + y * 31 + x * y) % 19) / 100.0
+			image.set_pixel(x, y, Color(base.r * variation, base.g * variation, base.b * variation, 1.0))
+	return ImageTexture.create_from_image(image)
 
 
 func _update_illumination() -> void:
-	var positions := PackedVector4Array()
 	var vision := PackedVector4Array()
-	positions.resize(MAX_MEEPLES)
+	var meeple_positions := PackedVector4Array()
+	var light_positions := PackedVector4Array()
 	vision.resize(MAX_MEEPLES)
+	meeple_positions.resize(MAX_MEEPLES)
+	light_positions.resize(MAX_MEEPLES)
 	var sources: Array = illumination_source.call() if illumination_source.is_valid() else []
-	var count := mini(sources.size(), MAX_MEEPLES)
-	for i in range(count):
-		var source: Dictionary = sources[i]
+	var meeple_count := 0
+	var local_light_count := 0
+	var ambient_energy := 0.7
+	var sun_energy := 0.0
+	var sun_direction := Vector3.UP
+	for source_variant in sources:
+		var source: Dictionary = source_variant
+		var source_type := str(source.get("source_type", "vision"))
+		if source_type == "ambient":
+			ambient_energy = clampf(float(source.get("energy", 0.7)), 0.08, 1.5)
+			sun_energy = clampf(float(source.get("sun_energy", 0.0)), 0.0, 1.5)
+			sun_direction = source.get("sun_direction", Vector3.UP)
+			continue
 		var source_position: Vector3 = source.get("position", Vector3.ZERO)
+		if source_type == "local_light":
+			if local_light_count >= MAX_MEEPLES:
+				continue
+			light_positions[local_light_count] = Vector4(source_position.x, source_position.y, source_position.z, maxf(0.0, float(source.get("range", 0.0))))
+			local_light_count += 1
+			continue
+		if meeple_count >= MAX_MEEPLES:
+			continue
 		var direction: Vector3 = source.get("direction", Vector3.FORWARD)
 		direction.y = 0.0
 		if direction.length_squared() < 0.0001:
@@ -245,78 +303,17 @@ func _update_illumination() -> void:
 		direction = direction.normalized()
 		var range_metres := maxf(0.0, float(source.get("range", 0.0)))
 		var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-		positions[i] = Vector4(source_position.x, source_position.z, MEEPLE_LIGHT_RADIUS, 0.0)
-		vision[i] = Vector4(direction.x, direction.z, range_metres, cos(deg_to_rad(angle_degrees * 0.5)))
-	terrain_material.set_shader_parameter("meeple_count", count)
-	terrain_material.set_shader_parameter("meeple_positions", positions)
+		vision[meeple_count] = Vector4(direction.x, direction.z, range_metres, cos(deg_to_rad(angle_degrees * 0.5)))
+		meeple_positions[meeple_count] = Vector4(source_position.x, source_position.z, 0.0, 0.0)
+		meeple_count += 1
+	terrain_material.set_shader_parameter("meeple_count", meeple_count)
 	terrain_material.set_shader_parameter("meeple_vision", vision)
-	tree_illumination_clock += get_process_delta_time()
-	if tree_illumination_clock >= 0.2:
-		tree_illumination_clock = 0.0
-		_update_tree_illumination(sources)
-
-
-## GLB tree materials use normal scene lighting by default, which bypasses the
-## terrain's vision shader. Convert each tree's imported StandardMaterial3D
-## surfaces to unshaded duplicates once, retaining their textures and colors,
-## then apply the same shared Meeple vision/light test as the terrain.
-func _update_tree_illumination(sources: Array) -> void:
-	for tree_variant in get_tree().get_nodes_in_group("vision_illuminated_tree"):
-		var tree_root := tree_variant as Node3D
-		if tree_root == null or not is_instance_valid(tree_root):
-			continue
-		var illuminated := false
-		for source_variant in sources:
-			var source: Dictionary = source_variant
-			var source_position: Vector3 = source.get("position", Vector3.ZERO)
-			var offset := Vector2(tree_root.global_position.x - source_position.x, tree_root.global_position.z - source_position.z)
-			var distance_to_meeple := offset.length()
-			if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
-				illuminated = true
-				break
-			var vision_range := maxf(0.0, float(source.get("range", 0.0)))
-			if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
-				var direction: Vector3 = source.get("direction", Vector3.FORWARD)
-				var facing := Vector2(direction.x, direction.z)
-				if facing.length_squared() < 0.0001:
-					facing = Vector2(0.0, -1.0)
-				else:
-					facing = facing.normalized()
-				var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-				if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
-					illuminated = true
-					break
-		var brightness := VISION_BRIGHTNESS if illuminated else TREE_UNILLUMINATED_BRIGHTNESS
-		var mesh_nodes: Array[Node] = []
-		if tree_root is MeshInstance3D:
-			mesh_nodes.append(tree_root)
-		mesh_nodes.append_array(tree_root.find_children("*", "MeshInstance3D", true, false))
-		for mesh_node in mesh_nodes:
-			var mesh_instance := mesh_node as MeshInstance3D
-			if mesh_instance == null or mesh_instance.mesh == null:
-				continue
-			if not mesh_instance.has_meta("tree_illumination_materials"):
-				var material_entries: Array[Dictionary] = []
-				for surface_index in range(mesh_instance.mesh.get_surface_count()):
-					var original_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
-					if original_material == null:
-						continue
-					var vision_material := original_material.duplicate() as StandardMaterial3D
-					vision_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-					mesh_instance.set_surface_override_material(surface_index, vision_material)
-					material_entries.append({
-						"material": vision_material,
-						"base_color": original_material.albedo_color
-					})
-				mesh_instance.set_meta("tree_illumination_materials", material_entries)
-			var cached_entries: Array = mesh_instance.get_meta("tree_illumination_materials", [])
-			for entry_variant in cached_entries:
-				var entry: Dictionary = entry_variant
-				var material := entry.get("material") as StandardMaterial3D
-				if material != null:
-					var base_color: Color = entry.get("base_color", Color.WHITE)
-					material.albedo_color = Color(base_color.r * brightness, base_color.g * brightness, base_color.b * brightness, base_color.a)
-		tree_illumination_updates += 1
+	terrain_material.set_shader_parameter("meeple_positions", meeple_positions)
+	terrain_material.set_shader_parameter("local_light_count", local_light_count)
+	terrain_material.set_shader_parameter("local_light_positions", light_positions)
+	terrain_material.set_shader_parameter("ambient_energy", ambient_energy)
+	terrain_material.set_shader_parameter("sun_energy", sun_energy)
+	terrain_material.set_shader_parameter("sun_direction", sun_direction)
 
 
 func _lod_step(distance_metres: float) -> int:
@@ -448,11 +445,6 @@ func get_diagnostics() -> Dictionary:
 		"mesh_payload_mb": float(total_mesh_payload_bytes) / 1048576.0,
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
-		"base_brightness": BASE_BRIGHTNESS,
-		"tree_unilluminated_brightness": TREE_UNILLUMINATED_BRIGHTNESS,
-		"vision_brightness": VISION_BRIGHTNESS,
-		"meeple_light_radius_m": MEEPLE_LIGHT_RADIUS,
-		"tree_illumination_updates": tree_illumination_updates,
 	}
 
 

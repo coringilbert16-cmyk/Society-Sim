@@ -39,6 +39,10 @@ var held_item_id := ""
 var held_hand := ""
 var is_using := false
 var _inventory_signature := ""
+var _torch_daylight_stowed := false
+
+const TORCH_EQUIP_DAYLIGHT_THRESHOLD := 0.55
+const TORCH_STOW_DAYLIGHT_THRESHOLD := 0.75
 
 
 func setup(visual_root: Node3D, character_profile: CharacterProfile, world_node: Node3D, meeple_node: Node3D) -> void:
@@ -134,12 +138,41 @@ func sync_inventory(force: bool = false) -> void:
 		if int(profile.inventory.get(item_id, 0)) <= 0:
 			detach_item(str(item_id))
 	var preferred_item := profile.last_crafted_item_id
-	if not preferred_item.is_empty() and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
+	if not preferred_item.is_empty() and not (preferred_item == "torch" and _torch_daylight_stowed) and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
 		_make_room_for_item(preferred_item)
 		attach_item(preferred_item)
 	for item_id in PRIORITY_ORDER:
+		if item_id == "torch" and _torch_daylight_stowed:
+			continue
 		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id) and not held_items.has(item_id):
 			attach_item(item_id)
+
+
+## Torch use is an instinctive response to darkness, not a learned recipe.
+## Hysteresis equips before dusk and keeps the flame lit until daylight is strong.
+func update_environmental_equipment() -> void:
+	if profile == null or world == null or not bool(profile.innate_environmental_knowledge.get("fire_provides_light", false)):
+		return
+	if int(profile.inventory.get("torch", 0)) <= 0:
+		return
+	var clock: Node = world.get("world_clock") as Node
+	if clock == null:
+		return
+	var daylight := float(clock.call("get_daylight_factor"))
+	var torch_is_held := held_items.has("torch")
+	if should_hold_torch(daylight, torch_is_held):
+		if not torch_is_held:
+			_torch_daylight_stowed = false
+			_make_room_for_item("torch")
+			attach_item("torch")
+	elif torch_is_held:
+		_torch_daylight_stowed = true
+		detach_item("torch")
+		sync_inventory(true)
+
+
+func should_hold_torch(daylight_factor: float, currently_held: bool) -> bool:
+	return daylight_factor < (TORCH_STOW_DAYLIGHT_THRESHOLD if currently_held else TORCH_EQUIP_DAYLIGHT_THRESHOLD)
 
 
 func _make_room_for_item(item_id: String) -> void:
@@ -228,6 +261,8 @@ func attach_item(item_id: String) -> bool:
 		model.transform = Transform3D(item_basis.scaled(Vector3.ONE * item_scale), item_position)
 		socket.add_child(model)
 	_configure_item_animation(model, configuration)
+	if item_id == "torch":
+		_add_carried_torch_light(model)
 	held_items[item_id] = {"visual": model, "hand": hand}
 	_refresh_primary_item()
 	_update_arm_pose()
@@ -252,6 +287,21 @@ func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
 		player.play(animation_name)
 		return
 	push_warning("Meeple handheld item has no playable embedded animation.")
+
+
+func _add_carried_torch_light(model: Node3D) -> void:
+	if model.has_node("TorchFlameLight"):
+		return
+	var light := OmniLight3D.new()
+	light.name = "TorchFlameLight"
+	light.position = Vector3(0.0, 0.62, 0.0)
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.light_energy = 1.3
+	light.omni_range = 3.0
+	light.omni_attenuation = 1.0
+	model.add_child(light)
+	model.add_to_group("torch_light_source")
+	model.set_meta("torch_flame_local_position", light.position)
 
 
 func detach_item(item_id: String = "") -> void:

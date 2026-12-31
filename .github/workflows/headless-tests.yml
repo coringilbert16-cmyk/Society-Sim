@@ -60,6 +60,10 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/autonomous_interaction_eligibility_test.gd
       - name: Run Meeple decision controller tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_decision_controller_test.gd
+      - name: Run world clock and temperature tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_clock_temperature_test.gd
+      - name: Run Meeple thermal and lighting tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_thermal_lighting_test.gd
       - name: Run Meeple movement rhythm tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_movement_rhythm_test.gd
       - name: Run Meeple handheld item tests

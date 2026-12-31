@@ -80,6 +80,25 @@ func _force_visual_hierarchy_visible(root: Node) -> void:
 		_force_visual_hierarchy_visible(child)
 
 
+func _force_visual_hierarchy_unshaded(root: Node) -> void:
+	var mesh_instance := root as MeshInstance3D
+	if mesh_instance != null and mesh_instance.mesh != null:
+		if mesh_instance.material_override is StandardMaterial3D:
+			var override_material := (mesh_instance.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+			override_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mesh_instance.material_override = override_material
+		else:
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var active_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+				if active_material == null:
+					continue
+				var unshaded_material := active_material.duplicate() as StandardMaterial3D
+				unshaded_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mesh_instance.set_surface_override_material(surface_index, unshaded_material)
+	for child in root.get_children():
+		_force_visual_hierarchy_unshaded(child)
+
+
 func _create_fallback_appearance() -> Node3D:
 	var visual := Node3D.new()
 	visual.name = "MeepleVisual"

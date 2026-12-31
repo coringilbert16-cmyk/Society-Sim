@@ -7,6 +7,7 @@ const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const CHUNK_SIZE := WorldCoordinatesScript.DEFAULT_CHUNK_SIZE_METRES
 const SEED_MODULUS := 2147483647
 const TREE_MODEL_IDS: Array[String] = ["oak", "pine", "poplar", "birch"]
+const TREE_POPULATION_MULTIPLIER := 0.20
 const FOREST_REGION_SIZE_HEXES := 18
 const STARTING_CLEARING_RADIUS_METRES := 24.0
 const STARTING_CLEARING_TRANSITION_METRES := 18.0
@@ -70,7 +71,7 @@ static func generate_tree_records_for_hex(
 		tree_chance = 0.34
 	elif density_roll < 0.68:
 		tree_chance = 0.16
-	if block_rng.randf() >= tree_chance * clearing_multiplier:
+	if block_rng.randf() >= tree_chance * TREE_POPULATION_MULTIPLIER * clearing_multiplier:
 		return records
 	var model_id := dominant_model
 	if block_rng.randf() >= 0.78:

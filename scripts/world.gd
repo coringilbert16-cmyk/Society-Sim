@@ -8,8 +8,10 @@ const WorldHexGridScript = preload("res://scripts/world_hex_grid.gd")
 const WorldInterestControllerScript = preload("res://scripts/world_interest_controller.gd")
 const WorldStreamingSchedulerScript = preload("res://scripts/world_streaming_scheduler.gd")
 const WorldTerrainRendererScript = preload("res://scripts/world_hex_terrain_renderer.gd")
-const WorldRuntimeDiagnosticOverlayScript = preload("res://scripts/world_runtime_diagnostic_overlay.gd")
 const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_factory.gd")
+const WorldClockScript = preload("res://scripts/world_clock.gd")
+const EnvironmentTemperatureScript = preload("res://scripts/environment_temperature.gd")
+const WorldClockHudScript = preload("res://scripts/world_clock_hud.gd")
 const WorldEnvironmentLifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -28,6 +30,11 @@ const WORLD_SEED := 481516
 
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var world_clock: Node
+var environment_temperature: Node
+var world_environment: WorldEnvironment
+var world_sky_material: ProceduralSkyMaterial
+var sun_light: DirectionalLight3D
 
 ## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
 @export_range(1, 100, 1) var initial_meeple_count: int = 5
@@ -72,6 +79,13 @@ var performance_metrics: Dictionary = {}
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
+	world_clock = WorldClockScript.new()
+	world_clock.name = "WorldClock"
+	add_child(world_clock)
+	environment_temperature = EnvironmentTemperatureScript.new()
+	environment_temperature.name = "EnvironmentTemperature"
+	environment_temperature.call("configure", WORLD_SEED, world_clock)
+	add_child(environment_temperature)
 	terrain_generator = WorldTerrainGeneratorScript.new()
 	terrain_generator.call("configure", WORLD_SEED)
 	interest_controller = WorldInterestControllerScript.new()
@@ -90,11 +104,11 @@ func _ready() -> void:
 	_setup_lighting()
 	_create_meeples()
 	_setup_camera()
+	var clock_hud := WorldClockHudScript.new()
+	clock_hud.name = "WorldClockHud"
+	clock_hud.call("configure", self, world_clock)
+	add_child(clock_hud)
 	_create_terrain_renderer()
-	var diagnostic_overlay := WorldRuntimeDiagnosticOverlayScript.new() as Node
-	diagnostic_overlay.name = "WorldRuntimeDiagnosticOverlay"
-	diagnostic_overlay.call("configure", self)
-	add_child(diagnostic_overlay)
 
 
 func _configure_environment_lifecycle() -> void:
@@ -291,27 +305,69 @@ func get_terrain_height(x: float, z: float) -> float:
 
 
 func _setup_lighting() -> void:
-	var environment_node := WorldEnvironment.new()
+	world_environment = WorldEnvironment.new()
+	world_environment.name = "WorldEnvironment"
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.22, 0.39, 0.57)
-	sky_material.sky_horizon_color = Color(0.72, 0.79, 0.79)
-	sky_material.ground_bottom_color = Color(0.16, 0.20, 0.16)
-	sky_material.ground_horizon_color = Color(0.58, 0.65, 0.59)
-	sky.sky_material = sky_material
+	world_sky_material = ProceduralSkyMaterial.new()
+	world_sky_material.sky_top_color = Color(0.22, 0.39, 0.57)
+	world_sky_material.sky_horizon_color = Color(0.72, 0.79, 0.79)
+	world_sky_material.ground_bottom_color = Color(0.16, 0.20, 0.16)
+	world_sky_material.ground_horizon_color = Color(0.58, 0.65, 0.59)
+	sky.sky_material = world_sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 1.20
-	environment_node.environment = environment
-	add_child(environment_node)
+	world_environment.environment = environment
+	add_child(world_environment)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
-	sun.light_energy = 1.50
-	sun.shadow_enabled = true
-	add_child(sun)
+	sun_light = DirectionalLight3D.new()
+	sun_light.name = "Sun"
+	sun_light.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
+	sun_light.light_energy = 1.50
+	sun_light.shadow_enabled = true
+	add_child(sun_light)
+	_update_lighting()
+
+
+func _update_lighting() -> void:
+	if world_clock == null or world_environment == null or world_environment.environment == null or sun_light == null:
+		return
+	var hour := float(world_clock.call("get_hour_of_day"))
+	var daylight := float(world_clock.call("get_daylight_factor"))
+	var day_fraction := hour / 24.0
+	# The sun rises in the east, reaches its highest point around noon, and sets west.
+	var solar_altitude_degrees := lerpf(8.0, -82.0, daylight)
+	var solar_azimuth_degrees := lerpf(-110.0, 70.0, day_fraction)
+	sun_light.rotation_degrees = Vector3(solar_altitude_degrees, solar_azimuth_degrees, 0.0)
+	sun_light.light_energy = 0.02 + 1.48 * daylight
+	var environment := world_environment.environment
+	environment.ambient_light_energy = 0.12 + 1.08 * daylight
+	environment.background_energy_multiplier = 0.12 + 0.88 * daylight
+	var night_top := Color(0.008, 0.015, 0.045)
+	var night_horizon := Color(0.025, 0.035, 0.075)
+	world_sky_material.sky_top_color = night_top.lerp(Color(0.22, 0.39, 0.57), daylight)
+	world_sky_material.sky_horizon_color = night_horizon.lerp(Color(0.72, 0.79, 0.79), daylight)
+	world_sky_material.ground_bottom_color = Color(0.008, 0.012, 0.02).lerp(Color(0.16, 0.20, 0.16), daylight)
+	world_sky_material.ground_horizon_color = Color(0.015, 0.02, 0.035).lerp(Color(0.58, 0.65, 0.59), daylight)
+
+
+func get_ambient_temperature_c() -> float:
+	if environment_temperature == null:
+		return 18.0
+	return float(environment_temperature.call("get_ambient_temperature_c"))
+
+
+func get_world_clock_diagnostics() -> Dictionary:
+	if world_clock == null:
+		return {}
+	return {
+		"day": int(world_clock.call("get_day_index")) + 1,
+		"time": str(world_clock.call("get_time_string")),
+		"speed": float(world_clock.call("get_speed")),
+		"ambient_temperature_c": get_ambient_temperature_c()
+	}
 
 
 
@@ -327,8 +383,35 @@ func _create_terrain_renderer() -> void:
 	add_child(terrain_renderer)
 
 
+func get_ambient_light_energy() -> float:
+	var daylight := float(world_clock.call("get_daylight_factor")) if world_clock != null else 0.0
+	return 0.28 + 0.42 * daylight
+
+
+func get_effective_vision_range(position: Vector3, base_range: float) -> float:
+	var illumination := get_ambient_light_energy()
+	for source_variant in get_local_light_sources():
+		var source: Dictionary = source_variant
+		if str(source.get("source_type", "")) != "local_light":
+			continue
+		var radius := maxf(0.0, float(source.get("range", 0.0)))
+		if radius <= 0.0:
+			continue
+		var normalized_distance := clampf(position.distance_to(source.get("position", Vector3.ZERO)) / radius, 0.0, 1.0)
+		var smooth_falloff := normalized_distance * normalized_distance * (3.0 - 2.0 * normalized_distance)
+		illumination += float(source.get("energy", 0.0)) * (1.0 - smooth_falloff)
+	var vision_factor := clampf(illumination / 0.70, 0.15, 1.0)
+	return maxf(0.0, base_range) * vision_factor
+
+
 func get_terrain_illumination_sources() -> Array[Dictionary]:
-	var sources: Array[Dictionary] = []
+	var daylight := float(world_clock.call("get_daylight_factor")) if world_clock != null else 0.0
+	var sources: Array[Dictionary] = [{
+		"source_type": "ambient",
+		"energy": get_ambient_light_energy(),
+		"sun_direction": sun_light.global_basis.z.normalized() if sun_light != null else Vector3.UP,
+		"sun_energy": 0.85 * daylight
+	}]
 	for meeple in get_tree().get_nodes_in_group("meeple"):
 		if not meeple is Node3D or not is_instance_valid(meeple):
 			continue
@@ -340,16 +423,62 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 		var vision_direction: Vector3 = -meeple.global_basis.z
 		vision_direction.y = 0.0
 		sources.append({
+			"source_type": "vision",
 			"position": meeple.global_position,
 			"node": meeple,
 			"direction": vision_direction,
-			"range": float(vision.get("vision_range")),
+			"range": get_effective_vision_range(meeple.global_position, float(vision.get("vision_range"))),
 			"angle_degrees": float(vision.get("vision_angle_degrees"))
+		})
+	sources.append_array(get_local_light_sources())
+	return sources
+
+
+## Returns the same lit local sources as terrain illumination, with thermal output.
+func get_local_light_sources() -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
+	for fire in get_tree().get_nodes_in_group("campfire"):
+		if not fire is Node3D or not is_instance_valid(fire):
+			continue
+		var fire_visual := fire.find_child("CampfireVisual", true, false)
+		if fire_visual == null or not bool(fire_visual.get("lit")):
+			continue
+		sources.append({
+			"source_type": "local_light",
+			"position": (fire_visual as Node3D).global_position + Vector3(0.0, 0.45, 0.0),
+			"range": 10.0,
+			"energy": 1.6,
+			"heat_output_c": 36.0,
+			"color": Color(1.0, 0.55, 0.2)
+		})
+	for torch in get_tree().get_nodes_in_group("torch_light_source"):
+		if not torch is Node3D or not is_instance_valid(torch):
+			continue
+		var flame_offset: Vector3 = torch.get_meta("torch_flame_local_position", Vector3(0.0, 0.62, 0.0))
+		sources.append({
+			"source_type": "local_light",
+			"position": (torch as Node3D).global_transform * flame_offset,
+			"range": 3.0,
+			"energy": 1.3,
+			"heat_output_c": 14.0,
+			"color": Color(1.0, 0.55, 0.2)
 		})
 	return sources
 
 
+func get_thermal_heat_sources() -> Array[Dictionary]:
+	var heat_sources: Array[Dictionary] = []
+	for source in get_terrain_illumination_sources():
+		if str(source.get("source_type", "")) != "local_light":
+			continue
+		if float(source.get("heat_output_c", 0.0)) <= 0.0:
+			continue
+		heat_sources.append(source)
+	return heat_sources
+
+
 func _process(delta: float) -> void:
+	_update_lighting()
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
 		visibility_reconcile_clock = 0.2

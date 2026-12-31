@@ -156,11 +156,11 @@ func _run() -> void:
 			return
 
 	var shader_source: String = material.shader.code
-	if not shader_source.contains("render_mode cull_disabled;") or shader_source.contains("unshaded"):
-		_fail("Terrain must use Godot's lit spatial shader so scene lights illuminate the ground.")
+	if not shader_source.contains("render_mode unshaded, cull_disabled;"):
+		_fail("Terrain must use the explicit lighting path so GL Compatibility cannot silently omit scene lighting.")
 		return
-	if shader_source.contains("void light()"):
-		_fail("Terrain must retain Godot's built-in ambient and directional lighting instead of replacing its light pass.")
+	if not shader_source.contains("uniform float ambient_energy") or not shader_source.contains("uniform float sun_energy") or not shader_source.contains("float direct_sun = max(dot(normalize(world_normal), normalize(sun_direction)), 0.0) * sun_energy"):
+		_fail("Terrain shader must explicitly apply ambient and directional daylight.")
 		return
 	if shader_source.contains("ambient_brightness") or shader_source.contains("meeple_light_radius") or shader_source.contains("vision_brightness"):
 		_fail("Terrain must not apply duplicate Meeple or custom ambient brightness.")

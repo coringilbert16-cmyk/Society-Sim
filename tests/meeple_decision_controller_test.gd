@@ -24,6 +24,9 @@ class FakeWorld:
 	var world_knowledge: Node
 	var shelter_protection_factor := 0.0
 
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 5.0
+
 	func get_shelter_protection_factor(_position: Vector3) -> float:
 		return shelter_protection_factor
 
@@ -32,6 +35,10 @@ class FakeVision:
 	extends Node3D
 
 	var visible_objects: Array[Node3D] = []
+	var vision_range := 18.0
+
+	func get_effective_vision_range() -> float:
+		return vision_range
 
 	func get_visible_objects() -> Array[Node3D]:
 		return visible_objects.duplicate()
@@ -42,6 +49,7 @@ class FakeMeeple:
 
 	var active_crafting_job_id := ""
 	var is_pursuing_need := false
+	var is_pursuing_objective := false
 	var wander_target := Vector3.ZERO
 	var wander_clock := 0.0
 	var movement_enabled := true
@@ -124,6 +132,24 @@ func _run() -> void:
 	_check(knowledge.eat_attempts == 1, "food is consumed through the existing world interaction API", failures)
 	_check(is_equal_approx(state.hunger, 35.0), "successful eating reduces hunger by the authored nutrition value", failures)
 	_check(not bool(meeple.is_pursuing_need) and meeple.movement_enabled, "Meeple resumes ordinary movement after completing the food objective", failures)
+
+	# Exploration must create a waypoint beyond current sight, lock that
+	# waypoint against ambient wandering, and compare arrival on the ground plane.
+	var exploration_goal := {"id": "exploration:personal", "progress": 0.0}
+	var exploration_waypoint: Vector3 = controller.call("_get_exploration_waypoint", exploration_goal)
+	var waypoint_distance := Vector2(exploration_waypoint.x - meeple.global_position.x, exploration_waypoint.z - meeple.global_position.z).length()
+	_check(waypoint_distance > vision.vision_range, "exploration waypoint lies beyond current vision range", failures)
+	_check(is_equal_approx(exploration_waypoint.y, 5.0), "exploration waypoint uses destination terrain height", failures)
+	meeple.global_position = Vector3(exploration_waypoint.x, 0.0, exploration_waypoint.z)
+	_check(bool(controller.call("_has_reached_exploration_waypoint", exploration_waypoint)), "exploration arrival uses horizontal distance rather than terrain elevation", failures)
+	meeple.global_position = Vector3.ZERO
+	controller.call("_begin_objective", {
+		"id": "exploration_test",
+		"objective": {"action": "pursue_exploration", "target_position": exploration_waypoint}
+	})
+	_check(bool(meeple.is_pursuing_objective), "active exploration locks its waypoint against ordinary wandering", failures)
+	controller.call("_clear_objective")
+	_check(not bool(meeple.is_pursuing_objective), "completed or cancelled exploration releases the waypoint lock", failures)
 
 	var second_berry := Node3D.new()
 	second_berry.set_meta("object_type_id", "berry")

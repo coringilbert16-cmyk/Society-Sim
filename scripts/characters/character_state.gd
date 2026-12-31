@@ -6,6 +6,13 @@ extends Resource
 ## Health falls from 100 toward 0.
 
 const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.04
+const FATIGUE_SIGMOID_MIDPOINT := 72.5
+const FATIGUE_SIGMOID_STEEPNESS := 7.0
+const FATIGUE_MINIMUM_RATE_MULTIPLIER := 0.35
+const FATIGUE_MAXIMUM_RATE_MULTIPLIER := 3.0
+const HOURS_BEFORE_SLEEP_DEBT := 16.0
+const FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR := 3.0
+const SIMULATED_SECONDS_PER_ENGINE_SECOND := 120.0
 const FATIGUE_BASIC_RECOVERY_PER_SECOND := 0.15
 const FATIGUE_FIRE_RECOVERY_MULTIPLIER := 1.5
 const FATIGUE_SLEEP_RECOVERY_MULTIPLIER := 2.5
@@ -34,6 +41,10 @@ const FATIGUE_ACTIVITY_MULTIPLIERS := {
 @export var emotions: Dictionary = {}
 @export var stress: float = 0.0
 @export_range(0.0, 100.0, 0.1) var fatigue: float = 0.0
+@export var waking_hours_since_sleep: float = 0.0
+@export var sleep_hours_accumulated: float = 0.0
+@export_range(6.0, 8.0, 0.1) var required_sleep_hours: float = 7.0
+@export var sleep_requirement_satisfied: bool = false
 @export var injuries: Array[Dictionary] = []
 
 
@@ -65,9 +76,20 @@ static func get_fatigue_performance_multiplier(current_fatigue: float) -> float:
 	return 1.0 - 0.5 * pow(normalized, 0.8)
 
 
-## Advances the one authoritative fatigue value for this simulation step.
-## Activity multipliers scale baseline accumulation; rest states replace
-## accumulation with recovery and never apply both paths in one step.
+## Sigmoid rate multiplier rises most sharply between fatigue 60 and 85.
+static func get_fatigue_accumulation_curve(current_fatigue: float) -> float:
+	var normalized := clampf(current_fatigue, 0.0, 100.0)
+	var sigmoid := 1.0 / (1.0 + exp(-(normalized - FATIGUE_SIGMOID_MIDPOINT) / FATIGUE_SIGMOID_STEEPNESS))
+	return lerpf(FATIGUE_MINIMUM_RATE_MULTIPLIER, FATIGUE_MAXIMUM_RATE_MULTIPLIER, sigmoid)
+
+
+func get_sleep_deprivation_fatigue_floor() -> float:
+	return clampf(maxf(0.0, waking_hours_since_sleep - HOURS_BEFORE_SLEEP_DEBT) * FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR, 0.0, 100.0)
+
+
+## Advances fatigue and tracks biological sleep need in simulated world hours.
+## Recovery cannot lower fatigue beneath the sleep-deprivation floor until the
+## individual completes their required 6–8 hours of sleep.
 func advance_fatigue(
 	delta: float,
 	activity: String = "idle",
@@ -78,25 +100,40 @@ func advance_fatigue(
 ) -> void:
 	if delta <= 0.0:
 		return
+	var simulated_hours := delta * SIMULATED_SECONDS_PER_ENGINE_SECOND / 3600.0
+	if is_sleeping:
+		sleep_hours_accumulated += simulated_hours
+		if sleep_hours_accumulated >= required_sleep_hours and not sleep_requirement_satisfied:
+			sleep_requirement_satisfied = true
+			waking_hours_since_sleep = 0.0
+	elif not sleep_requirement_satisfied:
+		waking_hours_since_sleep += simulated_hours
 	if is_sleeping or is_resting:
 		var recovery_rate := FATIGUE_BASIC_RECOVERY_PER_SECOND
 		if near_fire:
 			recovery_rate *= FATIGUE_FIRE_RECOVERY_MULTIPLIER
 		if is_sleeping:
 			recovery_rate *= FATIGUE_SLEEP_RECOVERY_MULTIPLIER
-		fatigue = clampf(fatigue - recovery_rate * delta, 0.0, 100.0)
+		fatigue = maxf(get_sleep_deprivation_fatigue_floor(), fatigue - recovery_rate * delta)
 		return
 	var activity_multiplier := get_activity_fatigue_multiplier(activity)
 	var endurance_multiplier := get_endurance_fatigue_multiplier(endurance)
+	var curve_multiplier := get_fatigue_accumulation_curve(fatigue)
 	fatigue = clampf(
-		fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * delta,
-		0.0,
+		fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * delta,
+		get_sleep_deprivation_fatigue_floor(),
 		100.0
 	)
 
 
 func add_fatigue(amount: float) -> void:
-	fatigue = clampf(fatigue + maxf(amount, 0.0), 0.0, 100.0)
+	fatigue = clampf(fatigue + maxf(amount, 0.0), get_sleep_deprivation_fatigue_floor(), 100.0)
+
+
+func begin_new_waking_period() -> void:
+	if sleep_requirement_satisfied:
+		sleep_requirement_satisfied = false
+		sleep_hours_accumulated = 0.0
 
 
 func add_exposure(amount: float) -> void:

@@ -42,7 +42,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	var stage := str(object.get_meta("break_stage", "intact"))
 	var resistance := float(object.get_meta("break_resistance", 0.0))
 	var effective_strength := strength
-	if type_id == "tree" and int(profile.inventory.get("stone_axe", 0)) > 0:
+	if type_id == "tree" and profile.is_item_equipped("stone_axe"):
 		effective_strength *= STONE_AXE_BREAK_FORCE_MULTIPLIER
 	if stage == "standing_tree":
 		if effective_strength < resistance:
@@ -134,7 +134,7 @@ func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount
 	if not plant.has_method("harvest") or not plant.has_method("available_count"):
 		return 0
 	var requested := maxi(1, base_amount)
-	if int(profile.inventory.get("stone_knife", 0)) > 0:
+	if profile.is_item_equipped("stone_knife"):
 		requested *= 2
 	var harvested := mini(requested, int(plant.call("available_count")))
 	if harvested <= 0:

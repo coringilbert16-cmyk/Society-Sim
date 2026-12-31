@@ -143,24 +143,16 @@ func _run() -> void:
 	_check(not bool(controller.call("has_active_need_objective")) and meeple.movement_enabled, "freed food target safely cancels its objective and resumes movement", failures)
 
 
-	# A sleeping pad improves recovery without requiring a shelter.
+	# Recovery is owned by CharacterState.advance_fatigue, not duplicated by the decision loop.
 	profile.inventory["sleeping_pad"] = 1
 	state.fatigue = 20.0
 	controller.set("resting", true)
 	controller.call("_update_rest", 2.0)
-	_check(is_equal_approx(state.fatigue, 17.0), "a sleeping pad improves fatigue recovery while resting independently of a lean-to", failures)
-	profile.inventory.erase("sleeping_pad")
-	state.fatigue = 20.0
-	controller.set("resting", true)
+	_check(is_equal_approx(state.fatigue, 20.0), "rest controller does not double-apply fatigue recovery", failures)
+	_check(bool(controller.get("resting")), "rest continues until the central fatigue system reports recovery", failures)
+	state.fatigue = 5.0
 	controller.call("_update_rest", 2.0)
-	_check(is_equal_approx(state.fatigue, 18.0), "resting without a sleeping pad uses the baseline recovery rate", failures)
-
-	world.shelter_protection_factor = 1.0
-	state.fatigue = 20.0
-	controller.set("resting", true)
-	controller.call("_update_rest", 2.0)
-	_check(is_equal_approx(state.fatigue, 17.5), "a lean-to improves rest recovery even without a sleeping pad", failures)
-	world.shelter_protection_factor = 0.0
+	_check(not bool(controller.get("resting")), "rest ends after fatigue falls below its finish threshold", failures)
 
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")

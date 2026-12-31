@@ -69,7 +69,11 @@ func update(delta: float) -> void:
 ## Candidate generation never executes an action or changes the selected goal.
 func generate_candidates() -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
-	if state.fatigue >= REST_START_THRESHOLD:
+	if state.waking_hours_since_sleep >= 16.0:
+		candidates.append(_need_candidate(
+			"sleep", maxf(state.fatigue, state.waking_hours_since_sleep), {"action": "sleep"}
+		))
+	elif state.fatigue >= REST_START_THRESHOLD:
 		candidates.append(_need_candidate(
 			"rest", state.fatigue, {"action": "rest"}
 		))
@@ -180,6 +184,10 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("is_pursuing_need", true)
 			meeple.call("stop_moving")
 			meeple.call("_record_activity", "Resting")
+		"sleep":
+			active_objective = {"id": str(candidate.get("id", "")), "action": "sleep"}
+			meeple.set("is_pursuing_need", true)
+			meeple.call("start_sleeping")
 
 
 func _update_active_objective() -> void:

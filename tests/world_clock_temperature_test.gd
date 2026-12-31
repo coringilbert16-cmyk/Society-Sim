@@ -71,6 +71,16 @@ func _run() -> void:
 	_check(str(cold_controller.get("thermal_condition")) == "cold" and cold_state.thermal_condition == "cold", "cold exposure gradually lowers internal body temperature and reaches the cold condition tier", failures)
 	_check(cold_state.body_temperature_c < 37.0 and float(cold_state.fatigue) > 0.0, "cold exposure changes the single stored body temperature and increases fatigue", failures)
 
+	var six_degree_world := FakeTemperatureWorld.new()
+	six_degree_world.temperature_c = 6.0
+	root.add_child(six_degree_world)
+	var six_degree_state: CharacterState = StateScript.new()
+	var six_degree_controller: Node = ThermalControllerScript.new()
+	root.add_child(six_degree_controller)
+	six_degree_controller.call("configure", six_degree_world, six_degree_state, profile)
+	six_degree_controller.call("_process", 30.0)
+	_check(six_degree_state.body_temperature_c <= 36.92, "six-degree ambient exposure produces a visible body-temperature drop within one simulated hour", failures)
+
 	var hot_world := FakeTemperatureWorld.new()
 	hot_world.temperature_c = 42.0
 	root.add_child(hot_world)

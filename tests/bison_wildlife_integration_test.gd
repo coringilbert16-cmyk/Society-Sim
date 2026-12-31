@@ -55,8 +55,10 @@ func _run_tests() -> void:
 	_check(minimum_separation > BisonMobScript.BODY_RADIUS_METRES * 2.0, "pack spawn positions do not overlap body collision radii")
 	var bison_cell: Vector2i = TerrainRendererScript.GRID.world_to_hex(bison_nodes[0].global_position)
 	var bison_cell_id: String = TerrainRendererScript.GRID.cell_id(bison_cell)
-	var remembered_state := {bison_cell_id: {"cell": bison_cell, "remembered": true}}
-	var active_state := {bison_cell_id: {"cell": bison_cell, "remembered": false}}
+	var remembered_state: Dictionary = {}
+	remembered_state[bison_cell_id] = {"cell": bison_cell, "remembered": true}
+	var active_state: Dictionary = {}
+	active_state[bison_cell_id] = {"cell": bison_cell, "remembered": false}
 	var unknown_visibility: Dictionary = TerrainRendererScript._get_wildlife_terrain_visibility(bison_nodes[0].global_position, {})
 	var remembered_visibility: Dictionary = TerrainRendererScript._get_wildlife_terrain_visibility(bison_nodes[0].global_position, remembered_state)
 	var active_visibility: Dictionary = TerrainRendererScript._get_wildlife_terrain_visibility(bison_nodes[0].global_position, active_state)

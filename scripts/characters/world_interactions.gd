@@ -147,6 +147,55 @@ func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount
 	return actual
 
 
+## Uses an equipped rope to connect two fixed world points, up to its full 20 m span.
+## The placed connection becomes a world-owned object and consumes the carried rope.
+func attempt_attach_rope(profile: CharacterProfile, first_point: Node3D, second_point: Node3D) -> bool:
+	if profile == null or not profile.is_item_equipped("rope"):
+		return false
+	if not is_instance_valid(first_point) or not is_instance_valid(second_point):
+		return false
+	var start_position := _node_world_position(first_point)
+	var end_position := _node_world_position(second_point)
+	var span := start_position.distance_to(end_position)
+	if span <= 0.01 or span > 20.0:
+		return false
+	var world: Node3D = knowledge_registry.get_parent() as Node3D
+	if world == null:
+		return false
+	var state_store: Node = world.get("world_state_store") as Node
+	if state_store == null or not state_store.has_method("create_rope_connection"):
+		return false
+	var connection_id := str(state_store.call("create_rope_connection", start_position, end_position))
+	if connection_id.is_empty():
+		return false
+
+	var rope_visual := MeshInstance3D.new()
+	rope_visual.name = connection_id
+	rope_visual.set_meta("rope_connection_id", connection_id)
+	rope_visual.add_to_group("rope_connection")
+	var rope_mesh := CylinderMesh.new()
+	rope_mesh.top_radius = 0.035
+	rope_mesh.bottom_radius = 0.035
+	rope_mesh.height = span
+	rope_mesh.radial_segments = 6
+	rope_visual.mesh = rope_mesh
+	var rope_material := StandardMaterial3D.new()
+	rope_material.albedo_color = Color(0.42, 0.27, 0.13)
+	rope_material.roughness = 1.0
+	rope_visual.material_override = rope_material
+	world.add_child(rope_visual)
+	rope_visual.global_position = (start_position + end_position) * 0.5
+	rope_visual.global_basis = Basis(Vector3.UP, (end_position - start_position).normalized())
+
+	var remaining := int(profile.inventory.get("rope", 0)) - 1
+	if remaining > 0:
+		profile.inventory["rope"] = remaining
+	else:
+		profile.inventory.erase("rope")
+	profile.set_item_equipped("rope", false)
+	return true
+
+
 func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
 	if profile == null or not is_instance_valid(object):
 		return 0

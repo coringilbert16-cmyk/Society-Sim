@@ -250,7 +250,9 @@ func _merge_canonical_goal(merged: Dictionary, incoming: Dictionary) -> void:
 		)
 	existing["contributions"] = contributions
 	for field in incoming:
-		if not existing.has(field) or existing[field] == null or existing[field] == "":
+		if not existing.has(field) or existing[field] == null:
+			existing[field] = incoming[field]
+		elif typeof(existing[field]) == TYPE_STRING and str(existing[field]).is_empty():
 			existing[field] = incoming[field]
 	merged[identity] = existing
 

@@ -167,7 +167,7 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		character_profile.get_strength() if character_profile != null else 50,
 		character_profile.get_constitution() if character_profile != null else 50
 	)
-	if sleeping and character_state.sleep_requirement_satisfied:
+	if sleeping and character_state.can_wake_from_sleep():
 		stop_sleeping()
 		if decision_controller != null:
 			decision_controller.call("_clear_objective")

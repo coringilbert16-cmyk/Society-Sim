@@ -11,6 +11,8 @@ var hud_content: Label
 var camera_controller: Node
 var active_hud_tab: String = "health"
 
+const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
+
 
 func setup(world_node: Node3D, camera: Camera3D) -> void:
 	world = world_node
@@ -145,7 +147,7 @@ func _setup_selection_hud() -> void:
 	var tab_names := PackedStringArray(["health", "needs", "goals", "stats", "activity", "inventory", "equipment"])
 	for tab_name in tab_names:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "needs": "Needs", "goals": "Goals", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
+		tab_button.text = {"health": "Health", "needs": "Needs", "goals": "Goals", "stats": "Bio", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
 		tab_button.add_theme_font_size_override("font_size", 12)
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
@@ -250,7 +252,14 @@ func _refresh_meeple_hud() -> void:
 		hud_content.text = "\n".join(lines)
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")
-		var lines := PackedStringArray(["PHYSICAL TRAITS"])
+		var lines := PackedStringArray(["PERSONALITY", ""])
+		for trait_id in TraitCatalogScript.get_trait_ids("temperament"):
+			var definition: Dictionary = TraitCatalogScript.DEFINITIONS.get(trait_id, {})
+			var display_name := str(definition.get("display_name", trait_id.capitalize()))
+			var value := float(traits.get(trait_id, 50.0))
+			lines.append("%s: %.0f / 100" % [display_name, value])
+		lines.append("")
+		lines.append("PHYSICAL")
 		for trait_id in ["strength", "endurance", "agility", "constitution", "speed"]:
 			var default_value: Variant = 50
 			if trait_id == "speed":

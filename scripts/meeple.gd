@@ -182,7 +182,7 @@ func set_fatigue_activity(activity: String, duration_seconds: float = 0.0) -> vo
 	if activity not in allowed:
 		return
 	fatigue_activity_override = "" if activity == "idle" else activity
-	fatigue_activity_override_remaining = maxf(0.0, duration_seconds)
+	fatigue_activity_override_remaining = duration_seconds if duration_seconds > 0.0 else INF
 
 
 func set_movement_enabled(enabled: bool) -> void:
@@ -361,8 +361,8 @@ func record_crafting_experiment(ingredients: Dictionary, method_id: String, evid
 
 
 func play_action_animation(action: String) -> void:
-	if action in ["break", "gather", "strike", "block", "dodge", "jump", "climb"]:
-		fatigue_activity_override = "tool_use" if action in ["break", "gather"] else "heavy_physical"
+	if action in ["break", "gather", "swing", "use_tool", "tool_use", "strike", "block", "dodge", "jump", "climb"]:
+		fatigue_activity_override = "tool_use" if action in ["break", "gather", "swing", "use_tool", "tool_use"] else "heavy_physical"
 		fatigue_activity_override_remaining = maxf(fatigue_activity_override_remaining, 0.8)
 	if action_animation_controller != null:
 		action_animation_controller.call("play", action)

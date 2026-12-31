@@ -25,6 +25,10 @@ func _ready() -> void:
 			model_path = LOOSE_FIBER_MODEL_PATH
 		"berries":
 			model_path = BERRY_PILE_MODEL_PATH
+		"wood":
+			model_path = "res://blender/log.glb"
+		"raw_meat":
+			model_path = "res://blender/meat.glb"
 		"stone_axe":
 			model_path = "res://blender/stone_axe.glb"
 		"stone_hammer":

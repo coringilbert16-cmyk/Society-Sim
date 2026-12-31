@@ -46,6 +46,7 @@ class FakeMeeple:
 	var wander_clock := 0.0
 	var movement_enabled := true
 	var activities: Array[String] = []
+	var sleeping := false
 
 	func set_movement_enabled(enabled: bool) -> void:
 		movement_enabled = enabled
@@ -55,6 +56,10 @@ class FakeMeeple:
 
 	func resume_moving() -> void:
 		movement_enabled = true
+
+	func start_sleeping() -> void:
+		sleeping = true
+		movement_enabled = false
 
 	func play_action_animation(_action: String) -> void:
 		pass
@@ -153,6 +158,15 @@ func _run() -> void:
 	state.fatigue = 5.0
 	controller.call("_update_rest", 2.0)
 	_check(not bool(controller.get("resting")), "rest ends after fatigue falls below its finish threshold", failures)
+
+	# Sleep-deprivation fatigue floor can prevent ordinary rest from reaching 10.
+	state.fatigue = 54.0
+	state.waking_hours_since_sleep = 16.0
+	controller.set("resting", true)
+	controller.call("_update_rest", 2.0)
+	_check(not bool(controller.get("resting")), "rest escalates when the sleep deadline is reached", failures)
+	_check(bool(meeple.sleeping), "Meeple starts sleeping instead of remaining stuck in the resting pose", failures)
+	_check(str(controller.get("active_objective").get("action", "")) == "sleep", "sleep replaces the completed rest objective", failures)
 
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")

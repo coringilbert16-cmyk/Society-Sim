@@ -395,7 +395,7 @@ func get_ambient_light_energy() -> float:
 
 func get_effective_vision_range(position: Vector3, base_range: float) -> float:
 	var illumination := get_ambient_light_energy()
-	for source_variant in get_terrain_illumination_sources():
+	for source_variant in get_local_light_sources():
 		var source: Dictionary = source_variant
 		if str(source.get("source_type", "")) != "local_light":
 			continue
@@ -435,6 +435,13 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 			"range": get_effective_vision_range(meeple.global_position, float(vision.get("vision_range"))),
 			"angle_degrees": float(vision.get("vision_angle_degrees"))
 		})
+	sources.append_array(get_local_light_sources())
+	return sources
+
+
+## Returns the same lit local sources as terrain illumination, with thermal output.
+func get_local_light_sources() -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
 	for fire in get_tree().get_nodes_in_group("campfire"):
 		if not fire is Node3D or not is_instance_valid(fire):
 			continue
@@ -464,7 +471,6 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 	return sources
 
 
-## Returns the same lit local sources as terrain illumination, with thermal output.
 func get_thermal_heat_sources() -> Array[Dictionary]:
 	var heat_sources: Array[Dictionary] = []
 	for source in get_terrain_illumination_sources():

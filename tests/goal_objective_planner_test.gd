@@ -29,6 +29,10 @@ func _run() -> void:
 	_check(not ready_ids.has("build_shelter"), "shelter construction remains blocked until its prerequisites are complete", failures)
 
 	goal = Planner.begin_objective(goal, "gather_fiber")
+	var recoverable_ids: Array[String] = []
+	for objective in Planner.get_ready_objectives(goal):
+		recoverable_ids.append(str(objective.get("id", "")))
+	_check(recoverable_ids.has("gather_fiber"), "an interrupted active objective remains eligible for retry", failures)
 	goal = Planner.complete_objective(goal, "gather_fiber", "meeple_a")
 	ready = Planner.get_ready_objectives(goal)
 	ready_ids.clear()

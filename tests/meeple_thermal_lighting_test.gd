@@ -7,14 +7,14 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
-	var selection_source := load("res://scripts/meeple_selection_controller.gd").get_source_code()
+	var selection_source: String = load("res://scripts/meeple_selection_controller.gd").get_source_code()
 	_check(selection_source.contains("Temperature: %.1f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab exposes ambient temperature and both thermal stress values", failures)
 	_check(selection_source.contains("thermal_label") and selection_source.contains("thermal_condition in ["), "thermal conditions are formatted from the live CharacterState condition", failures)
 
-	var visual_source := load("res://scripts/characters/meeple_visual_factory.gd").get_source_code()
+	var visual_source: String = load("res://scripts/characters/meeple_visual_factory.gd").get_source_code()
 	_check(visual_source.contains("_force_visual_hierarchy_unshaded") and visual_source.contains("SHADING_MODE_UNSHADED"), "Meeple model materials are forced to full, environment-independent illumination", failures)
 
-	var renderer_source := load("res://scripts/world_hex_terrain_renderer.gd").get_source_code()
+	var renderer_source: String = load("res://scripts/world_hex_terrain_renderer.gd").get_source_code()
 	_check(renderer_source.contains("vision_outline") and renderer_source.contains("abs(distance_to_meeple - vision_range)"), "the original vision cone receives a white perimeter outline", failures)
 	_check(renderer_source.contains("local_light_positions") and renderer_source.contains("smoothstep(0.0, 1.0, normalized_distance)"), "terrain local lights use a smooth spherical falloff", failures)
 	_check(renderer_source.contains("ALBEDO = vision_outline ? vec3(1.0)"), "vision boundaries render white without changing the illuminated interior", failures)

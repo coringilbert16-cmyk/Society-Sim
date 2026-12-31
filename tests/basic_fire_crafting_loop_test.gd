@@ -70,8 +70,16 @@ func _run_test() -> void:
 	first.get("character_state").set("fatigue", 10.0)
 	var rested: bool = first.call("_update_fire_rest", 10.0)
 	_check(rested, "Meeple rests when close to a lit campfire", failures)
+	var profile: CharacterProfile = first.get("character_profile")
+	var recovery_multiplier := StateScript.get_fatigue_recovery_multiplier(
+		profile.get_endurance(),
+		profile.get_strength(),
+		profile.get_constitution(),
+		10.0
+	)
 	first.call("_update_fatigue", 10.0, false)
-	_check(is_equal_approx(float(first.get("character_state").get("fatigue")), 7.75), "campfire rest recovers fatigue at 1.5 times the 0.15-per-second basic recovery rate", failures)
+	var expected_fire_rest_fatigue := 10.0 - 0.15 * 1.5 * recovery_multiplier * 10.0
+	_check(is_equal_approx(float(first.get("character_state").get("fatigue")), expected_fire_rest_fatigue), "campfire rest applies the fire multiplier on top of the Meeple's trait-based recovery rate", failures)
 	_check(not bool(movement.get("movement_enabled")), "fire-side resting keeps the Meeple stationary", failures)
 
 	var rng_a := RandomNumberGenerator.new()

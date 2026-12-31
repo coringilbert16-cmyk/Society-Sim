@@ -3,6 +3,7 @@ extends Node
 
 const SocialDevelopmentScript = preload("res://scripts/characters/social_development.gd")
 const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
+const GoalObjectivePlannerScript = preload("res://scripts/characters/goal_objective_planner.gd")
 ## Candidate generation is separate from selection; execution uses existing APIs.
 
 const MIN_DECISION_INTERVAL_SECONDS := 1.5
@@ -61,7 +62,8 @@ func update(delta: float) -> void:
 		interest_decay_clock = INTEREST_DECAY_INTERVAL_SECONDS
 		profile.decay_acquired_interests()
 	if not str(meeple.get("active_crafting_job_id")).is_empty():
-		_clear_objective()
+		if str(active_objective.get("action", "")) != "pursue_planner_recipe":
+			_clear_objective()
 		return
 	if resting:
 		_update_rest(delta)
@@ -230,6 +232,48 @@ func _begin_objective(candidate: Dictionary) -> void:
 	var objective: Dictionary = candidate.get("objective", {}).duplicate()
 	var action := str(objective.get("action", ""))
 	match action:
+		"pursue_planner_exploration":
+			var destination: Vector3 = objective.get("target_position", meeple.global_position)
+			var goal_id := str(objective.get("goal_id", ""))
+			var objective_id := str(objective.get("objective_id", ""))
+			if not profile.begin_aspirational_objective(goal_id, objective_id):
+				return
+			active_objective = {"id":str(candidate.get("id","")),"action":action,"target_position":destination,"goal_id":goal_id,"objective_id":objective_id,"starting_discovered_cell_count":_get_discovered_cell_count()}
+			meeple.set("is_pursuing_objective", true)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", destination)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Exploring toward a personal goal")
+		"pursue_planner_gather", "pursue_planner_recipe":
+			var goal_id := str(objective.get("goal_id", ""))
+			var objective_id := str(objective.get("objective_id", ""))
+			if not profile.begin_aspirational_objective(goal_id, objective_id):
+				return
+			active_objective = objective.duplicate(true)
+			active_objective["id"] = str(candidate.get("id", ""))
+			active_objective["starting_inventory"] = int(profile.inventory.get(str(objective.get("material_id","")), 0))
+			meeple.set("is_pursuing_objective", true)
+			meeple.set("is_pursuing_need", false)
+			if action == "pursue_planner_gather":
+				meeple.call("_record_activity", "Gathering " + str(objective.get("material_id","")).replace("_"," "))
+			else:
+				meeple.call("_record_activity", "Working toward " + str(objective.get("recipe_id","")).replace("_"," "))
+		"pursue_planner_social", "pursue_planner_observe":
+			var goal_id := str(objective.get("goal_id", ""))
+			var objective_id := str(objective.get("objective_id", ""))
+			var target_value: Variant = objective.get("target")
+			if not is_instance_valid(target_value) or not profile.begin_aspirational_objective(goal_id, objective_id):
+				return
+			var target := target_value as Node3D
+			if target == null:
+				return
+			active_objective = objective.duplicate(true)
+			active_objective["id"] = str(candidate.get("id", ""))
+			meeple.set("is_pursuing_objective", true)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", target.global_position)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Pursuing " + str(objective_id).replace("_"," "))
 		"eat":
 			var target_value: Variant = objective.get("target")
 			if not is_instance_valid(target_value):
@@ -339,6 +383,91 @@ func _begin_objective(candidate: Dictionary) -> void:
 
 func _update_active_objective() -> void:
 	var active_action := str(active_objective.get("action", ""))
+	if active_action == "pursue_planner_exploration":
+		var destination: Vector3 = active_objective.get("target_position", meeple.global_position)
+		if not _has_reached_exploration_waypoint(destination):
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", destination)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			return
+		var starting_count := int(active_objective.get("starting_discovered_cell_count", -1))
+		var current_count := _get_discovered_cell_count()
+		if starting_count >= 0 and current_count <= starting_count:
+			var next_waypoint := _get_exploration_waypoint({"id":str(active_objective.get("goal_id","")),"progress":0.0})
+			active_objective["target_position"] = next_waypoint
+			active_objective["starting_discovered_cell_count"] = current_count
+			meeple.set("wander_target", next_waypoint)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			return
+		profile.complete_aspirational_objective(str(active_objective.get("goal_id","")),str(active_objective.get("objective_id","")))
+		meeple.call("_record_activity", "Discovered new land for a personal goal")
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
+	if active_action == "pursue_planner_gather":
+		var material_id := str(active_objective.get("material_id",""))
+		var required := int(active_objective.get("quantity",1))
+		if int(profile.inventory.get(material_id,0)) >= required:
+			profile.complete_aspirational_objective(str(active_objective.get("goal_id","")),str(active_objective.get("objective_id","")))
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
+		if crafting_controller != null:
+			crafting_controller.call("pursue_material_for_objective",material_id)
+		return
+	if active_action == "pursue_planner_recipe":
+		var recipe_id := str(active_objective.get("recipe_id",""))
+		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
+		if crafting_controller != null and bool(crafting_controller.call("recipe_output_available",recipe_id)):
+			profile.complete_aspirational_objective(str(active_objective.get("goal_id","")),str(active_objective.get("objective_id","")))
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		if crafting_controller != null and str(meeple.get("active_crafting_job_id")).is_empty():
+			crafting_controller.call("pursue_recipe_for_objective",recipe_id)
+		return
+	if active_action == "pursue_planner_social":
+		var social_target_value: Variant = active_objective.get("target")
+		if not is_instance_valid(social_target_value):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var social_target := social_target_value as Node3D
+		if social_target == null:
+			_clear_objective()
+			return
+		if meeple.global_position.distance_to(social_target.global_position) > GOAL_INTERACTION_DISTANCE:
+			meeple.set("wander_target",social_target.global_position)
+			meeple.set("wander_clock",decision_interval_seconds + 0.5)
+			return
+		var other_profile := social_target.get("character_profile") as CharacterProfile
+		if other_profile != null:
+			var language_controller: Node = meeple.get("language_controller") as Node
+			if language_controller != null and language_controller.has_method("communicate_concept"):
+				language_controller.call("communicate_concept","request.help",other_profile)
+			var contributors: Array[String] = [profile.character_id,other_profile.character_id]
+			profile.complete_aspirational_objective(str(active_objective.get("goal_id","")),str(active_objective.get("objective_id","")),contributors)
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
+	if active_action == "pursue_planner_observe":
+		var observe_target_value: Variant = active_objective.get("target")
+		if not is_instance_valid(observe_target_value):
+			_clear_objective()
+			return
+		var observe_target := observe_target_value as Node3D
+		if meeple.global_position.distance_to(observe_target.global_position) > GOAL_INTERACTION_DISTANCE:
+			meeple.set("wander_target",observe_target.global_position)
+			meeple.set("wander_clock",decision_interval_seconds + 0.5)
+			return
+		var knowledge: Node = world.get("world_knowledge") as Node
+		if knowledge != null:
+			knowledge.call("observe_object",profile,observe_target)
+		profile.complete_aspirational_objective(str(active_objective.get("goal_id","")),str(active_objective.get("objective_id","")))
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
 	if active_action == "seek_fire":
 		var fire_value: Variant = active_objective.get("target")
 		if not is_instance_valid(fire_value):
@@ -568,6 +697,7 @@ func _refresh_dynamic_goals() -> void:
 			"reason": "drive:exploration" if profile.get_interest_strength("exploration") < 10.0 else "interest:exploration"
 		})
 	profile.refresh_long_term_goals(opportunities)
+	profile.refresh_aspirational_goals()
 
 func _get_best_goal_candidate() -> Dictionary:
 	if profile == null or vision == null:
@@ -615,9 +745,93 @@ func _get_best_goal_candidate() -> Dictionary:
 				"feasible": true,
 				"objective": objective
 			}
+	var aspirational_candidate := _get_best_aspirational_objective_candidate()
+	if not aspirational_candidate.is_empty() and float(aspirational_candidate.get("score", 0.0)) > best_score:
+		best = aspirational_candidate
 	var community_goal: Dictionary = _get_community_goal_candidate()
-	if not community_goal.is_empty() and float(community_goal.get("score", 0.0)) > best_score:
+	if not community_goal.is_empty() and float(community_goal.get("score", 0.0)) > float(best.get("score", best_score)):
 		best = community_goal
+	return best
+
+
+## Translate the highest-priority ready objective into an existing, verified
+## action pathway. This keeps life goals aspirational while objectives drive
+## immediate behavior through the established gathering/crafting/social APIs.
+func _get_best_aspirational_objective_candidate() -> Dictionary:
+	if profile == null:
+		return {}
+	var best: Dictionary = {}
+	var best_score := -1.0
+	var visible_objects: Array = vision.call("get_visible_objects") if vision != null else []
+	var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node if meeple != null else null
+	for goal in profile.aspirational_goals:
+		if str(goal.get("status", "")) != "active":
+			continue
+		var goal_id := str(goal.get("id", ""))
+		for objective in GoalObjectivePlannerScript.get_ready_objectives(goal):
+			var objective_id := str(objective.get("id", ""))
+			var kind := str(objective.get("kind", ""))
+			var action: Dictionary = {}
+			match kind:
+				"explore":
+					action = {"action":"pursue_planner_exploration","target_position":_get_exploration_waypoint({"id":goal_id,"progress":0.0})}
+				"gather":
+					var material_id := str(objective.get("material_id", ""))
+					var required := int(objective.get("quantity", 1))
+					if int(profile.inventory.get(material_id, 0)) >= required:
+						profile.complete_aspirational_objective(goal_id, objective_id)
+						continue
+					if crafting_controller == null or not crafting_controller.has_method("has_material_source") or not bool(crafting_controller.call("has_material_source", material_id)):
+						continue
+					action = {"action":"pursue_planner_gather","material_id":material_id,"quantity":required}
+				"craft", "construct":
+					var recipe_id := str(objective.get("recipe_id", ""))
+					if crafting_controller == null or recipe_id.is_empty():
+						continue
+					if bool(crafting_controller.call("recipe_output_available", recipe_id)):
+						profile.complete_aspirational_objective(goal_id, objective_id)
+						continue
+					action = {"action":"pursue_planner_recipe","recipe_id":recipe_id}
+				"social":
+					var nearest: Node3D
+					var nearest_distance := INF
+					for candidate in visible_objects:
+						if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or str(candidate.get_meta("object_type_id", "")) != "meeple":
+							continue
+						var other_profile := candidate.get("character_profile") as CharacterProfile
+						if other_profile == null or other_profile.character_id == profile.character_id:
+							continue
+						var distance := meeple.global_position.distance_to(candidate.global_position)
+						if distance < nearest_distance:
+							nearest = candidate as Node3D
+							nearest_distance = distance
+					if nearest != null:
+						action = {"action":"pursue_planner_social","target":nearest}
+				"observe":
+					for candidate in visible_objects:
+						if is_instance_valid(candidate) and not candidate.is_queued_for_deletion() and candidate != meeple:
+							action = {"action":"pursue_planner_observe","target":candidate}
+							break
+			if action.is_empty():
+				continue
+			var score := float(goal.get("priority", 0.0))
+			if bool(objective.get("collective", false)):
+				score += profile.get_motivation_score("community") * 0.1
+			if score > best_score:
+				best_score = score
+				best = {
+					"id":"aspirational_" + goal_id + "_" + objective_id,
+					"kind":"aspirational_objective","tier":0,"score":score,"feasible":true,
+					"objective":{
+						"action":str(action.get("action","")),
+						"target":action.get("target"),
+						"target_position":action.get("target_position", Vector3.ZERO),
+						"material_id":str(action.get("material_id","")),
+						"quantity":int(action.get("quantity",0)),
+						"recipe_id":str(action.get("recipe_id","")),
+						"goal_id":goal_id,"objective_id":objective_id
+					}
+				}
 	return best
 
 func _get_discovered_cell_count() -> int:

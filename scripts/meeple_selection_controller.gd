@@ -109,14 +109,25 @@ func _setup_selection_hud() -> void:
 	hud_layer.add_to_group("hud_overlay")
 	add_child(hud_layer)
 	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Assign anchors/offsets directly. Preset helpers invert the canvas
+	# transform internally and can encounter a singular transform during
+	# early CanvasLayer setup with canvas_items stretch.
+	root.anchor_right = 1.0
+	root.anchor_bottom = 1.0
+	root.offset_left = 0.0
+	root.offset_top = 0.0
+	root.offset_right = 0.0
+	root.offset_bottom = 0.0
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(root)
 	hud_panel = PanelContainer.new()
 	hud_panel.name = "MeepleInfoPanel"
-	hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	hud_panel.position = Vector2(-370.0, 18.0)
-	hud_panel.size = Vector2(350.0, 500.0)
+	hud_panel.anchor_left = 1.0
+	hud_panel.anchor_right = 1.0
+	hud_panel.offset_left = -370.0
+	hud_panel.offset_top = 18.0
+	hud_panel.offset_right = -20.0
+	hud_panel.offset_bottom = 518.0
 	hud_panel.visible = false
 	hud_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(hud_panel)

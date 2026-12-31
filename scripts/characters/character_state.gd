@@ -58,6 +58,13 @@ static func get_activity_fatigue_multiplier(activity: String) -> float:
 	return float(FATIGUE_ACTIVITY_MULTIPLIERS.get(activity, FATIGUE_ACTIVITY_MULTIPLIERS["idle"]))
 
 
+## Smoothly reduces both physical and cognitive output as fatigue rises.
+## At 0 fatigue output is 100%; at 100 fatigue it bottoms out at 50%.
+static func get_fatigue_performance_multiplier(current_fatigue: float) -> float:
+	var normalized := clampf(current_fatigue / 100.0, 0.0, 1.0)
+	return 1.0 - 0.5 * pow(normalized, 0.8)
+
+
 ## Advances the one authoritative fatigue value for this simulation step.
 ## Activity multipliers scale baseline accumulation; rest states replace
 ## accumulation with recovery and never apply both paths in one step.

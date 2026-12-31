@@ -12,6 +12,7 @@ const FATIGUE_MINIMUM_RATE_MULTIPLIER := 0.35
 const FATIGUE_MAXIMUM_RATE_MULTIPLIER := 3.0
 const HOURS_BEFORE_SLEEP_DEBT := 16.0
 const FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR := 3.0
+const SLEEP_DEPRIVATION_FLOOR_RECOVERY_PER_SLEEP_HOUR := 1.0
 const SIMULATED_SECONDS_PER_ENGINE_SECOND := 120.0
 const FATIGUE_BASIC_RECOVERY_PER_SECOND := 0.15
 const FATIGUE_FIRE_RECOVERY_MULTIPLIER := 1.5
@@ -42,6 +43,7 @@ const FATIGUE_ACTIVITY_MULTIPLIERS := {
 @export var stress: float = 0.0
 @export_range(0.0, 100.0, 0.1) var fatigue: float = 0.0
 @export var waking_hours_since_sleep: float = 0.0
+@export_range(0.0, 100.0, 0.1) var sleep_deprivation_fatigue_floor: float = 0.0
 @export var sleep_hours_accumulated: float = 0.0
 @export_range(6.0, 8.0, 0.1) var required_sleep_hours: float = 7.0
 @export var sleep_requirement_satisfied: bool = false
@@ -84,7 +86,7 @@ static func get_fatigue_accumulation_curve(current_fatigue: float) -> float:
 
 
 func get_sleep_deprivation_fatigue_floor() -> float:
-	return clampf(maxf(0.0, waking_hours_since_sleep - HOURS_BEFORE_SLEEP_DEBT) * FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR, 0.0, 100.0)
+	return clampf(sleep_deprivation_fatigue_floor, 0.0, 100.0)
 
 
 ## Advances fatigue and tracks biological sleep need in simulated world hours.
@@ -104,11 +106,24 @@ func advance_fatigue(
 	var simulated_hours := delta * SIMULATED_SECONDS_PER_ENGINE_SECOND / 3600.0
 	if is_sleeping:
 		sleep_hours_accumulated += simulated_hours
+		sleep_deprivation_fatigue_floor = maxf(
+			0.0,
+			sleep_deprivation_fatigue_floor - SLEEP_DEPRIVATION_FLOOR_RECOVERY_PER_SLEEP_HOUR * simulated_hours
+		)
 		if sleep_hours_accumulated >= required_sleep_hours and not sleep_requirement_satisfied:
 			sleep_requirement_satisfied = true
 			waking_hours_since_sleep = 0.0
 	elif not sleep_requirement_satisfied:
+		var previous_waking_hours := waking_hours_since_sleep
 		waking_hours_since_sleep += simulated_hours
+		var previous_debt_hours := maxf(0.0, previous_waking_hours - HOURS_BEFORE_SLEEP_DEBT)
+		var current_debt_hours := maxf(0.0, waking_hours_since_sleep - HOURS_BEFORE_SLEEP_DEBT)
+		sleep_deprivation_fatigue_floor = clampf(
+			sleep_deprivation_fatigue_floor
+				+ (current_debt_hours - previous_debt_hours) * FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR,
+			0.0,
+			100.0
+		)
 	if is_sleeping or is_resting:
 		var recovery_rate := FATIGUE_BASIC_RECOVERY_PER_SECOND
 		if near_fire:

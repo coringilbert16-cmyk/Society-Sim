@@ -170,8 +170,8 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		character_profile.set_meta("fatigue_performance_multiplier", get_fatigue_performance_multiplier())
 
 
-## Explicit sleep-state API. Sleep is currently a simple high-recovery state;
-## schedules, quality, and interruptions are intentionally deferred.
+## Explicit sleep-state API. Autonomous sleep duration and pose quality are tracked;
+## circadian schedules and environmental interruptions remain future work.
 func start_sleeping(force_lying: bool = false) -> void:
 	if sleeping:
 		return

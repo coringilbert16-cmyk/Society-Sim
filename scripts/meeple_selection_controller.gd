@@ -116,7 +116,7 @@ func _setup_selection_hud() -> void:
 	hud_panel.name = "MeepleInfoPanel"
 	hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	hud_panel.position = Vector2(-370.0, 18.0)
-	hud_panel.size = Vector2(350.0, 430.0)
+	hud_panel.size = Vector2(350.0, 500.0)
 	hud_panel.visible = false
 	hud_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(hud_panel)

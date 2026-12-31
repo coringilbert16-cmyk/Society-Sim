@@ -219,6 +219,10 @@ func advance_long_term_goal(goal_id: String, progress_delta: float) -> void:
 	long_term_goals = GoalDevelopmentScript.advance_goal(long_term_goals, goal_id, progress_delta)
 
 
+func advance_long_term_goals_for_category(category: String, progress_delta: float) -> void:
+	long_term_goals = GoalDevelopmentScript.advance_category_goals(long_term_goals, category, progress_delta)
+
+
 func abandon_long_term_goal(goal_id: String, now_unix: int = 0) -> void:
 	long_term_goals = GoalDevelopmentScript.abandon_goal(long_term_goals, goal_id, now_unix)
 

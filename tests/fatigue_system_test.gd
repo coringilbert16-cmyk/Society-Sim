@@ -38,7 +38,7 @@ func _run() -> void:
 
 	var basic_rest := StateScript.new()
 	basic_rest.fatigue = 20.0
-	basic_rest.advance_fatigue(10.0, "running", 0, true)
+	basic_rest.advance_fatigue(10.0, "running", 50, true)
 	_check(is_equal_approx(basic_rest.fatigue, 18.5), "basic resting reduces fatigue and replaces activity accumulation", failures)
 
 	_check(is_equal_approx(StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), 1.0), "neutral physical traits and midrange fatigue preserve baseline recovery", failures)
@@ -56,11 +56,11 @@ func _run() -> void:
 	_check(high_recovery.fatigue < low_recovery.fatigue, "Strength and Constitution affect actual resting recovery", failures)
 	var fire_rest := StateScript.new()
 	fire_rest.fatigue = 20.0
-	fire_rest.advance_fatigue(10.0, "walking", 0, true, true)
+	fire_rest.advance_fatigue(10.0, "walking", 50, true, true)
 	_check(fire_rest.fatigue < basic_rest.fatigue, "resting by a fire recovers faster than basic rest", failures)
 	var sleeping := StateScript.new()
 	sleeping.fatigue = 20.0
-	sleeping.advance_fatigue(10.0, "running", 0, true, false, true)
+	sleeping.advance_fatigue(10.0, "running", 50, true, false, true)
 	_check(sleeping.fatigue < basic_rest.fatigue, "sleeping recovers faster than basic rest", failures)
 	_check(sleeping.fatigue < fire_rest.fatigue, "sleeping recovers faster than fire-assisted resting", failures)
 

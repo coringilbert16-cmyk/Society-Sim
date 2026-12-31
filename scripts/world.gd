@@ -425,7 +425,7 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 			"position": (fire_visual as Node3D).global_position + Vector3(0.0, 0.45, 0.0),
 			"range": 10.0,
 			"energy": 1.6,
-			"heat_output_c": 30.0,
+			"heat_output_c": 36.0,
 			"color": Color(1.0, 0.55, 0.2)
 		})
 	for torch in get_tree().get_nodes_in_group("torch_light_source"):

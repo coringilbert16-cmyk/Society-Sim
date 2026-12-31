@@ -5,6 +5,8 @@ extends Node
 
 var knowledge_registry: Node
 
+const STONE_AXE_BREAK_FORCE_MULTIPLIER := 1.5
+
 
 func _node_world_position(node: Node3D) -> Vector3:
 	return node.global_position if node.is_inside_tree() else node.position
@@ -39,12 +41,15 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 
 	var stage := str(object.get_meta("break_stage", "intact"))
 	var resistance := float(object.get_meta("break_resistance", 0.0))
+	var effective_strength := strength
+	if type_id == "tree" and profile.is_item_equipped("stone_axe"):
+		effective_strength *= STONE_AXE_BREAK_FORCE_MULTIPLIER
 	if stage == "standing_tree":
-		if strength < resistance:
+		if effective_strength < resistance:
 			_record_discovery_evidence(profile, type_id, "breaking", {
 				"outcome": "could_not_knock_down",
 				"required_force": resistance,
-				"applied_force": strength,
+				"applied_force": effective_strength,
 				"instance_id": str(object.get_meta("discovery_instance_id", object.get_instance_id()))
 			})
 			return false
@@ -121,11 +126,83 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	return true
 
 
+## Harvests a small, harvestable plant without destroying the plant itself.
+## A stone knife doubles the number of ripe clusters gathered per interaction.
+func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount: int = 1) -> int:
+	if profile == null or not is_instance_valid(plant):
+		return 0
+	if not plant.has_method("harvest") or not plant.has_method("available_count"):
+		return 0
+	if not profile.can_add_inventory_item("berries"):
+		return 0
+	var requested := maxi(1, base_amount)
+	if profile.is_item_equipped("stone_knife"):
+		requested *= 2
+	var harvested := mini(requested, int(plant.call("available_count")))
+	if harvested <= 0:
+		return 0
+	var actual := int(plant.call("harvest", harvested))
+	if actual > 0:
+		profile.add_inventory_items("berries", actual)
+	return actual
+
+
+## Uses an equipped rope to connect two fixed world points, up to its full 20 m span.
+## The placed connection becomes a world-owned object and consumes the carried rope.
+func attempt_attach_rope(profile: CharacterProfile, first_point: Node3D, second_point: Node3D) -> bool:
+	if profile == null or not profile.is_item_equipped("rope"):
+		return false
+	if not is_instance_valid(first_point) or not is_instance_valid(second_point):
+		return false
+	var start_position := _node_world_position(first_point)
+	var end_position := _node_world_position(second_point)
+	var span := start_position.distance_to(end_position)
+	if span <= 0.01 or span > 20.0:
+		return false
+	var world: Node3D = knowledge_registry.get_parent() as Node3D
+	if world == null:
+		return false
+	var state_store: Node = world.get("world_state_store") as Node
+	if state_store == null or not state_store.has_method("create_rope_connection"):
+		return false
+	var connection_id := str(state_store.call("create_rope_connection", start_position, end_position))
+	if connection_id.is_empty():
+		return false
+
+	var rope_visual := MeshInstance3D.new()
+	rope_visual.name = connection_id
+	rope_visual.set_meta("rope_connection_id", connection_id)
+	rope_visual.add_to_group("rope_connection")
+	var rope_mesh := CylinderMesh.new()
+	rope_mesh.top_radius = 0.035
+	rope_mesh.bottom_radius = 0.035
+	rope_mesh.height = span
+	rope_mesh.radial_segments = 6
+	rope_visual.mesh = rope_mesh
+	var rope_material := StandardMaterial3D.new()
+	rope_material.albedo_color = Color(0.42, 0.27, 0.13)
+	rope_material.roughness = 1.0
+	rope_visual.material_override = rope_material
+	world.add_child(rope_visual)
+	rope_visual.global_position = (start_position + end_position) * 0.5
+	rope_visual.global_basis = Basis(Quaternion(Vector3.UP, (end_position - start_position).normalized()))
+
+	var remaining := int(profile.inventory.get("rope", 0)) - 1
+	if remaining > 0:
+		profile.inventory["rope"] = remaining
+	else:
+		profile.inventory.erase("rope")
+	profile.set_item_equipped("rope", false)
+	return true
+
+
 func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: int = 1) -> int:
 	if profile == null or not is_instance_valid(object):
 		return 0
 	var material_id := str(object.get_meta("resource_material_id", ""))
 	if material_id.is_empty():
+		return 0
+	if not profile.can_add_inventory_item(material_id):
 		return 0
 	var amount := 0
 	var world: Node = knowledge_registry.get_parent()
@@ -147,7 +224,7 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 		if amount >= maxi(1, maximum_items):
 			break
 	if amount > 0:
-		profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
+		profile.add_inventory_items(material_id, amount)
 	return amount
 
 

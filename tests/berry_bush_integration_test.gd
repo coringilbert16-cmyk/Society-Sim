@@ -158,6 +158,49 @@ func _run_tests() -> void:
 		_check(bool(restored_bush.call("harvest_cluster", visible_cluster)), "an individual berry cluster can be consumed through the bush controller")
 		_check(int(restored_bush.call("available_count")) == 8, "individual cluster harvesting updates the available berry count")
 
+	# The stone knife improves harvesting yield without damaging the bush.
+	var knife_world := Node3D.new()
+	root.add_child(knife_world)
+	var knife_knowledge: Node = WorldKnowledgeScript.new()
+	knife_world.add_child(knife_knowledge)
+	var knife_profile: CharacterProfile = ProfileScript.new()
+	knife_profile.character_id = "knife_harvest_test"
+	knife_profile.inventory["stone_knife"] = 1
+	var un_equipped_bush := _load_bush()
+	knife_world.add_child(un_equipped_bush)
+	await process_frame
+	var un_equipped_harvest := int(knife_knowledge.call("attempt_harvest_plant", knife_profile, un_equipped_bush, 1))
+	_check(un_equipped_harvest == 1, "a knife in inventory does not improve harvesting while unequipped")
+	knife_profile.set_item_equipped("stone_knife", true)
+	var knife_bush := _load_bush()
+	knife_world.add_child(knife_bush)
+	await process_frame
+	var knife_harvested := int(knife_knowledge.call("attempt_harvest_plant", knife_profile, knife_bush, 1))
+	_check(knife_harvested == 2, "an equipped stone knife doubles small-plant clusters harvested per interaction")
+	_check(int(knife_profile.inventory.get("berries", 0)) == 3, "harvested berries are added to the Meeple inventory")
+	_check(int(knife_bush.call("available_count")) == 10, "knife harvesting leaves the plant alive with its remaining clusters")
+
+
+	# Inventory ownership alone does not grant the axe's tree-breaking bonus.
+	var axe_world := Node3D.new()
+	root.add_child(axe_world)
+	var axe_knowledge: Node = WorldKnowledgeScript.new()
+	axe_world.add_child(axe_knowledge)
+	var axe_profile: CharacterProfile = ProfileScript.new()
+	axe_profile.character_id = "axe_equipment_test"
+	axe_profile.inventory["stone_axe"] = 1
+	var test_tree := Node3D.new()
+	test_tree.set_meta("object_type_id", "tree")
+	test_tree.set_meta("break_stage", "standing_tree")
+	test_tree.set_meta("break_resistance", 1.2)
+	test_tree.set_meta("observation_data", {"visible_form": "A standing tree"})
+	axe_world.add_child(test_tree)
+	axe_knowledge.call("observe_object", axe_profile, test_tree)
+	_check(not bool(axe_knowledge.call("attempt_break", axe_profile, test_tree, 1.0)), "a stone axe in inventory does not improve tree breaking while unequipped")
+	axe_profile.set_item_equipped("stone_axe", true)
+	_check(bool(axe_knowledge.call("attempt_break", axe_profile, test_tree, 1.0)), "an equipped stone axe increases tree-breaking force")
+
+
 	# Breaking a bush must preserve only the berries still visibly attached.
 	var break_world := BreakTestWorld.new()
 	root.add_child(break_world)

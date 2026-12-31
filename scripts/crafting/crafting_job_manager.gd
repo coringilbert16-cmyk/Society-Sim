@@ -222,7 +222,15 @@ func advance_job(job_id: String, delta: float, context: Dictionary = {}) -> Dict
 	if recipe == null or method == null:
 		_fail_job(job, "A required recipe or method is no longer available.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}
-	var rate := method.get_work_rate(active_ids.size(), context)
+	var work_context := context.duplicate(true)
+	var has_stone_hammer := false
+	for participant_id in active_ids:
+		var tool_profile: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
+		if tool_profile != null and tool_profile.is_item_equipped("stone_hammer"):
+			has_stone_hammer = true
+			break
+	work_context["crafting_speed_multiplier"] = 1.25 if has_stone_hammer else 1.0
+	var rate := method.get_work_rate(active_ids.size(), work_context)
 	if rate <= 0.0:
 		_fail_job(job, "The crafting method returned a non-positive work rate.")
 		return {"success": false, "completed": false, "error": job.failure_reason, "job": job}

@@ -177,9 +177,6 @@ func should_hold_torch(daylight_factor: float, currently_held: bool) -> bool:
 
 func _make_room_for_item(item_id: String) -> void:
 	var desired_hand := str(ITEM_CONFIGS[item_id].get("hand", "right"))
-	# Two-handed carrying is temporarily disabled until the authored rig can pose both arms reliably.
-	if desired_hand == "both":
-		return
 	var conflicts: Array[String] = []
 	for held_id in held_items:
 		var held_hand := str(held_items[held_id].get("hand", ""))
@@ -214,10 +211,6 @@ func attach_item(item_id: String) -> bool:
 		return true
 	var configuration: Dictionary = ITEM_CONFIGS[item_id]
 	var hand := str(configuration.get("hand", "right"))
-	# Do not display two-handed items until both-hand posing and grip placement are corrected.
-	# Keep the inventory item intact; it simply remains unequipped for now.
-	if hand == "both":
-		return false
 	if not _hand_is_available(hand):
 		return false
 	var primary_hand := str(configuration.get("primary_hand", "right" if hand == "both" else hand))
@@ -264,6 +257,7 @@ func attach_item(item_id: String) -> bool:
 	if item_id == "torch":
 		_add_carried_torch_light(model)
 	held_items[item_id] = {"visual": model, "hand": hand}
+	profile.set_item_equipped(item_id, true)
 	_refresh_primary_item()
 	_update_arm_pose()
 	return true
@@ -314,6 +308,8 @@ func detach_item(item_id: String = "") -> void:
 				var visual: Node3D = record.get("visual") as Node3D
 				if visual != null and is_instance_valid(visual):
 					visual.queue_free()
+		for held_id in held_items.keys():
+			profile.set_item_equipped(str(held_id), false)
 		held_items.clear()
 	else:
 		if not held_items.has(item_id):
@@ -326,6 +322,8 @@ func detach_item(item_id: String = "") -> void:
 			if visual != null and is_instance_valid(visual):
 				visual.queue_free()
 		held_items.erase(item_id)
+		if profile != null:
+			profile.set_item_equipped(item_id, false)
 	_refresh_primary_item()
 	_update_arm_pose()
 

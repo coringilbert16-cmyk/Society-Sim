@@ -32,6 +32,7 @@ var thermal_condition := "comfortable"
 # clothing systems expose stable APIs. Both remain false in the current build.
 var is_sheltered := false
 var has_clothing := false
+var shelter_protection_factor := 0.0
 
 
 func configure(world_node: Node, character_state: CharacterState, character_profile: CharacterProfile) -> void:
@@ -50,6 +51,12 @@ func _process(delta: float) -> void:
 	var meeple_node := get_parent() as Node3D
 	var meeple_position := meeple_node.global_position if meeple_node != null else Vector3.ZERO
 	_local_temperature_c = get_local_temperature_c(_ambient_temperature_c, meeple_position, heat_sources)
+	shelter_protection_factor = clampf(
+		float(world.call("get_shelter_protection_factor", meeple_position))
+		if world.has_method("get_shelter_protection_factor") else 0.0,
+		0.0, 1.0
+	)
+	is_sheltered = shelter_protection_factor > 0.0
 	_update_body_temperature(delta)
 	_update_exposure(delta)
 	_update_thermal_stress(delta)
@@ -80,8 +87,8 @@ func _update_exposure(delta: float) -> void:
 	var cold_severity := clampf((COLD_ONSET_C - _local_temperature_c) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
 	var heat_severity := clampf((_local_temperature_c - HEAT_ONSET_C) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
 	var weather_severity := maxf(cold_severity, heat_severity)
-	var protection_multiplier := 1.0
-	if is_sheltered:
+	var protection_multiplier := lerpf(1.0, 0.25, shelter_protection_factor)
+	if is_sheltered and is_zero_approx(shelter_protection_factor):
 		protection_multiplier *= 0.25
 	if has_clothing:
 		protection_multiplier *= 0.5
@@ -119,14 +126,14 @@ func _update_thermal_stress(delta: float) -> void:
 	var cold_body_severity := maxf(0.0, (COLD_BODY_TEMPERATURE_C - body_temperature) / STRESS_BODY_RANGE_C)
 	var cold_severity := maxf(cold_environment_severity, cold_body_severity)
 	if cold_severity > 0.0:
-		cold_stress = clampf(cold_stress + pow(cold_severity, 1.5) * STRESS_BUILD_RATE * delta, 0.0, 100.0)
+		cold_stress = clampf(cold_stress + pow(cold_severity, 1.5) * STRESS_BUILD_RATE * (1.0 - 0.6 * shelter_protection_factor) * delta, 0.0, 100.0)
 	else:
 		cold_stress = maxf(0.0, cold_stress - STRESS_RECOVERY_RATE * delta)
 	var heat_environment_severity := maxf(0.0, (_local_temperature_c - HEAT_ONSET_C) / STRESS_ENVIRONMENT_RANGE_C)
 	var heat_body_severity := maxf(0.0, (body_temperature - HEAT_BODY_TEMPERATURE_C) / STRESS_BODY_RANGE_C)
 	var heat_severity := maxf(heat_environment_severity, heat_body_severity)
 	if heat_severity > 0.0:
-		heat_stress = clampf(heat_stress + pow(heat_severity, 1.5) * STRESS_BUILD_RATE * delta, 0.0, 100.0)
+		heat_stress = clampf(heat_stress + pow(heat_severity, 1.5) * STRESS_BUILD_RATE * (1.0 - 0.6 * shelter_protection_factor) * delta, 0.0, 100.0)
 	else:
 		heat_stress = maxf(0.0, heat_stress - STRESS_RECOVERY_RATE * delta)
 

@@ -64,6 +64,10 @@ func _run() -> void:
 	sleeping.advance_fatigue(10.0, "running", 50, true, false, true)
 	_check(sleeping.fatigue < basic_rest.fatigue, "sleeping recovers faster than basic rest", failures)
 	_check(sleeping.fatigue < fire_rest.fatigue, "sleeping recovers faster than fire-assisted resting", failures)
+	var sleeping_pad := StateScript.new()
+	sleeping_pad.fatigue = 20.0
+	sleeping_pad.advance_fatigue(10.0, "idle", 50, true, false, true, 1.5)
+	_check(sleeping_pad.fatigue < sleeping.fatigue, "a carried sleeping pad improves sleep recovery independently of shelter", failures)
 
 	var curve_low := StateScript.get_fatigue_accumulation_curve(60.0)
 	var curve_mid := StateScript.get_fatigue_accumulation_curve(72.5)

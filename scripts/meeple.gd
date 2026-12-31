@@ -150,6 +150,12 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 	elif movement_controller != null and bool(movement_controller.call("is_moving", wander_target)):
 		activity = "walking"
 	var basic_resting := decision_controller != null and bool(decision_controller.get("resting"))
+	var sleep_quality_multiplier := 0.6 if rest_pose == "sitting" else 1.0
+	if sleeping and character_profile != null and int(character_profile.inventory.get("sleeping_pad", 0)) > 0:
+		sleep_quality_multiplier *= 1.5
+	if sleeping and world != null and world.has_method("get_shelter_protection_factor"):
+		var shelter_factor := clampf(float(world.call("get_shelter_protection_factor", global_position)), 0.0, 1.0)
+		sleep_quality_multiplier *= 1.0 + 0.25 * shelter_factor
 	character_state.advance_fatigue(
 		delta,
 		activity,
@@ -157,7 +163,7 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		basic_resting or resting_by_fire or sleeping,
 		resting_by_fire,
 		sleeping,
-		0.6 if rest_pose == "sitting" else 1.0,
+		sleep_quality_multiplier,
 		character_profile.get_strength() if character_profile != null else 50,
 		character_profile.get_constitution() if character_profile != null else 50
 	)

@@ -23,6 +23,7 @@ func _run_tests() -> void:
 	var generation = load("res://scripts/world_generation.gd")
 	var models: Array[String] = generation.TREE_MODEL_IDS
 	_check(models.size() == 4, "the forest uses exactly four tree models")
+	_check(is_equal_approx(float(generation.TREE_POPULATION_MULTIPLIER), 0.20), "tree population is reduced to 20% of its previous density")
 	_check(
 		models.has("oak") and models.has("pine") and models.has("poplar") and models.has("birch"),
 		"oak, pine, poplar, and birch are the only available species"

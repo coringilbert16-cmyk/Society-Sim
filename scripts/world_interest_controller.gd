@@ -12,6 +12,8 @@ var last_meeple_active_footprints: Dictionary = {}
 var last_meeple_vision_footprints: Dictionary = {}
 ## Separate from general hex discovery: active simulation range is not visual sight.
 var vision_discovered_cells: Dictionary = {}
+## Number of permanently new cells first revealed by each Meeple.
+var vision_discovered_by_owner: Dictionary = {}
 
 
 func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
@@ -112,6 +114,7 @@ func reconcile_meeples(meeples: Array, reveal_radius: int) -> Dictionary:
 					continue
 				vision_discovered_cells[cell_id] = true
 				newly_discovered_by_vision.append(cell)
+				vision_discovered_by_owner[owner_id] = int(vision_discovered_by_owner.get(owner_id, 0)) + 1
 				# Only write to the general registry on the first visual discovery.
 				# Active footprints may already have registered this cell.
 				if registry.call("mark_discovered", cell):
@@ -207,6 +210,10 @@ func _get_vision_footprint(
 
 func get_cell_state(cell: Vector2i) -> String:
 	return str(registry.call("get_cell_state", cell))
+
+
+func get_meeple_discovered_cell_count(meeple_id: String) -> int:
+	return int(vision_discovered_by_owner.get(meeple_id, 0))
 
 
 func get_discovered_cell_count() -> int:

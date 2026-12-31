@@ -39,7 +39,6 @@ func create_visual() -> Dictionary:
 	# Imported scenes can contain hidden nodes inherited from the source file.
 	# Explicitly enable the complete visual hierarchy before returning it.
 	_force_visual_hierarchy_visible(visual)
-	_force_visual_hierarchy_unshaded(visual)
 	mesh_count = _count_renderable_meshes(visual)
 	return {
 		"visual": visual,

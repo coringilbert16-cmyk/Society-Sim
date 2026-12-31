@@ -153,7 +153,7 @@ func _create_berry_bush(parent: Node3D, object_id: String, at: Vector3) -> Node3
 		cluster.set_meta("object_type_id", "berry")
 		cluster.set_meta("discovery_instance_id", cluster_id)
 		cluster.set_meta("observation_data", {"visible_form": "A ripe cluster of small red berries", "visual_hints": ["small", "red", "fruit_like"]})
-		cluster.set_meta("consumption_effect", {"nutrition": 15.0, "damage": 0.0})
+		cluster.set_meta("consumption_effect", {"nutrition": 5.0, "damage": 0.0})
 		cluster.set_meta("resource_material_id", "berries")
 		cluster.add_to_group("perceivable")
 	bush.add_to_group("perceivable")
@@ -178,7 +178,7 @@ func _create_tree(parent: Node3D, object_id: String, at: Vector3, record: Dictio
 	tree.set_meta("tree_model", model_id)
 	tree.set_meta("discovery_instance_id", object_id)
 	tree.set_meta("observation_data", {"visible_form": "A %s tree with a woody trunk and distinctive crown" % model_id.replace("_", " "), "visual_hints": ["tall", "woody", "leafy", model_id]})
-	tree.set_meta("break_yields", {"wood": 3, "sticks": 4, "plant_fiber": 2})
+	tree.set_meta("break_yields", {"wood": 1, "sticks": 10})
 	tree.set_meta("break_stage", "standing_tree")
 	tree.set_meta("break_resistance", 20.0)
 	tree.position = at
@@ -273,6 +273,14 @@ func instantiate_resource_pickup(parent: Node3D, object_id: String, material_id:
 	pickup.set_meta("object_type_id", "material_" + material_id)
 	pickup.set_meta("discovery_instance_id", object_id)
 	pickup.set_meta("observation_data", {"visible_form": "A loose piece of " + material_id.replace("_", " ")})
+	if material_id == "raw_meat":
+		pickup.set_meta("consumption_effect", {"nutrition": 20.0, "damage": 0.0})
+		pickup.set_meta("observation_data", {"visible_form": "A piece of fresh raw meat", "visual_hints": ["meat", "food", "animal flesh"]})
+	if material_id == "wood":
+		pickup.set_meta("mass_kg", 15.0)
+		pickup.set_meta("inventory_eligible", false)
+		pickup.set_meta("handling_class", "log")
+		pickup.set_meta("required_carriers", 2)
 	pickup.add_to_group("perceivable")
 	pickup.add_to_group("resource_pickup")
 	parent.add_child(pickup)

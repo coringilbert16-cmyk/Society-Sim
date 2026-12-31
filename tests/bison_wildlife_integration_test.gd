@@ -35,7 +35,7 @@ func _run_tests() -> void:
 	var all_start_visible := true
 	for bison in bison_nodes:
 		_check(bison.is_in_group("bison") and bison.is_in_group("wildlife"), "each spawned animal registers as wildlife")
-		_check(bison.is_in_group("vision_illuminated_mob"), "each bison uses the shared illumination visibility group")
+		_check(bison.is_in_group("terrain_discovered_wildlife"), "each bison uses the shared terrain-discovery visibility group")
 		_check(bison.collision_layer == 2 and bison.collision_mask == 2, "bison have mutual physical collision enabled")
 		var body_collision := bison.get_node_or_null("BodyCollision") as CollisionShape3D
 		all_have_collision = all_have_collision and body_collision != null and body_collision.shape is CapsuleShape3D

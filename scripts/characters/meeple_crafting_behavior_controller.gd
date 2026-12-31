@@ -18,6 +18,9 @@ const INTERACTION_DISTANCE_METRES := 1.25
 const MIN_DECISION_INTERVAL_SECONDS := 1.35
 const MAX_DECISION_INTERVAL_SECONDS := 1.85
 const MAX_RECIPE_DEPTH := 8
+const SLEEPING_PAD_DESIRE_FATIGUE := 40.0
+const WARMTH_DESIRE_COLD_STRESS := 10.0
+const WARMTH_DESIRE_EXPOSURE := 25.0
 
 var meeple: Node3D
 var world: Node3D
@@ -82,6 +85,23 @@ func evaluate_next_action() -> Dictionary:
 	if registry == null or profile == null:
 		return {"action": "wait", "reason": "crafting_unavailable"}
 	var individual_inventory := _get_individual_inventory()
+	# Environmental warmth becomes the first crafting priority when cold stress
+	# or exposure makes a fire useful; the planner gathers missing ingredients.
+	if state != null and (state.cold_stress >= WARMTH_DESIRE_COLD_STRESS or state.exposure >= WARMTH_DESIRE_EXPOSURE):
+		var fire_recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
+		if fire_recipe != null and _knows_recipe(fire_recipe) and not _output_already_exists(fire_recipe, individual_inventory):
+			var fire_plan := _resolve_recipe("primitive_campfire", 1, individual_inventory, 0)
+			if str(fire_plan.get("action", "wait")) in ["craft", "gather"]:
+				fire_plan["goal_recipe_id"] = "primitive_campfire"
+				return fire_plan
+	# A sleeping mat is worth preparing before exhaustion forces a rest.
+	if state != null and state.fatigue >= SLEEPING_PAD_DESIRE_FATIGUE:
+		var pad_recipe: CraftingRecipe = registry.call("get_recipe", "sleeping_pad") as CraftingRecipe
+		if pad_recipe != null and _knows_recipe(pad_recipe) and not _output_already_exists(pad_recipe, individual_inventory):
+			var pad_plan := _resolve_recipe("sleeping_pad", 1, individual_inventory, 0)
+			if str(pad_plan.get("action", "wait")) in ["craft", "gather"]:
+				pad_plan["goal_recipe_id"] = "sleeping_pad"
+				return pad_plan
 	for recipe_id in GOAL_RECIPE_ORDER:
 		var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
 		if recipe == null or not _knows_recipe(recipe):

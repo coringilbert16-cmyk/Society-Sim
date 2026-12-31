@@ -320,36 +320,67 @@ func _update_tree_illumination(sources: Array) -> void:
 	_update_wildlife_illumination(sources)
 
 
-## Wildlife continues to simulate outside the illuminated area, but its visual
-## is hidden until a Meeple's light footprint or vision cone reaches it.
-func _update_wildlife_illumination(sources: Array) -> void:
+## Wildlife visuals inherit the discovery state of the terrain cell beneath them.
+## Undiscovered terrain has no renderable ground, remembered terrain is dim,
+## and currently active terrain is fully lit.
+func _update_wildlife_illumination(_sources: Array) -> void:
 	for mob_variant in get_tree().get_nodes_in_group("vision_illuminated_mob"):
 		var mob_root := mob_variant as Node3D
 		if mob_root == null or not is_instance_valid(mob_root):
 			continue
-		mob_root.visible = _is_position_illuminated(mob_root.global_position, sources)
+		var visibility_state := _get_wildlife_terrain_visibility(mob_root.global_position, cell_states)
+		mob_root.visible = bool(visibility_state.get("visible", false))
+		if mob_root.visible:
+			_set_wildlife_brightness(mob_root, float(visibility_state.get("brightness", 1.0)))
 
 
-static func _is_position_illuminated(position: Vector3, sources: Array) -> bool:
-	for source_variant in sources:
-		var source: Dictionary = source_variant
-		var source_position: Vector3 = source.get("position", Vector3.ZERO)
-		var offset := Vector2(position.x - source_position.x, position.z - source_position.z)
-		var distance_to_meeple := offset.length()
-		if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
-			return true
-		var vision_range := maxf(0.0, float(source.get("range", 0.0)))
-		if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
-			var direction: Vector3 = source.get("direction", Vector3.FORWARD)
-			var facing := Vector2(direction.x, direction.z)
-			if facing.length_squared() < 0.0001:
-				facing = Vector2(0.0, -1.0)
-			else:
-				facing = facing.normalized()
-			var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-			if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
-				return true
-	return false
+static func _get_wildlife_terrain_visibility(position: Vector3, known_cells: Dictionary) -> Dictionary:
+	var cell: Vector2i = GRID.world_to_hex(position)
+	var state: Dictionary = known_cells.get(GRID.cell_id(cell), {})
+	if state.is_empty():
+		return {"visible": false, "brightness": 0.0}
+	var remembered := bool(state.get("remembered", false))
+	return {
+		"visible": true,
+		"brightness": 0.42 if remembered else 1.0
+	}
+
+
+func _set_wildlife_brightness(root_node: Node3D, brightness: float) -> void:
+	var mesh_nodes: Array[Node] = []
+	if root_node is MeshInstance3D:
+		mesh_nodes.append(root_node)
+	mesh_nodes.append_array(root_node.find_children("*", "MeshInstance3D", true, false))
+	for mesh_node in mesh_nodes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		if not mesh_instance.has_meta("wildlife_terrain_materials"):
+			var material_entries: Array[Dictionary] = []
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var original_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+				if original_material == null:
+					continue
+				var terrain_material_copy := original_material.duplicate() as StandardMaterial3D
+				terrain_material_copy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mesh_instance.set_surface_override_material(surface_index, terrain_material_copy)
+				material_entries.append({
+					"material": terrain_material_copy,
+					"base_color": original_material.albedo_color
+				})
+			mesh_instance.set_meta("wildlife_terrain_materials", material_entries)
+		var cached_entries: Array = mesh_instance.get_meta("wildlife_terrain_materials", [])
+		for entry_variant in cached_entries:
+			var entry: Dictionary = entry_variant
+			var material := entry.get("material") as StandardMaterial3D
+			if material != null:
+				var base_color: Color = entry.get("base_color", Color.WHITE)
+				material.albedo_color = Color(
+					base_color.r * brightness,
+					base_color.g * brightness,
+					base_color.b * brightness,
+					base_color.a
+				)
 
 
 func _lod_step(distance_metres: float) -> int:

@@ -97,6 +97,16 @@ func _try_nearby_communication() -> void:
 func _select_concept_to_share() -> String:
 	if meeple == null:
 		return "social.greeting"
+	var state := meeple.get("character_state") as CharacterState
+	if state != null:
+		if state.thirst >= 70.0:
+			return "need.thirst"
+		if state.hunger >= 70.0:
+			return "need.hunger"
+		if state.fatigue >= 75.0:
+			return "need.fatigue"
+		if not state.injuries.is_empty():
+			return "need.injury"
 	var activity := str(meeple.get("current_activity")).to_lower()
 	if activity.contains("craft"):
 		return "intent.craft"
@@ -108,6 +118,10 @@ func _select_concept_to_share() -> String:
 		return "intent.explore"
 	if activity.contains("rest") or activity.contains("sleep") or activity.contains("warm"):
 		return "intent.rest"
+	if character_profile != null and not character_profile.knowledge.is_empty():
+		return "knowledge.discovery"
+	if character_profile != null and not character_profile.known_recipes.is_empty():
+		return "knowledge.crafting"
 	return "social.greeting"
 
 

@@ -389,9 +389,12 @@ func _create_terrain_renderer() -> void:
 
 
 func get_terrain_illumination_sources() -> Array[Dictionary]:
+	var daylight := float(world_clock.call("get_daylight_factor")) if world_clock != null else 0.0
 	var sources: Array[Dictionary] = [{
 		"source_type": "ambient",
-		"energy": 0.12 + 1.08 * float(world_clock.call("get_daylight_factor")) if world_clock != null else 0.12
+		"energy": 0.28 + 0.42 * daylight,
+		"sun_direction": sun_light.global_basis.z.normalized() if sun_light != null else Vector3.UP,
+		"sun_energy": 0.85 * daylight
 	}]
 	for meeple in get_tree().get_nodes_in_group("meeple"):
 		if not meeple is Node3D or not is_instance_valid(meeple):

@@ -10,6 +10,7 @@ const MeepleInteractionControllerScript = preload("res://scripts/characters/meep
 const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
 const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
+const MotivationEvaluator = preload("res://scripts/characters/motivation_evaluator.gd")
 const MeepleThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 

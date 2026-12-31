@@ -59,8 +59,15 @@ func _process(delta: float) -> void:
 	scan_clock -= delta
 	if scan_clock > 0.0:
 		return
-	scan_clock = SCAN_INTERVAL
+	scan_clock = _get_scan_interval()
 	_try_nearby_communication()
+
+
+func _get_scan_interval() -> float:
+	if character_profile == null:
+		return SCAN_INTERVAL
+	var sociability := clampf(float(character_profile.innate_traits.get("sociability", 50.0)) / 100.0, 0.0, 1.0)
+	return lerpf(5.0, 1.5, sociability)
 
 
 func _try_nearby_communication() -> void:

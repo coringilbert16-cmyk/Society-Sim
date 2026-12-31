@@ -682,3 +682,4 @@ func _clear_objective() -> void:
 	active_objective.clear()
 	if meeple != null:
 		meeple.set("is_pursuing_need", false)
+		meeple.set("is_pursuing_objective", false)

@@ -113,12 +113,12 @@ func _update_condition_and_effects(delta: float) -> void:
 	var heat_tier := _stress_tier(heat_stress)
 	if cold_tier >= heat_tier and cold_tier > 0:
 		thermal_condition = ["comfortable", "slightly_cold", "cold", "very_cold", "hypothermic"][cold_tier]
-		state.fatigue = clampf(state.fatigue + float(cold_tier) * 0.025 * delta, 0.0, 100.0)
+		state.add_fatigue(float(cold_tier) * 0.025 * delta)
 		if cold_tier == 4:
 			state.apply_damage(0.08 * delta)
 	elif heat_tier > 0:
 		thermal_condition = ["comfortable", "slightly_warm", "hot", "very_hot", "heatstroke"][heat_tier]
-		state.fatigue = clampf(state.fatigue + float(heat_tier) * 0.025 * delta, 0.0, 100.0)
+		state.add_fatigue(float(heat_tier) * 0.025 * delta)
 		state.thirst = clampf(state.thirst + float(heat_tier) * 0.035 * delta, 0.0, 100.0)
 		if heat_tier == 4:
 			state.apply_damage(0.08 * delta)

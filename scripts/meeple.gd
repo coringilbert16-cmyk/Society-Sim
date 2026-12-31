@@ -106,7 +106,9 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 func _process(delta: float) -> void:
 	character_state.advance_time(delta)
 	var crafting_in_progress := _sync_active_crafting_job()
-	if crafting_in_progress:
+	if sleeping:
+		set_movement_enabled(false)
+	elif crafting_in_progress:
 		set_movement_enabled(false)
 	elif _update_fire_rest(delta):
 		pass

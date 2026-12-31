@@ -40,6 +40,8 @@ var sun_light: DirectionalLight3D
 ## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
 @export_range(1, 100, 1) var initial_meeple_count: int = 5
 @export var meeple_trait_profiles: Array[Dictionary] = []
+## Optional per-meeple innate drive overrides, indexed by spawn order.
+@export var meeple_drive_profiles: Array[Dictionary] = []
 var world_knowledge: Node
 var crafting_recipe_registry: RefCounted
 var crafting_knowledge: RefCounted
@@ -551,7 +553,8 @@ func _create_meeples() -> void:
 		var initial_traits: Dictionary = {}
 		if i < meeple_trait_profiles.size():
 			initial_traits = meeple_trait_profiles[i]
-		meeple.call("setup", self, spawn, i, initial_traits)
+		var initial_drives: Dictionary = meeple_drive_profiles[i] if i < meeple_drive_profiles.size() else {}
+		meeple.call("setup", self, spawn, i, initial_traits, initial_drives)
 		add_child(meeple)
 		if not meeple.is_inside_tree() or not meeple.is_in_group("meeple"):
 			push_error("Meeple population failed to register %s in the live world." % meeple.name)

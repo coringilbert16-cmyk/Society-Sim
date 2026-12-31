@@ -7,6 +7,7 @@ extends Resource
 const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
 const InterestDevelopmentScript = preload("res://scripts/characters/interest_development.gd")
 const GoalDevelopmentScript = preload("res://scripts/characters/goal_development.gd")
+const GoalObjectivePlannerScript = preload("res://scripts/characters/goal_objective_planner.gd")
 
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
@@ -23,6 +24,8 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 @export var acquired_interests: Dictionary = {}
 ## Persistent long-term objectives; execution remains owned by the decision controller.
 @export var long_term_goals: Array[Dictionary] = []
+## Aspirational outcomes, distinct from the older opportunity-specific goal records.
+@export var aspirational_goals: Array[Dictionary] = []
 @export var experience_records: Array[CharacterExperience] = []
 @export var knowledge: Dictionary = {}
 
@@ -224,6 +227,79 @@ func refresh_long_term_goals(opportunities: Array[Dictionary], now_unix: int = 0
 	long_term_goals = GoalDevelopmentScript.refresh_goals(
 		long_term_goals, innate_drives, acquired_interests, opportunities, now_unix
 	)
+
+
+## Creates persistent life-outcome goals from stable drives. Existing goal
+## graphs are retained so objective progress survives refreshes and saves.
+func refresh_aspirational_goals(now_unix: int = 0) -> void:
+	var now := now_unix if now_unix > 0 else int(Time.get_unix_time_from_system())
+	var candidates := {
+		"comfort": get_motivation_score("comfort"),
+		"security": get_motivation_score("security"),
+		"knowledge": maxf(get_motivation_score("curiosity"), get_motivation_score("mastery"))
+	}
+	var by_id: Dictionary = {}
+	for goal in aspirational_goals:
+		if not goal.is_empty():
+			by_id[str(goal.get("id", ""))] = goal.duplicate(true)
+	for goal_id in candidates:
+		var priority := float(candidates[goal_id])
+		if priority < 30.0 and not by_id.has(goal_id):
+			continue
+		if by_id.has(goal_id):
+			var existing: Dictionary = by_id[goal_id]
+			if str(existing.get("status", "")) == "active":
+				existing["priority"] = priority
+				existing["updated_at_unix"] = now
+				by_id[goal_id] = existing
+			continue
+		var created: Dictionary = GoalObjectivePlannerScript.create_goal(str(goal_id), priority, now)
+		if not created.is_empty():
+			by_id[goal_id] = created
+	aspirational_goals.clear()
+	for goal_id in by_id:
+		aspirational_goals.append(by_id[goal_id])
+
+
+func begin_aspirational_objective(goal_id: String, objective_id: String) -> bool:
+	for index in range(aspirational_goals.size()):
+		if str(aspirational_goals[index].get("id", "")) != goal_id:
+			continue
+		var updated: Dictionary = GoalObjectivePlannerScript.begin_objective(aspirational_goals[index], objective_id)
+		if updated.is_empty():
+			return false
+		aspirational_goals[index] = updated
+		return true
+	return false
+
+
+func complete_aspirational_objective(goal_id: String, objective_id: String, contributor_ids: Array[String] = []) -> bool:
+	for index in range(aspirational_goals.size()):
+		if str(aspirational_goals[index].get("id", "")) != goal_id:
+			continue
+		var goal: Dictionary = aspirational_goals[index]
+		var objective: Dictionary = {}
+		for entry in goal.get("objectives", []):
+			if str(entry.get("id", "")) == objective_id:
+				objective = entry
+				break
+		var updated: Dictionary
+		if bool(objective.get("collective", false)):
+			updated = GoalObjectivePlannerScript.record_contributions(goal, objective_id, contributor_ids)
+		else:
+			updated = GoalObjectivePlannerScript.complete_objective(goal, objective_id, character_id)
+		if updated.is_empty():
+			return false
+		aspirational_goals[index] = updated
+		return true
+	return false
+
+
+func get_aspirational_goal(goal_id: String) -> Dictionary:
+	for goal in aspirational_goals:
+		if str(goal.get("id", "")) == goal_id:
+			return goal.duplicate(true)
+	return {}
 
 
 func advance_long_term_goal(goal_id: String, progress_delta: float) -> void:

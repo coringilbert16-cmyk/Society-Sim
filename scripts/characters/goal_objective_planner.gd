@@ -72,7 +72,7 @@ static func get_ready_objectives(goal: Dictionary) -> Array[Dictionary]:
 			completed[str(objective.get("id", ""))] = true
 	var ready: Array[Dictionary] = []
 	for objective in goal.get("objectives", []):
-		if str(objective.get("status", "")) != STATUS_PENDING:
+		if str(objective.get("status", "")) not in [STATUS_PENDING, STATUS_ACTIVE]:
 			continue
 		var unlocked := true
 		for prerequisite in objective.get("requires", []):
@@ -90,6 +90,8 @@ static func begin_objective(goal: Dictionary, objective_id: String) -> Dictionar
 		var objective: Dictionary = updated["objectives"][index]
 		if str(objective.get("id", "")) != objective_id:
 			continue
+		if str(objective.get("status", "")) == STATUS_ACTIVE:
+			return updated
 		if str(objective.get("status", "")) != STATUS_PENDING or not _prerequisites_complete(updated, objective):
 			return {}
 		objective["status"] = STATUS_ACTIVE

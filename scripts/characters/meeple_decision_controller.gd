@@ -8,7 +8,6 @@ const FOOD_SEEK_THRESHOLD := 30.0
 const FOOD_INTERACTION_DISTANCE := 1.5
 const REST_START_THRESHOLD := 65.0
 const REST_FINISH_THRESHOLD := 10.0
-const REST_RECOVERY_PER_SECOND := 1.0
 const CRITICAL_NEED_THRESHOLD := 80.0
 
 var meeple: Node3D
@@ -219,7 +218,6 @@ func _update_active_objective() -> void:
 
 
 func _update_rest(delta: float) -> void:
-	state.fatigue = maxf(0.0, state.fatigue - REST_RECOVERY_PER_SECOND * delta)
 	if state.fatigue > REST_FINISH_THRESHOLD:
 		return
 	resting = false

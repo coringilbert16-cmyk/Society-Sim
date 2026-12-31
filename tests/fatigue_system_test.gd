@@ -50,6 +50,26 @@ func _run() -> void:
 	_check(sleeping.fatigue < basic_rest.fatigue, "sleeping recovers faster than basic rest", failures)
 	_check(sleeping.fatigue < fire_rest.fatigue, "sleeping recovers faster than fire-assisted resting", failures)
 
+	var curve_low := StateScript.get_fatigue_accumulation_curve(60.0)
+	var curve_mid := StateScript.get_fatigue_accumulation_curve(72.5)
+	var curve_high := StateScript.get_fatigue_accumulation_curve(85.0)
+	_check(curve_low < curve_mid and curve_mid < curve_high, "fatigue accumulation accelerates through the 60–85 range", failures)
+	_check(curve_high - curve_low > 1.5, "sigmoid curve concentrates its steep rise between 60 and 85", failures)
+
+	var sleep_debt := StateScript.new()
+	sleep_debt.waking_hours_since_sleep = 16.0
+	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 0.0), "sleep-deprivation floor begins after 16 waking hours", failures)
+	sleep_debt.waking_hours_since_sleep = 34.0
+	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 54.0), "34 waking hours impose a 54-point minimum fatigue floor", failures)
+	sleep_debt.fatigue = 70.0
+	sleep_debt.advance_fatigue(100.0, "idle", 50, true)
+	_check(is_equal_approx(sleep_debt.fatigue, 54.0), "rest cannot lower fatigue below accumulated sleep-deprivation floor", failures)
+	var sleep_completion := StateScript.new()
+	sleep_completion.required_sleep_hours = 7.0
+	sleep_completion.advance_fatigue(7.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND, "idle", 50, true, false, true)
+	_check(sleep_completion.sleep_requirement_satisfied, "seven simulated hours of sleep satisfy the biological sleep requirement", failures)
+	_check(is_equal_approx(sleep_completion.waking_hours_since_sleep, 0.0), "completed sleep resets the sleep-deprivation clock", failures)
+
 	var coarse := StateScript.new()
 	var fine := StateScript.new()
 	coarse.advance_fatigue(10.0, "walking", 37)

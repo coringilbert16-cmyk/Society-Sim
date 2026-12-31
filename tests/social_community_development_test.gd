@@ -45,7 +45,8 @@ func _run() -> void:
 	world.add_child(second_meeple)
 	manager.call("_reconcile_communities")
 	_check(not first.community_id.is_empty() and first.community_id == second.community_id, "nearby Meeples form a shared community", failures)
-	_check(first.community_goals.size() >= 2, "communities receive collective objectives", failures)
+	_check(manager.get_community_goals(first).size() >= 2, "communities receive canonical collective objectives", failures)
+	_check(first.community_goals.is_empty() and second.community_goals.is_empty(), "collective objectives are no longer mirrored onto every member profile", failures)
 	_check(manager.record_contribution(first, CommunityManager.GOAL_BONDING, 100.0), "one member can contribute to a collective objective", failures)
 	var partial_community := manager.get_community_for_profile(first)
 	var partial_goals: Array = partial_community.get("collective_goals", [])
@@ -62,7 +63,7 @@ func _run() -> void:
 	restored_manager.call("_reconcile_communities")
 	var restored_community := restored_manager.get_community_for_profile(first)
 	var restored_goals: Array = restored_community.get("collective_goals", [])
-	_check(not restored_goals.is_empty() and str(restored_goals[0].get("status", "")) == "completed", "collective progress is rehydrated from member profiles", failures)
+	_check(not restored_goals.is_empty() and str(restored_goals[0].get("status", "")) == "completed", "collective progress is rehydrated from the canonical custodian profile", failures)
 	world.free()
 
 	if failures.is_empty():

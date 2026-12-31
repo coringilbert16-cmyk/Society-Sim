@@ -108,6 +108,7 @@ func _run() -> void:
 	_check(str(controller.get("held_item_id")).is_empty(), "detachment clears held visual state", failures)
 	_check(not profile.is_item_equipped("stone_axe"), "detaching an item removes its equipped gameplay state", failures)
 	profile.inventory["sleeping_pad"] = 1
+	inventory_before = profile.inventory.duplicate(true)
 	_check(bool(controller.call("attach_item", "sleeping_pad")), "sleeping pad can be carried in both hands", failures)
 	_check(not profile.is_item_equipped("sleeping_pad"), "carrying a sleeping pad does not activate its recovery benefit", failures)
 	_check(bool(controller.call("deploy_sleeping_pad")), "sleeping pad can be deployed as a visible world object", failures)

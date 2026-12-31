@@ -226,7 +226,7 @@ func advance_job(job_id: String, delta: float, context: Dictionary = {}) -> Dict
 	var has_stone_hammer := false
 	for participant_id in active_ids:
 		var participant_profile: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
-		if participant_profile != null and int(participant_profile.inventory.get("stone_hammer", 0)) > 0:
+		if participant_profile != null and participant_profile.is_item_equipped("stone_hammer"):
 			has_stone_hammer = true
 			break
 	work_context["crafting_speed_multiplier"] = 1.25 if has_stone_hammer else 1.0

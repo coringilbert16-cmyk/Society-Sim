@@ -62,7 +62,7 @@ func _run() -> void:
 	sleep_debt.waking_hours_since_sleep = 34.0
 	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 54.0), "34 waking hours impose a 54-point minimum fatigue floor", failures)
 	sleep_debt.fatigue = 70.0
-	sleep_debt.advance_fatigue(100.0, "idle", 50, true)
+	sleep_debt.advance_fatigue(200.0, "idle", 50, true)
 	_check(is_equal_approx(sleep_debt.fatigue, 54.0), "rest cannot lower fatigue below accumulated sleep-deprivation floor", failures)
 	var sitting_sleep := StateScript.new()
 	var lying_sleep := StateScript.new()

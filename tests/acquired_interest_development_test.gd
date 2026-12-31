@@ -54,6 +54,10 @@ func _run() -> void:
 	var decayed := Development.apply_experience(stale, _experience("gathering", Experience.OutcomeType.NOT_ASSESSED, 1_000_000 + 30 * 86400), {})
 	_check(float(decayed["exploration"]["strength"]) < 50.0, "interests fade gradually after disuse", failures)
 	_check(float(decayed["exploration"]["strength"]) > 40.0, "interest decay is gradual rather than immediate deletion", failures)
+	var daily := stale.duplicate(true)
+	for day in range(1, 24):
+		daily = Development.apply_experience(daily, _experience("", Experience.OutcomeType.NOT_ASSESSED, 1_000_000 + day * 86400), {})
+	_check(is_equal_approx(float(daily["exploration"]["strength"]), float(decayed["exploration"]["strength"])), "repeated periodic decay matches elapsed-time decay without compounding", failures)
 
 	if failures.is_empty():
 		print("ACQUIRED INTEREST DEVELOPMENT TEST PASS")

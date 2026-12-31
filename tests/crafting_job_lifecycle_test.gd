@@ -65,6 +65,7 @@ func _initialize() -> void:
 	var completed: Dictionary = manager.advance_job(resume_target.job_id, 15.0)
 	_check(bool(completed.get("success", false)) and bool(completed.get("completed", false)), "job completes after its required work", failures)
 	_check(resume_target.state == "completed", "completed job enters the completed state", failures)
+	_check(profile.get_interest_experience_count("crafting") == 1, "completed crafting creates one acquired-interest experience record", failures)
 	_check(resume_target.consumed_materials == {"sticks": 5, "plant_fiber": 3, "stone": 2}, "completion records exactly which ingredients were consumed", failures)
 	_check(profile.inventory.is_empty(), "ingredients are consumed exactly once on completion", failures)
 	_check(manager.get_reserved_materials(profile).is_empty(), "completion releases reservation records", failures)

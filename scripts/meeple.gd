@@ -10,6 +10,7 @@ const MeepleInteractionControllerScript = preload("res://scripts/characters/meep
 const MeepleHandheldItemControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters/meeple_crafting_behavior_controller.gd")
 const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
+const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
 const MeepleThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
@@ -47,7 +48,7 @@ var last_fire_crafting_failure := ""
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
-func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictionary = {}) -> void:
+func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictionary = {}, initial_drives: Dictionary = {}) -> void:
 	add_to_group("perceivable")
 	add_to_group("meeple")
 	world = world_node
@@ -67,6 +68,11 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 		generated_traits[trait_id] = initial_traits[trait_id]
 	if not character_profile.set_innate_traits(generated_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
+	var generated_drives: Dictionary = MotivationEvaluatorScript.generate_drive_set(trait_rng)
+	for drive_id in initial_drives:
+		generated_drives[drive_id] = initial_drives[drive_id]
+	if not character_profile.set_innate_drives(generated_drives):
+		push_error("Invalid innate drive values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()
 	thermal_controller = MeepleThermalControllerScript.new()
 	thermal_controller.name = "MeepleThermalController"

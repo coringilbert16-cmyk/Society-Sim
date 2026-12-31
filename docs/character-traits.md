@@ -103,6 +103,14 @@ Each CharacterProfile stores its own innate trait values. Callers can supply dif
 
 Validation enforces the approved integer range for the four general physical traits and the m/s reference range for Speed. Other traits remain numeric until their own scales are defined.
 
+## Innate drives and motivational preference
+
+Innate drives are stored separately from the approved innate trait dictionary. They represent broad motivational tendencies, not physical or cognitive ability, and are generated independently for each Meeple at creation. The nine drives are curiosity, exploration, acquisition, comfort, security, social connection, creativity, mastery, and community. Each uses a continuous 0–100 scale with a triangular population distribution centered near 50; no fixed archetypes or hard correlations are imposed.
+
+Personality traits remain the existing temperament traits. The first motivation evaluator uses a documented weighted mapping from relevant temperament traits to each drive. This changes the preference score by at most +/-25% and cannot erase or create a drive. Missing temperament values use a neutral midpoint of 50. The score is an opportunity-preference input, not an action priority or capability score; critical and routine need tiers remain authoritative.
+
+World setup can optionally provide per-Meeple drive overrides by spawn order, independently of the existing innate trait overrides. Generated drive values are stored on CharacterProfile so they persist with the individual's profile.
+
 ## Separate data layers
 
 - **Innate traits:** relatively stable baseline characteristics assigned to an individual.

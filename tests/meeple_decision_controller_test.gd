@@ -138,6 +138,19 @@ func _run() -> void:
 	controller.call("update", 0.1)
 	_check(not bool(controller.call("has_active_need_objective")) and meeple.movement_enabled, "freed food target safely cancels its objective and resumes movement", failures)
 
+
+	# A sleeping pad improves recovery without requiring a shelter.
+	profile.inventory["sleeping_pad"] = 1
+	state.fatigue = 20.0
+	controller.set("resting", true)
+	controller.call("_update_rest", 2.0)
+	_check(is_equal_approx(state.fatigue, 17.0), "a sleeping pad improves fatigue recovery while resting independently of a lean-to", failures)
+	profile.inventory.erase("sleeping_pad")
+	state.fatigue = 20.0
+	controller.set("resting", true)
+	controller.call("_update_rest", 2.0)
+	_check(is_equal_approx(state.fatigue, 18.0), "resting without a sleeping pad uses the baseline recovery rate", failures)
+
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")
 	else:

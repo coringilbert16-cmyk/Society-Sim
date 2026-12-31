@@ -1,5 +1,12 @@
 extends SceneTree
 
+class FakeEnvironmentDataCache:
+	extends RefCounted
+
+	func get_persistent_records_for_cell(_cell: Vector2i) -> Array[Dictionary]:
+		return []
+
+
 class BreakTestWorld:
 	extends Node3D
 	var spawned_by_material: Dictionary = {}
@@ -41,6 +48,10 @@ func _flat_height(_x: float, _z: float) -> float:
 
 
 func _noop_terrain_state(_cell: Vector2i, _remembered: bool) -> void:
+	pass
+
+
+func _noop_clear_vision_references() -> void:
 	pass
 
 
@@ -237,9 +248,26 @@ func _run_tests() -> void:
 	# A created loose pickup remains instantiated and perceivable when its
 	# original streamed cell is remembered/deactivated.
 	var lifecycle = LifecycleScript.new()
-	lifecycle.world_context = root
-	lifecycle.perception_index = PerceptionIndexScript.new()
-	lifecycle.terrain_state_callback = Callable(self, "_noop_terrain_state")
+	var lifecycle_world := Node3D.new()
+	root.add_child(lifecycle_world)
+	var lifecycle_perception = PerceptionIndexScript.new()
+	lifecycle.call(
+		"configure",
+		lifecycle_world,
+		FakeEnvironmentDataCache.new(),
+		state_store,
+		lifecycle_perception,
+		{},
+		481516,
+		Callable(self, "_noop_terrain_state"),
+		Callable(self, "_flat_height"),
+		Callable(),
+		Callable(),
+		Callable(),
+		Callable(),
+		Callable(self, "_noop_clear_vision_references"),
+		Callable()
+	)
 	lifecycle.cell_object_nodes["0,0"] = []
 	var persistent_pickup := Node3D.new()
 	persistent_pickup.set_meta("discovery_instance_id", "persistent_pickup_test")
@@ -250,7 +278,7 @@ func _run_tests() -> void:
 	lifecycle.call("track_dynamic_pickup", persistent_pickup)
 	lifecycle.call("remember_hex", Vector2i.ZERO)
 	_check(is_instance_valid(persistent_pickup) and persistent_pickup.is_inside_tree(), "a created pickup survives deactivation of its original hex")
-	_check(lifecycle.perception_index.call("get_objects_near", Vector3.ZERO, 2.0).has(persistent_pickup), "a persistent pickup remains available to Meeple perception after hex deactivation")
+	_check(lifecycle_perception.call("get_objects_near", Vector3.ZERO, 2.0).has(persistent_pickup), "a persistent pickup remains available to Meeple perception after hex deactivation")
 
 	if failures.is_empty():
 		print("BERRY BUSH INTEGRATION TESTS PASSED")

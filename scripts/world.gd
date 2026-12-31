@@ -401,11 +401,36 @@ func get_terrain_illumination_sources() -> Array[Dictionary]:
 		var vision_direction: Vector3 = -meeple.global_basis.z
 		vision_direction.y = 0.0
 		sources.append({
+			"source_type": "vision",
 			"position": meeple.global_position,
 			"node": meeple,
 			"direction": vision_direction,
 			"range": float(vision.get("vision_range")),
 			"angle_degrees": float(vision.get("vision_angle_degrees"))
+		})
+	for fire in get_tree().get_nodes_in_group("campfire"):
+		if not fire is Node3D or not is_instance_valid(fire):
+			continue
+		var fire_visual := fire.find_child("CampfireVisual", true, false)
+		if fire_visual == null or not bool(fire_visual.get("lit")):
+			continue
+		sources.append({
+			"source_type": "local_light",
+			"position": (fire_visual as Node3D).global_position + Vector3(0.0, 0.45, 0.0),
+			"range": 10.0,
+			"energy": 1.6,
+			"color": Color(1.0, 0.55, 0.2)
+		})
+	for torch in get_tree().get_nodes_in_group("torch_light_source"):
+		if not torch is Node3D or not is_instance_valid(torch):
+			continue
+		var flame_offset: Vector3 = torch.get_meta("torch_flame_local_position", Vector3(0.0, 0.62, 0.0))
+		sources.append({
+			"source_type": "local_light",
+			"position": (torch as Node3D).global_transform * flame_offset,
+			"range": 3.0,
+			"energy": 1.3,
+			"color": Color(1.0, 0.55, 0.2)
 		})
 	return sources
 

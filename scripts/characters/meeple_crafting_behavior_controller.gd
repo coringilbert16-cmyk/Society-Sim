@@ -184,6 +184,18 @@ func recipe_output_available(recipe_id: String) -> bool:
 	return recipe != null and _output_already_exists(recipe, _get_individual_inventory())
 
 
+func can_pursue_recipe_for_objective(recipe_id: String) -> bool:
+	if recipe_id.is_empty() or _is_busy():
+		return false
+	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	var action := str(plan.get("action", "wait"))
+	if action in ["craft", "complete"]:
+		return true
+	if action == "gather":
+		return has_material_source(str(plan.get("material_id", "")))
+	return false
+
+
 func pursue_recipe_for_objective(recipe_id: String) -> bool:
 	if recipe_id.is_empty() or _is_busy():
 		return false

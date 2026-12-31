@@ -68,6 +68,12 @@ func _reconcile_communities() -> void:
 		var record: Dictionary = communities.get(community_id, {})
 		if record.is_empty():
 			record = _create_community_record(community_id, member_ids)
+			# Rehydrate collective progress from any member profile that persisted it.
+			for member in cluster:
+				var saved_profile := member.get("character_profile") as CharacterProfile
+				if saved_profile != null and saved_profile.community_id == community_id and not saved_profile.community_goals.is_empty():
+					record["collective_goals"] = _copy_goals(saved_profile.community_goals)
+					break
 		record["member_ids"] = Array(member_ids)
 		record["last_updated_unix"] = int(Time.get_unix_time_from_system())
 		_update_collective_goals(record, member_ids)

@@ -76,7 +76,7 @@ func _create_shared_material() -> void:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode cull_disabled;
+render_mode unshaded, cull_disabled;
 varying vec3 world_position;
 varying vec4 vertex_tint;
 varying vec3 world_normal;
@@ -89,6 +89,9 @@ uniform int meeple_count = 0;
 uniform vec4 meeple_vision[100];
 uniform vec4 meeple_positions[100];
 uniform int local_light_count = 0;
+uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
+uniform float sun_energy = 0.0;
+uniform float ambient_energy = 0.7;
 uniform vec4 local_light_positions[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -121,7 +124,7 @@ void fragment() {
 			}
 		}
 	}
-	vec3 local_light = vec3(0.0);
+	float local_light_energy = 0.0;
 	for (int i = 0; i < 100; i++) {
 		if (i >= local_light_count) {
 			break;
@@ -131,6 +134,7 @@ void fragment() {
 		float distance_to_light = distance(world_position, light_position);
 		float normalized_distance = clamp(distance_to_light / light_radius, 0.0, 1.0);
 		float falloff = 1.0 - smoothstep(0.0, 1.0, normalized_distance);
+		local_light_energy += falloff * 0.8;
 		inside_local_light = inside_local_light || falloff > 0.001;
 	}
 	vec3 blend_weights = pow(abs(normalize(world_normal)), vec3(4.0));
@@ -161,7 +165,9 @@ void fragment() {
 	// terrain must receive the same ambient/directional illumination as other
 	// world surfaces rather than being permanently multiplied by its alpha.
 	vec3 terrain_color = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12);
-	ALBEDO = vision_outline ? vec3(1.0) : terrain_color;
+	float direct_sun = max(dot(normalize(world_normal), normalize(sun_direction)), 0.0) * sun_energy;
+	float illumination = max(0.08, ambient_energy + direct_sun + local_light_energy);
+	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * illumination;
 	ROUGHNESS = 1.0;
 }
 
@@ -173,6 +179,9 @@ void fragment() {
 	terrain_material.set_shader_parameter("rock_texture", rock_texture)
 	terrain_material.set_shader_parameter("snow_texture", snow_texture)
 	terrain_material.set_shader_parameter("texture_scale", 1.0)
+	terrain_material.set_shader_parameter("ambient_energy", 0.7)
+	terrain_material.set_shader_parameter("sun_energy", 0.0)
+	terrain_material.set_shader_parameter("sun_direction", Vector3.UP)
 
 
 ## Called only by the world's Meeple-driven discovery state machine.
@@ -267,10 +276,16 @@ func _update_illumination() -> void:
 	var sources: Array = illumination_source.call() if illumination_source.is_valid() else []
 	var meeple_count := 0
 	var local_light_count := 0
+	var ambient_energy := 0.7
+	var sun_energy := 0.0
+	var sun_direction := Vector3.UP
 	for source_variant in sources:
 		var source: Dictionary = source_variant
 		var source_type := str(source.get("source_type", "vision"))
 		if source_type == "ambient":
+			ambient_energy = clampf(float(source.get("energy", 0.7)), 0.08, 1.5)
+			sun_energy = clampf(float(source.get("sun_energy", 0.0)), 0.0, 1.5)
+			sun_direction = source.get("sun_direction", Vector3.UP)
 			continue
 		var source_position: Vector3 = source.get("position", Vector3.ZERO)
 		if source_type == "local_light":
@@ -296,6 +311,9 @@ func _update_illumination() -> void:
 	terrain_material.set_shader_parameter("meeple_positions", meeple_positions)
 	terrain_material.set_shader_parameter("local_light_count", local_light_count)
 	terrain_material.set_shader_parameter("local_light_positions", light_positions)
+	terrain_material.set_shader_parameter("ambient_energy", ambient_energy)
+	terrain_material.set_shader_parameter("sun_energy", sun_energy)
+	terrain_material.set_shader_parameter("sun_direction", sun_direction)
 
 
 func _lod_step(distance_metres: float) -> int:

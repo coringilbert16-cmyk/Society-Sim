@@ -1,6 +1,17 @@
 extends SceneTree
 
 
+class FakeThermalWorld extends Node:
+	var temperature_c := 0.0
+	var heat_sources: Array[Dictionary] = []
+
+	func get_ambient_temperature_c() -> float:
+		return temperature_c
+
+	func get_thermal_heat_sources() -> Array[Dictionary]:
+		return heat_sources
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -46,6 +57,30 @@ func _run() -> void:
 	var hot_ambient_temperature := float(thermal_controller.call("get_local_temperature_c", 35.0, Vector3.ZERO, fire_sources))
 	_check(is_equal_approx(hot_ambient_temperature, 35.0), "fire warmth does not mask dangerous ambient heat", failures)
 	thermal_controller.free()
+
+	var thermal_world := FakeThermalWorld.new()
+	thermal_world.heat_sources = [{"position": Vector3.ZERO, "range": 10.0, "heat_output_c": 36.0}]
+	root.add_child(thermal_world)
+	var thermal_meeple := Node3D.new()
+	root.add_child(thermal_meeple)
+	var thermal_state: CharacterState = load("res://scripts/characters/character_state.gd").new()
+	var thermal_profile: CharacterProfile = load("res://scripts/characters/character_profile.gd").new()
+	var live_controller: Node = load("res://scripts/characters/meeple_thermal_controller.gd").new()
+	thermal_meeple.add_child(live_controller)
+	live_controller.call("configure", thermal_world, thermal_state, thermal_profile)
+	live_controller.call("_process", 10.0)
+	_check(is_equal_approx(thermal_state.local_temperature_c, 24.0), "the live Meeple thermal controller uses nearby campfire warmth", failures)
+	_check(is_equal_approx(thermal_state.cold_stress, 0.0) and is_equal_approx(thermal_state.heat_stress, 0.0), "a Meeple warmed by a fire neither accumulates cold nor heat stress", failures)
+	_check(is_equal_approx(thermal_state.health, 100.0), "safe fire warmth causes no health damage", failures)
+	thermal_meeple.position = Vector3(10.0, 0.0, 0.0)
+	live_controller.call("_process", 10.0)
+	_check(is_equal_approx(thermal_state.local_temperature_c, 0.0) and float(thermal_state.cold_stress) > 0.0, "a Meeple outside the fire radius receives no warmth and remains exposed to ambient cold", failures)
+	thermal_world.temperature_c = 35.0
+	thermal_meeple.position = Vector3.ZERO
+	live_controller.call("_process", 10.0)
+	_check(float(thermal_state.heat_stress) > 0.0, "ambient extreme heat still causes heat stress even beside a fire", failures)
+	thermal_meeple.queue_free()
+	thermal_world.queue_free()
 
 	var handheld_source := FileAccess.get_file_as_string("res://scripts/characters/meeple_handheld_item_controller.gd")
 	_check(handheld_source.contains("add_to_group(\"torch_light_source\")") and handheld_source.contains("light.omni_range = 3.0"), "carried torches register a three-metre flame light with the world", failures)

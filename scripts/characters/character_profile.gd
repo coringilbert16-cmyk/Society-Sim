@@ -29,6 +29,9 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
 
+## Runtime equipment state. Inventory ownership alone never grants item effects.
+var equipped_item_ids: Array[String] = []
+
 ## Presentation metadata for portable crafted items, keyed by inventory item ID.
 ## Quantity remains in inventory; this stores model/configuration data only.
 @export var inventory_item_metadata: Dictionary = {}
@@ -70,6 +73,20 @@ func get_constitution() -> int:
 ## Returns maximum natural movement pace in metres per second.
 func get_speed() -> float:
 	return float(innate_traits.get("speed", DEFAULT_SPEED_METRES_PER_SECOND))
+
+
+func is_item_equipped(item_id: String) -> bool:
+	return equipped_item_ids.has(item_id)
+
+
+func set_item_equipped(item_id: String, equipped: bool) -> void:
+	if item_id.is_empty():
+		return
+	if equipped:
+		if not equipped_item_ids.has(item_id):
+			equipped_item_ids.append(item_id)
+	else:
+		equipped_item_ids.erase(item_id)
 
 
 func add_experience_record(experience: CharacterExperience) -> bool:

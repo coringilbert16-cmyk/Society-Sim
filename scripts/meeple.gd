@@ -39,6 +39,7 @@ var decision_controller: Node
 var thermal_controller: Node
 var language_controller: Node
 var is_pursuing_need := false
+var is_pursuing_objective := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
@@ -135,7 +136,7 @@ func _process(delta: float) -> void:
 			decision_controller.call("update", delta)
 		var pursuing_material := crafting_behavior_controller != null and bool(crafting_behavior_controller.get("pursuing_material"))
 		wander_clock -= delta
-		if not pursuing_material and not is_pursuing_need and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
+		if not pursuing_material and not is_pursuing_need and not is_pursuing_objective and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)

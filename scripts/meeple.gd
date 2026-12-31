@@ -156,6 +156,11 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		resting_by_fire,
 		sleeping
 	)
+	if sleeping and character_state.sleep_requirement_satisfied:
+		stop_sleeping()
+	elif not sleeping and character_state.fatigue >= 100.0:
+		# Exhaustion overrides every activity: collapse and sleep in place.
+		start_sleeping()
 	if character_profile != null:
 		character_profile.set_meta("fatigue_performance_multiplier", get_fatigue_performance_multiplier())
 
@@ -163,9 +168,13 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 ## Explicit sleep-state API. Sleep is currently a simple high-recovery state;
 ## schedules, quality, and interruptions are intentionally deferred.
 func start_sleeping() -> void:
+	if sleeping:
+		return
 	sleeping = true
 	resting_by_fire = false
 	stop_moving()
+	if action_animation_controller != null:
+		action_animation_controller.call("play", "sleep_side")
 	_record_activity("Sleeping")
 
 
@@ -173,6 +182,10 @@ func stop_sleeping() -> void:
 	if not sleeping:
 		return
 	sleeping = false
+	if character_state != null:
+		character_state.begin_new_waking_period()
+	if action_animation_controller != null:
+		action_animation_controller.call("play", "rest")
 	_record_activity("Woke up")
 	resume_moving()
 

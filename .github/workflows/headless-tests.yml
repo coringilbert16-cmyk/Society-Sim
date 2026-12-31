@@ -64,6 +64,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/dynamic_goal_development_test.gd
       - name: Run unified goal record migration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/unified_goal_record_test.gd
+      - name: Run community goal ownership tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/community_goal_ownership_test.gd
       - name: Run world object tag catalog tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_object_tag_catalog_test.gd
       - name: Run Meeple language tests

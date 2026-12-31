@@ -39,7 +39,8 @@ func _run() -> void:
 	var basic_rest := StateScript.new()
 	basic_rest.fatigue = 20.0
 	basic_rest.advance_fatigue(10.0, "running", 50, true)
-	_check(is_equal_approx(basic_rest.fatigue, 18.5), "basic resting reduces fatigue and replaces activity accumulation", failures)
+	var expected_basic_rest_fatigue := 20.0 - 0.15 * StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 20.0) * 10.0
+	_check(is_equal_approx(basic_rest.fatigue, expected_basic_rest_fatigue), "basic resting reduces fatigue using the neutral-trait, current-fatigue recovery rate and replaces activity accumulation", failures)
 
 	_check(is_equal_approx(StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), 1.0), "neutral physical traits and midrange fatigue preserve baseline recovery", failures)
 	_check(StateScript.get_fatigue_recovery_multiplier(100, 50, 50, 50) > StateScript.get_fatigue_recovery_multiplier(50, 50, 50, 50), "high Endurance improves recovery through the reciprocal shared exertion curve", failures)

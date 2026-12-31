@@ -327,28 +327,29 @@ func _update_wildlife_illumination(sources: Array) -> void:
 		var mob_root := mob_variant as Node3D
 		if mob_root == null or not is_instance_valid(mob_root):
 			continue
-		var illuminated := false
-		for source_variant in sources:
-			var source: Dictionary = source_variant
-			var source_position: Vector3 = source.get("position", Vector3.ZERO)
-			var offset := Vector2(mob_root.global_position.x - source_position.x, mob_root.global_position.z - source_position.z)
-			var distance_to_meeple := offset.length()
-			if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
-				illuminated = true
-				break
-			var vision_range := maxf(0.0, float(source.get("range", 0.0)))
-			if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
-				var direction: Vector3 = source.get("direction", Vector3.FORWARD)
-				var facing := Vector2(direction.x, direction.z)
-				if facing.length_squared() < 0.0001:
-					facing = Vector2(0.0, -1.0)
-				else:
-					facing = facing.normalized()
-				var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-				if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
-					illuminated = true
-					break
-		mob_root.visible = illuminated
+		mob_root.visible = _is_position_illuminated(mob_root.global_position, sources)
+
+
+static func _is_position_illuminated(position: Vector3, sources: Array) -> bool:
+	for source_variant in sources:
+		var source: Dictionary = source_variant
+		var source_position: Vector3 = source.get("position", Vector3.ZERO)
+		var offset := Vector2(position.x - source_position.x, position.z - source_position.z)
+		var distance_to_meeple := offset.length()
+		if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
+			return true
+		var vision_range := maxf(0.0, float(source.get("range", 0.0)))
+		if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
+			var direction: Vector3 = source.get("direction", Vector3.FORWARD)
+			var facing := Vector2(direction.x, direction.z)
+			if facing.length_squared() < 0.0001:
+				facing = Vector2(0.0, -1.0)
+			else:
+				facing = facing.normalized()
+			var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
+			if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
+				return true
+	return false
 
 
 func _lod_step(distance_metres: float) -> int:

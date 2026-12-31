@@ -1,5 +1,7 @@
 extends Node
-## Primitive shared conceptual language. This is a small semantic layer, not
+## Primitive shared conceptual language.
+const SocialDevelopmentScript = preload("res://scripts/characters/social_development.gd")
+ This is a small semantic layer, not
 ## free-form dialogue, grammar, or a replacement for practical knowledge.
 
 const SHARED_VOCABULARY := {
@@ -111,14 +113,8 @@ func communicate_concept(concept_id: String, recipient_profile: CharacterProfile
 		return false
 	if recipient_profile == character_profile:
 		return false
-	_record_communication(character_profile, recipient_profile, concept_id)
-	_record_communication(recipient_profile, character_profile, concept_id)
+	SocialDevelopmentScript.record_communication(character_profile, recipient_profile, concept_id)
+	var community_manager: Node = meeple.get_parent().get_node_or_null("CommunityManager") if meeple.get_parent() != null else null
+	if community_manager != null:
+		community_manager.call("record_communication_contribution", character_profile, recipient_profile, concept_id)
 	return true
-
-
-func _record_communication(profile: CharacterProfile, other: CharacterProfile, concept_id: String) -> void:
-	var relationship: Dictionary = profile.relationships.get(other.character_id, {})
-	relationship["communication_count"] = int(relationship.get("communication_count", 0)) + 1
-	relationship["last_communicated_concept"] = concept_id
-	relationship["last_communication_unix"] = int(Time.get_unix_time_from_system())
-	profile.relationships[other.character_id] = relationship

@@ -71,7 +71,7 @@ func generate_candidates() -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	if state.waking_hours_since_sleep >= 16.0:
 		candidates.append(_need_candidate(
-			"sleep", maxf(state.fatigue, state.waking_hours_since_sleep), {"action": "sleep"}
+			"sleep", maxf(80.0, state.fatigue), {"action": "sleep"}
 		))
 	elif state.fatigue >= REST_START_THRESHOLD:
 		candidates.append(_need_candidate(

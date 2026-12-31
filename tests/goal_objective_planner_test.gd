@@ -52,6 +52,32 @@ func _run() -> void:
 	_check(not knowledge_goal.is_empty(), "other aspirational goal templates can be created", failures)
 	_check(Planner.create_goal("not_a_goal").is_empty(), "unknown goal types are rejected", failures)
 
+
+	var live_opportunities: Array[Dictionary] = [
+		{"category":"observation","target_id":"tree_17","title":"Study an unfamiliar tree"},
+		{"category":"socializing","target_id":"meeple_2"},
+		{"category":"gathering","target_id":"personal:gathering"}
+	]
+	var situation_goal := Planner.refresh_situation_objectives(goal, live_opportunities)
+	var situation_objectives: Array = situation_goal.get("objectives", [])
+	_check(situation_objectives.size() == 2, "only actionable current opportunities become objectives", failures)
+	var observation_id := "situation_" + str(abs(("observation:tree_17").hash()))
+	var observation := {}
+	for objective in situation_objectives:
+		if str(objective.get("id", "")) == observation_id:
+			observation = objective
+	_check(str(observation.get("kind", "")) == "observe", "object opportunity becomes a concrete observation objective", failures)
+	situation_goal = Planner.begin_objective(situation_goal, observation_id)
+	var refreshed := Planner.refresh_situation_objectives(situation_goal, [])
+	var retained := false
+	for objective in refreshed.get("objectives", []):
+		if str(objective.get("id", "")) == observation_id and str(objective.get("status", "")) == Planner.STATUS_ACTIVE:
+			retained = true
+	_check(retained, "interrupted active objective persists when its target leaves perception", failures)
+	var completed_situation := Planner.complete_objective(refreshed, observation_id, "planner_test")
+	completed_situation = Planner.refresh_situation_objectives(completed_situation, [])
+	_check(completed_situation.get("objectives", []).size() == 1 and str(completed_situation.get("objectives", [])[0].get("status", "")) == Planner.STATUS_COMPLETED, "completed objective history persists across situation refreshes", failures)
+
 	var profile = Profile.new()
 	profile.character_id = "planner_test"
 	profile.set_innate_drives({"comfort":90,"security":10,"curiosity":75,"mastery":30})

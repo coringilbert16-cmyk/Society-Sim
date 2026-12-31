@@ -137,7 +137,7 @@ void fragment() {
 			}
 		}
 	}
-	float local_light = 0.0;
+	vec3 local_light = vec3(0.0);
 	for (int i = 0; i < 100; i++) {
 		if (i >= local_light_count) {
 			break;
@@ -147,7 +147,7 @@ void fragment() {
 		float distance_to_light = distance(world_position, light_position);
 		float normalized_distance = clamp(distance_to_light / light_radius, 0.0, 1.0);
 		float falloff = 1.0 - smoothstep(0.0, 1.0, normalized_distance);
-		local_light += local_light_colors[i].a * falloff;
+		local_light += local_light_colors[i].rgb * local_light_colors[i].a * falloff;
 	}
 	vec3 blend_weights = pow(abs(normalize(world_normal)), vec3(4.0));
 	blend_weights /= max(dot(blend_weights, vec3(1.0)), 0.0001);
@@ -175,7 +175,7 @@ void fragment() {
 	}
 	float discovery_visibility = (inside_vision || inside_meeple_light) ? 1.0 : vertex_tint.a;
 	vec3 terrain_color = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12);
-	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * (brightness + local_light) * discovery_visibility;
+	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * (vec3(brightness) + local_light) * discovery_visibility;
 	ROUGHNESS = 1.0;
 }
 """

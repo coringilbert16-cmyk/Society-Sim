@@ -222,6 +222,9 @@ func _update_active_objective() -> void:
 func _update_rest(delta: float) -> void:
 	# The pad can be unrolled wherever the Meeple rests; it does not require a lean-to.
 	var rest_multiplier := SLEEPING_PAD_RECOVERY_MULTIPLIER if int(profile.inventory.get("sleeping_pad", 0)) > 0 else 1.0
+	if world.has_method("get_shelter_protection_factor"):
+		var shelter_factor := clampf(float(world.call("get_shelter_protection_factor", meeple.global_position)), 0.0, 1.0)
+		rest_multiplier *= 1.0 + 0.25 * shelter_factor
 	state.fatigue = maxf(0.0, state.fatigue - REST_RECOVERY_PER_SECOND * rest_multiplier * delta)
 	if state.fatigue > REST_FINISH_THRESHOLD:
 		return

@@ -13,6 +13,8 @@ const WARMTH_SEEK_EXPOSURE_THRESHOLD := 25.0
 const FIRE_INTERACTION_DISTANCE := 4.5
 const CRITICAL_NEED_THRESHOLD := 80.0
 const INTEREST_DECAY_INTERVAL_SECONDS := 60.0
+const GOAL_REFRESH_INTERVAL_SECONDS := 15.0
+const GOAL_INTERACTION_DISTANCE := 1.5
 
 var meeple: Node3D
 var world: Node3D
@@ -22,6 +24,7 @@ var state: CharacterState
 var decision_clock := 0.0
 var decision_interval_seconds := 2.0
 var interest_decay_clock := INTEREST_DECAY_INTERVAL_SECONDS
+var goal_refresh_clock := 0.0
 var active_objective: Dictionary = {}
 var failed_food_targets: Dictionary = {}
 var resting := false
@@ -66,6 +69,10 @@ func update(delta: float) -> void:
 	if decision_clock > 0.0:
 		return
 	decision_clock = decision_interval_seconds
+	goal_refresh_clock -= decision_interval_seconds
+	if goal_refresh_clock <= 0.0:
+		goal_refresh_clock = GOAL_REFRESH_INTERVAL_SECONDS
+		_refresh_dynamic_goals()
 	var candidates := generate_candidates()
 	var selected := select_candidate(candidates)
 	if selected.is_empty():
@@ -98,6 +105,10 @@ func generate_candidates() -> Array[Dictionary]:
 			candidates.append(_need_candidate(
 				"eat", state.hunger, {"action": "eat", "target": food}
 			))
+	# Personal ambitions are always lower priority than routine and critical needs.
+	var goal_candidate := _get_best_goal_candidate()
+	if not goal_candidate.is_empty():
+		candidates.append(goal_candidate)
 	return candidates
 
 
@@ -257,6 +268,25 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_target", target.global_position)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Seeking warmth at a fire")
+		"pursue_goal":
+			var target_value: Variant = objective.get("target")
+			if not is_instance_valid(target_value):
+				return
+			var target := target_value as Node3D
+			if target == null:
+				return
+			active_objective = {
+				"id": str(candidate.get("id", "")),
+				"action": "pursue_goal",
+				"target": target,
+				"goal_id": str(objective.get("goal_id", "")),
+				"target_id": str(objective.get("target_id", ""))
+			}
+			meeple.set("is_pursuing_need", false)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", target.global_position)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Pursuing a personal goal")
 		"craft_fire":
 			var result: Dictionary = meeple.call("request_crafting_job", "primitive_campfire")
 			if bool(result.get("success", false)):
@@ -290,6 +320,29 @@ func _update_active_objective() -> void:
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", fire.global_position)
 		meeple.set("wander_clock", decision_interval_seconds + 0.5)
+		return
+	if active_action == "pursue_goal":
+		var goal_target_value: Variant = active_objective.get("target")
+		if not is_instance_valid(goal_target_value):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var goal_target := goal_target_value as Node3D
+		if goal_target == null or goal_target.is_queued_for_deletion():
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		if meeple.global_position.distance_to(goal_target.global_position) > GOAL_INTERACTION_DISTANCE:
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", goal_target.global_position)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			return
+		var goal_id := str(active_objective.get("goal_id", ""))
+		if not goal_id.is_empty():
+			profile.advance_long_term_goal(goal_id, 5.0)
+		meeple.call("_record_activity", "Exploring a personal goal opportunity")
+		_clear_objective()
+		meeple.call("resume_moving")
 		return
 	if active_action != "eat":
 		return
@@ -348,6 +401,66 @@ func _update_rest(_delta: float) -> void:
 	meeple.call("_record_activity", "Finished resting")
 	meeple.call("resume_moving")
 
+
+
+
+## Refresh personal ambitions from currently visible, explicitly classified opportunities.
+## World objects opt in through goal_category metadata; ordinary perception remains unchanged.
+func _refresh_dynamic_goals() -> void:
+	if profile == null or vision == null:
+		return
+	var opportunities: Array[Dictionary] = []
+	for object in vision.call("get_visible_objects"):
+		if not is_instance_valid(object) or object.is_queued_for_deletion():
+			continue
+		var category := str(object.get_meta("goal_category", object.get_meta("interest_category", ""))).strip_edges()
+		if category.is_empty():
+			continue
+		var target_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+		opportunities.append({
+			"category": category,
+			"target_id": target_id,
+			"value": float(object.get_meta("goal_value", 50.0)),
+			"goal_type": str(object.get_meta("goal_type", "")),
+			"requirements": object.get_meta("goal_requirements", []),
+			"persistence": float(object.get_meta("goal_persistence", 50.0))
+		})
+	profile.refresh_long_term_goals(opportunities)
+
+
+func _get_best_goal_candidate() -> Dictionary:
+	if profile == null or vision == null:
+		return {}
+	var best: Dictionary = {}
+	var best_score := -1.0
+	var visible_by_id: Dictionary = {}
+	for object in vision.call("get_visible_objects"):
+		if not is_instance_valid(object) or object.is_queued_for_deletion():
+			continue
+		visible_by_id[str(object.get_meta("discovery_instance_id", object.get_instance_id()))] = object
+	for goal in profile.long_term_goals:
+		if str(goal.get("status", "")) != "active":
+			continue
+		var target_id := str(goal.get("target", ""))
+		if not visible_by_id.has(target_id):
+			continue
+		var score := float(goal.get("priority", 0.0))
+		if score > best_score:
+			best_score = score
+			best = {
+				"id": "goal_" + str(goal.get("id", "")),
+				"kind": "long_term_goal",
+				"tier": 0,
+				"score": score,
+				"feasible": true,
+				"objective": {
+					"action": "pursue_goal",
+					"target": visible_by_id[target_id],
+					"goal_id": str(goal.get("id", "")),
+					"target_id": target_id
+				}
+			}
+	return best
 
 func _clear_objective() -> void:
 	active_objective.clear()

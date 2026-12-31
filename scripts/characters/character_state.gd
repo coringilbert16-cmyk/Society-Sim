@@ -96,7 +96,8 @@ func advance_fatigue(
 	endurance: int = 50,
 	is_resting: bool = false,
 	near_fire: bool = false,
-	is_sleeping: bool = false
+	is_sleeping: bool = false,
+	sleep_quality_multiplier: float = 1.0
 ) -> void:
 	if delta <= 0.0:
 		return
@@ -113,7 +114,7 @@ func advance_fatigue(
 		if near_fire:
 			recovery_rate *= FATIGUE_FIRE_RECOVERY_MULTIPLIER
 		if is_sleeping:
-			recovery_rate *= FATIGUE_SLEEP_RECOVERY_MULTIPLIER
+			recovery_rate *= FATIGUE_SLEEP_RECOVERY_MULTIPLIER * clampf(sleep_quality_multiplier, 0.0, 1.0)
 		fatigue = maxf(get_sleep_deprivation_fatigue_floor(), fatigue - recovery_rate * delta)
 		return
 	var activity_multiplier := get_activity_fatigue_multiplier(activity)

@@ -197,7 +197,7 @@ func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3
 			existing, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
 		)
 		if not normalized.is_empty():
-			merged[GoalRecordScript.identity_key(normalized)] = normalized
+			_merge_canonical_goal(merged, normalized)
 	for member in members:
 		var member_profile := member.get("character_profile") as CharacterProfile
 		if member_profile == null:
@@ -213,7 +213,7 @@ func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3
 				stored_goal, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
 			)
 			if not normalized.is_empty():
-				merged[GoalRecordScript.identity_key(normalized)] = normalized
+				_merge_canonical_goal(merged, normalized)
 		for legacy_goal in member_profile.community_goals:
 			var normalized := GoalRecordScript.normalize_goal(
 				legacy_goal, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
@@ -221,7 +221,7 @@ func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3
 			if not normalized.is_empty():
 				var identity := GoalRecordScript.identity_key(normalized)
 				if not merged.has(identity):
-					merged[identity] = normalized
+					_merge_canonical_goal(merged, normalized)
 	if merged.is_empty():
 		for goal in _create_default_community_goals(community_id, int(Time.get_unix_time_from_system())):
 			merged[GoalRecordScript.identity_key(goal)] = goal
@@ -229,6 +229,32 @@ func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3
 	for goal in merged.values():
 		result.append((goal as Dictionary).duplicate(true))
 	return result
+
+
+func _merge_canonical_goal(merged: Dictionary, incoming: Dictionary) -> void:
+	var identity := GoalRecordScript.identity_key(incoming)
+	if identity.is_empty():
+		return
+	if not merged.has(identity):
+		merged[identity] = incoming.duplicate(true)
+		return
+	var existing: Dictionary = (merged[identity] as Dictionary).duplicate(true)
+	existing["priority"] = maxf(float(existing.get("priority", 0.0)), float(incoming.get("priority", 0.0)))
+	existing["progress"] = maxf(float(existing.get("progress", 0.0)), float(incoming.get("progress", 0.0)))
+	existing["updated_at_unix"] = maxi(int(existing.get("updated_at_unix", 0)), int(incoming.get("updated_at_unix", 0)))
+	if str(incoming.get("status", "")) == "completed":
+		existing["status"] = "completed"
+	var contributions: Dictionary = existing.get("contributions", {}).duplicate(true)
+	for contributor_id in incoming.get("contributions", {}):
+		contributions[contributor_id] = maxf(
+			float(contributions.get(contributor_id, 0.0)),
+			float(incoming.contributions.get(contributor_id, 0.0))
+		)
+	existing["contributions"] = contributions
+	for field in incoming:
+		if not existing.has(field) or existing[field] == null or existing[field] == "":
+			existing[field] = incoming[field]
+	merged[identity] = existing
 
 
 func _create_default_community_goals(community_id: String, now: int) -> Array[Dictionary]:

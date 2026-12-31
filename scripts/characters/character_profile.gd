@@ -5,6 +5,7 @@ extends Resource
 ## Temporary needs, emotions, health conditions, and injuries belong in CharacterState.
 
 const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
+const InterestDevelopmentScript = preload("res://scripts/characters/interest_development.gd")
 
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
@@ -17,6 +18,8 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 ## Stable, individually generated motivational tendencies; distinct from personality traits.
 @export var innate_drives: Dictionary = {}
 @export var developed_abilities: Array[DevelopedAbility] = []
+## Persistent activity preferences learned from experience; not skill ratings.
+@export var acquired_interests: Dictionary = {}
 @export var experience_records: Array[CharacterExperience] = []
 @export var knowledge: Dictionary = {}
 
@@ -160,7 +163,36 @@ func add_experience_record(experience: CharacterExperience) -> bool:
 	if experience.recorded_at_unix <= 0:
 		experience.recorded_at_unix = int(Time.get_unix_time_from_system())
 	experience_records.append(experience)
+	acquired_interests = InterestDevelopmentScript.apply_experience(acquired_interests, experience, innate_traits)
 	return true
+
+
+
+func get_interest_strength(category: String) -> float:
+	var normalized := InterestDevelopmentScript.normalize_category(category)
+	var entry: Dictionary = acquired_interests.get(normalized, {})
+	return clampf(float(entry.get("strength", 0.0)), 0.0, 100.0)
+
+
+func get_interest_experience_count(category: String) -> int:
+	var normalized := InterestDevelopmentScript.normalize_category(category)
+	var entry: Dictionary = acquired_interests.get(normalized, {})
+	return int(entry.get("experience_count", 0))
+
+
+func get_interest_failure_count(category: String) -> int:
+	var normalized := InterestDevelopmentScript.normalize_category(category)
+	var entry: Dictionary = acquired_interests.get(normalized, {})
+	return int(entry.get("failed_experiences", 0))
+
+
+## Allows a periodic motivation update to apply time-based fading even when
+## no new experience is recorded. Stored state remains part of the profile.
+func decay_acquired_interests(now_unix: int = 0) -> void:
+	var now := now_unix if now_unix > 0 else int(Time.get_unix_time_from_system())
+	var marker := CharacterExperience.new()
+	marker.recorded_at_unix = now
+	acquired_interests = InterestDevelopmentScript.apply_experience(acquired_interests, marker, innate_traits)
 
 
 func has_experience_record(experience_id: String) -> bool:

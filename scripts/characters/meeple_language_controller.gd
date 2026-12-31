@@ -45,7 +45,7 @@ static func get_shared_vocabulary() -> Dictionary:
 
 
 static func understands(profile: CharacterProfile, concept_id: String) -> bool:
-	return profile != null and bool(profile.language_concepts.get(concept_id, false))
+	return profile != null and profile.language_concepts.has(concept_id) and profile.language_concepts[concept_id] == true
 
 
 func setup(meeple_node: Node3D, profile: CharacterProfile) -> void:

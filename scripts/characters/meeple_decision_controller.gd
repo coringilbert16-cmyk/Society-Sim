@@ -1,5 +1,7 @@
 extends Node
 ## Individual decision loop for immediate needs and feasible environmental goals.
+
+const SocialDevelopmentScript = preload("res://scripts/characters/social_development.gd")
 ## Candidate generation is separate from selection; execution uses existing APIs.
 
 const MIN_DECISION_INTERVAL_SECONDS := 1.5
@@ -486,6 +488,8 @@ func _get_best_goal_candidate() -> Dictionary:
 		if not visible_by_id.has(target_id):
 			continue
 		var score := float(goal.get("priority", 0.0))
+		if str(goal.get("category", "")) == "socializing":
+			score += SocialDevelopmentScript.get_relationship_score(profile, target_id) * 0.25
 		if score > best_score:
 			best_score = score
 			best = {

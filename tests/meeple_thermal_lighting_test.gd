@@ -92,7 +92,16 @@ func _run() -> void:
 	thermal_meeple.queue_free()
 	thermal_world.queue_free()
 
+	var profile_source: String = load("res://scripts/characters/character_profile.gd").get_source_code()
+	_check(profile_source.contains("fire_provides_heat") and profile_source.contains("fire_provides_light"), "all Meeples start with innate knowledge that fire provides heat and light", failures)
 	var handheld_source := FileAccess.get_file_as_string("res://scripts/characters/meeple_handheld_item_controller.gd")
+	_check(handheld_source.contains("func should_hold_torch") and handheld_source.contains("TORCH_EQUIP_DAYLIGHT_THRESHOLD") and handheld_source.contains("TORCH_STOW_DAYLIGHT_THRESHOLD"), "torch behavior uses separate dusk-equip and dawn-stow thresholds", failures)
+	var handheld_controller: Node = load("res://scripts/characters/meeple_handheld_item_controller.gd").new()
+	_check(not bool(handheld_controller.call("should_hold_torch", 0.9, false)), "bright daylight does not require carrying a torch", failures)
+	_check(bool(handheld_controller.call("should_hold_torch", 0.54, false)), "Meeples equip a torch before sunset as daylight fades", failures)
+	_check(bool(handheld_controller.call("should_hold_torch", 0.7, true)), "Meeples keep a torch equipped through twilight instead of stowing it early", failures)
+	_check(not bool(handheld_controller.call("should_hold_torch", 0.8, true)), "Meeples stow the torch only after strong daylight returns", failures)
+	handheld_controller.free()
 	_check(handheld_source.contains("add_to_group(\"torch_light_source\")") and handheld_source.contains("light.omni_range = 3.0"), "carried torches register a three-metre flame light with the world", failures)
 
 	if failures.is_empty():

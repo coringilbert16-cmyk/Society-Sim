@@ -41,6 +41,12 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 ## Shared conceptual vocabulary understood from birth; separate from learned facts.
 @export var language_concepts: Dictionary = {}
 
+## Current community affiliation and persistent attachment to each community.
+@export var community_id: String = ""
+@export var community_attachment: Dictionary = {}
+## Mirrored collective objectives for this individual community.
+@export var community_goals: Array[Dictionary] = []
+
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
 

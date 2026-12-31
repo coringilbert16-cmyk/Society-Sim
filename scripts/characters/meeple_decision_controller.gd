@@ -855,15 +855,15 @@ func _get_best_aspirational_objective_candidate() -> Dictionary:
 					if nearest != null:
 						action = {"action":"pursue_planner_social","target":nearest}
 				"observe":
-					var preferred_target_id := str(objective.get("target_id", ""))
+					var observe_target_id := str(objective.get("target_id", ""))
 					for candidate in visible_objects:
 						if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or candidate == meeple:
 							continue
 						var candidate_id := str(candidate.get_meta("discovery_instance_id", candidate.get_instance_id()))
-						if not preferred_target_id.is_empty() and candidate_id != preferred_target_id:
+						if not observe_target_id.is_empty() and candidate_id != observe_target_id:
 							continue
 						action = {"action":"pursue_planner_observe","target":candidate}
-							break
+						break
 			if action.is_empty():
 				continue
 			var score := float(goal.get("priority", 0.0))

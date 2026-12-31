@@ -64,6 +64,13 @@ func _run() -> void:
 	sleep_debt.fatigue = 70.0
 	sleep_debt.advance_fatigue(100.0, "idle", 50, true)
 	_check(is_equal_approx(sleep_debt.fatigue, 54.0), "rest cannot lower fatigue below accumulated sleep-deprivation floor", failures)
+	var sitting_sleep := StateScript.new()
+	var lying_sleep := StateScript.new()
+	sitting_sleep.fatigue = 20.0
+	lying_sleep.fatigue = 20.0
+	sitting_sleep.advance_fatigue(10.0, "idle", 50, true, false, true, 0.6)
+	lying_sleep.advance_fatigue(10.0, "idle", 50, true, false, true, 1.0)
+	_check(sitting_sleep.fatigue > lying_sleep.fatigue, "sitting sleep recovers fatigue less effectively than either lying pose", failures)
 	var sleep_completion := StateScript.new()
 	sleep_completion.required_sleep_hours = 7.0
 	sleep_completion.advance_fatigue(7.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND, "idle", 50, true, false, true)

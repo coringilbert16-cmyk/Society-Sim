@@ -80,6 +80,16 @@ func _run() -> void:
 	six_degree_controller.call("configure", six_degree_world, six_degree_state, profile)
 	six_degree_controller.call("_process", 30.0)
 	_check(six_degree_state.body_temperature_c <= 36.92, "six-degree ambient exposure produces a visible body-temperature drop within one simulated hour", failures)
+	_check(float(six_degree_controller.get("cold_stress")) >= 8.0, "six-degree exposure builds noticeable cold stress within one simulated hour", failures)
+	var mild_cold_controller: Node = ThermalControllerScript.new()
+	var mild_cold_world := FakeTemperatureWorld.new()
+	mild_cold_world.temperature_c = 12.0
+	root.add_child(mild_cold_world)
+	var mild_cold_state: CharacterState = StateScript.new()
+	root.add_child(mild_cold_controller)
+	mild_cold_controller.call("configure", mild_cold_world, mild_cold_state, profile)
+	mild_cold_controller.call("_process", 30.0)
+	_check(float(six_degree_controller.get("cold_stress")) > float(mild_cold_controller.get("cold_stress")), "colder ambient exposure builds stress faster than milder cold over the same interval", failures)
 
 	var hot_world := FakeTemperatureWorld.new()
 	hot_world.temperature_c = 42.0

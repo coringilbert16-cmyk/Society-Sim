@@ -19,6 +19,8 @@ class BreakTestWorld:
 const WorldKnowledgeScript = preload("res://scripts/characters/world_knowledge.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 const ResourcePickupScript = preload("res://scripts/resource_pickup.gd")
+const LifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
+const PerceptionIndexScript = preload("res://scripts/world_perception_index.gd")
 var failures: Array[String] = []
 
 
@@ -36,6 +38,10 @@ func _check(condition: bool, message: String) -> void:
 
 func _flat_height(_x: float, _z: float) -> float:
 	return 0.0
+
+
+func _noop_terrain_state(_cell: Vector2i, _remembered: bool) -> void:
+	pass
 
 
 func _load_bush() -> Node3D:
@@ -227,6 +233,24 @@ func _run_tests() -> void:
 	await process_frame
 	var berry_model_meshes := berry_pickup.find_children("*", "MeshInstance3D", true, false)
 	_check(not berry_model_meshes.is_empty(), "a dropped berry pickup loads the authored berry_pile.glb model")
+
+	# A created loose pickup remains instantiated and perceivable when its
+	# original streamed cell is remembered/deactivated.
+	var lifecycle = LifecycleScript.new()
+	lifecycle.world_context = root
+	lifecycle.perception_index = PerceptionIndexScript.new()
+	lifecycle.terrain_state_callback = Callable(self, "_noop_terrain_state")
+	lifecycle.cell_object_nodes["0,0"] = []
+	var persistent_pickup := Node3D.new()
+	persistent_pickup.set_meta("discovery_instance_id", "persistent_pickup_test")
+	persistent_pickup.set_meta("resource_material_id", "berries")
+	persistent_pickup.add_to_group("perceivable")
+	persistent_pickup.add_to_group("resource_pickup")
+	root.add_child(persistent_pickup)
+	lifecycle.call("track_dynamic_pickup", persistent_pickup)
+	lifecycle.call("remember_hex", Vector2i.ZERO)
+	_check(is_instance_valid(persistent_pickup) and persistent_pickup.is_inside_tree(), "a created pickup survives deactivation of its original hex")
+	_check(lifecycle.perception_index.call("get_objects_near", Vector3.ZERO, 2.0).has(persistent_pickup), "a persistent pickup remains available to Meeple perception after hex deactivation")
 
 	if failures.is_empty():
 		print("BERRY BUSH INTEGRATION TESTS PASSED")

@@ -257,6 +257,7 @@ func attach_item(item_id: String) -> bool:
 	if item_id == "torch":
 		_add_carried_torch_light(model)
 	held_items[item_id] = {"visual": model, "hand": hand}
+	profile.set_item_equipped(item_id, true)
 	_refresh_primary_item()
 	_update_arm_pose()
 	return true
@@ -307,6 +308,8 @@ func detach_item(item_id: String = "") -> void:
 				var visual: Node3D = record.get("visual") as Node3D
 				if visual != null and is_instance_valid(visual):
 					visual.queue_free()
+		for held_id in held_items.keys():
+			profile.set_item_equipped(str(held_id), false)
 		held_items.clear()
 	else:
 		if not held_items.has(item_id):
@@ -319,6 +322,8 @@ func detach_item(item_id: String = "") -> void:
 			if visual != null and is_instance_valid(visual):
 				visual.queue_free()
 		held_items.erase(item_id)
+		if profile != null:
+			profile.set_item_equipped(item_id, false)
 	_refresh_primary_item()
 	_update_arm_pose()
 

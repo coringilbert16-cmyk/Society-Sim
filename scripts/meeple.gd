@@ -300,6 +300,17 @@ func _sync_active_crafting_job() -> bool:
 		var current_job: CraftingJob = manager.call("get_job", active_crafting_job_id) as CraftingJob
 		if current_job != null and current_job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
 			return true
+		if current_job != null and current_job.state == "completed":
+			var completed_registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+			var completed_recipe: CraftingRecipe
+			if completed_registry != null:
+				completed_recipe = completed_registry.call("get_recipe", current_job.recipe_id) as CraftingRecipe
+			var completed_label := completed_recipe.display_name if completed_recipe != null else current_job.recipe_id.replace("_", " ")
+			var crafted_outputs: Array[String] = []
+			if completed_recipe != null and completed_recipe.output != null:
+				crafted_outputs.append(completed_recipe.output.output_id)
+			_record_experience("Crafted " + completed_label, ["crafting"], CharacterExperience.OutcomeType.SUCCESSFUL, crafted_outputs)
+			_record_activity("Completed crafting " + completed_label)
 		active_crafting_job_id = ""
 		set_movement_enabled(true)
 	for job_id in manager.call("get_active_job_ids"):

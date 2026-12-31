@@ -14,7 +14,8 @@ func _ready() -> void:
 	_light = OmniLight3D.new()
 	_light.position = Vector3(0, 0.62, 0)
 	_light.light_color = Color(1.0, 0.55, 0.2)
-	_light.omni_range = 6.0
+	_light.omni_range = 3.0
+	_light.omni_attenuation = 1.0
 	add_child(_light)
 	set_lit(lit)
 

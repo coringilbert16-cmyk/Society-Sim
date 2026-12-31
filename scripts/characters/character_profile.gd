@@ -6,6 +6,7 @@ extends Resource
 
 const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
 const InterestDevelopmentScript = preload("res://scripts/characters/interest_development.gd")
+const GoalDevelopmentScript = preload("res://scripts/characters/goal_development.gd")
 
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
@@ -20,6 +21,8 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 @export var developed_abilities: Array[DevelopedAbility] = []
 ## Persistent activity preferences learned from experience; not skill ratings.
 @export var acquired_interests: Dictionary = {}
+## Persistent long-term objectives; execution remains owned by the decision controller.
+@export var long_term_goals: Array[Dictionary] = []
 @export var experience_records: Array[CharacterExperience] = []
 @export var knowledge: Dictionary = {}
 
@@ -193,6 +196,22 @@ func decay_acquired_interests(now_unix: int = 0) -> void:
 	var marker := CharacterExperience.new()
 	marker.recorded_at_unix = now
 	acquired_interests = InterestDevelopmentScript.apply_experience(acquired_interests, marker, innate_traits)
+
+
+## Re-evaluates long-term ambitions against currently known opportunities.
+## Call periodically or when meaningful world/profile changes occur, not per frame.
+func refresh_long_term_goals(opportunities: Array[Dictionary], now_unix: int = 0) -> void:
+	long_term_goals = GoalDevelopmentScript.refresh_goals(
+		long_term_goals, innate_drives, acquired_interests, opportunities, now_unix
+	)
+
+
+func advance_long_term_goal(goal_id: String, progress_delta: float) -> void:
+	long_term_goals = GoalDevelopmentScript.advance_goal(long_term_goals, goal_id, progress_delta)
+
+
+func abandon_long_term_goal(goal_id: String, now_unix: int = 0) -> void:
+	long_term_goals = GoalDevelopmentScript.abandon_goal(long_term_goals, goal_id, now_unix)
 
 
 func has_experience_record(experience_id: String) -> bool:

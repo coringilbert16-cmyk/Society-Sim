@@ -321,9 +321,10 @@ func _find_material_source(material_id: String) -> Node3D:
 			continue
 		var tagged_resources := WorldObjectTagCatalogScript.get_resources(candidate)
 		var pickup_material := str(candidate.get_meta("resource_material_id", ""))
-		if not tagged_resources.has(material_id) and pickup_material != material_id:
-			continue
-		if not WorldObjectTagCatalogScript.has_capability(candidate, "collect") and not candidate.is_in_group("resource_pickup"):
+		if candidate.has_meta("world_tags"):
+			if not tagged_resources.has(material_id) or not WorldObjectTagCatalogScript.has_capability(candidate, "collect"):
+				continue
+		elif pickup_material != material_id:
 			continue
 		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue
@@ -342,11 +343,14 @@ func _find_material_source(material_id: String) -> Node3D:
 		var type_id := str(candidate.get_meta("object_type_id", ""))
 		var is_knockdown_target := type_id == "tree" and str(candidate.get_meta("break_stage", "intact")) == "standing_tree"
 		var tagged_resources := WorldObjectTagCatalogScript.get_resources(candidate)
-		var advertises_resource := tagged_resources.has(material_id)
-		if not advertises_resource and int(yields.get(material_id, 0)) <= 0:
+		var can_yield_resource := int(yields.get(material_id, 0)) > 0 or is_knockdown_target
+		if not can_yield_resource:
 			continue
-		if not WorldObjectTagCatalogScript.has_capability(candidate, "break_down") and yields.is_empty():
-			continue
+		# Tags classify candidate sources, while concrete yield metadata and the
+		# existing interaction API remain authoritative for actual eligibility.
+		if candidate.has_meta("world_tags"):
+			if not tagged_resources.has(material_id) or not WorldObjectTagCatalogScript.has_capability(candidate, "break_down"):
+				continue
 		if material_id == "stone" and not bool(candidate.get_meta("inventory_eligible", false)):
 			continue
 		# Only materials with an implemented autonomous gathering path are eligible.

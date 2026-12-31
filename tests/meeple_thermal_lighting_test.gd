@@ -19,6 +19,8 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures: Array[String] = []
 	var selection_source: String = load("res://scripts/meeple_selection_controller.gd").get_source_code()
+	var state_source: String = load("res://scripts/characters/character_state.gd").get_source_code()
+	_check(state_source.contains("body_temperature_c") and not state_source.contains("ambient_temperature_c") and not state_source.contains("local_temperature_c"), "CharacterState stores only one Meeple temperature", failures)
 	_check(selection_source.contains("Body temperature: %.2f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab displays one internal body temperature and both thermal stress values", failures)
 	_check(selection_source.contains("thermal_label") and selection_source.contains("thermal_condition in ["), "thermal conditions are formatted from the live CharacterState condition", failures)
 
@@ -84,8 +86,9 @@ func _run() -> void:
 	_check(thermal_state.body_temperature_c < 37.0, "a Meeple outside the fire radius gradually loses internal body temperature", failures)
 	thermal_world.temperature_c = 35.0
 	thermal_meeple.position = Vector3.ZERO
+	var body_temperature_before_heat := thermal_state.body_temperature_c
 	live_controller.call("_process", 10.0)
-	_check(float(thermal_state.heat_stress) > 0.0, "ambient extreme heat still causes heat stress even beside a fire", failures)
+	_check(thermal_state.body_temperature_c > body_temperature_before_heat, "ambient extreme heat gradually raises internal body temperature even beside a fire", failures)
 	thermal_meeple.queue_free()
 	thermal_world.queue_free()
 

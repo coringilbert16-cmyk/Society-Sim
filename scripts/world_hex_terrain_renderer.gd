@@ -97,6 +97,9 @@ uniform float vision_brightness = 1.0;
 uniform float meeple_light_radius = 5.0;
 uniform vec4 meeple_positions[100];
 uniform vec4 meeple_vision[100];
+uniform int local_light_count = 0;
+uniform vec4 local_light_positions[100];
+uniform vec4 local_light_colors[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vertex_tint = COLOR;
@@ -106,6 +109,7 @@ void fragment() {
 	float brightness = base_brightness;
 	bool inside_vision = false;
 	bool inside_meeple_light = false;
+	bool vision_outline = false;
 	for (int i = 0; i < 100; i++) {
 		if (i >= meeple_count) {
 			break;
@@ -115,18 +119,35 @@ void fragment() {
 		if (distance_to_meeple <= meeple_light_radius) {
 			brightness = 1.0;
 			inside_meeple_light = true;
-			break;
 		}
 		float vision_range = meeple_vision[i].z;
 		if (distance_to_meeple <= vision_range && distance_to_meeple > 0.0001) {
 			vec2 direction = normalize(meeple_vision[i].xy);
 			float facing_dot = dot(direction, normalize(offset));
-			if (facing_dot >= meeple_vision[i].w) {
-				brightness = max(brightness, vision_brightness);
+			float cone_edge = meeple_vision[i].w;
+			if (facing_dot >= cone_edge) {
+				brightness = vision_brightness;
 				inside_vision = true;
-				break;
+			}
+			if (facing_dot >= cone_edge && abs(distance_to_meeple - vision_range) <= 0.12) {
+				vision_outline = true;
+			}
+			if (distance_to_meeple <= vision_range && abs(facing_dot - cone_edge) <= 0.008) {
+				vision_outline = true;
 			}
 		}
+	}
+	float local_light = 0.0;
+	for (int i = 0; i < 100; i++) {
+		if (i >= local_light_count) {
+			break;
+		}
+		vec3 light_position = local_light_positions[i].xyz;
+		float light_radius = max(local_light_positions[i].w, 0.001);
+		float distance_to_light = distance(world_position, light_position);
+		float normalized_distance = clamp(distance_to_light / light_radius, 0.0, 1.0);
+		float falloff = 1.0 - smoothstep(0.0, 1.0, normalized_distance);
+		local_light += local_light_colors[i].a * falloff;
 	}
 	vec3 blend_weights = pow(abs(normalize(world_normal)), vec3(4.0));
 	blend_weights /= max(dot(blend_weights, vec3(1.0)), 0.0001);
@@ -153,7 +174,8 @@ void fragment() {
 			+ texture(rock_texture, uv_z).rgb * blend_weights.z;
 	}
 	float discovery_visibility = (inside_vision || inside_meeple_light) ? 1.0 : vertex_tint.a;
-	ALBEDO = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12) * brightness * discovery_visibility;
+	vec3 terrain_color = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12);
+	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * (brightness + local_light) * discovery_visibility;
 	ROUGHNESS = 1.0;
 }
 """
@@ -231,13 +253,28 @@ func _load_image_texture(path: String) -> Texture2D:
 func _update_illumination() -> void:
 	var positions := PackedVector4Array()
 	var vision := PackedVector4Array()
+	var light_positions := PackedVector4Array()
+	var light_colors := PackedVector4Array()
 	positions.resize(MAX_MEEPLES)
 	vision.resize(MAX_MEEPLES)
+	light_positions.resize(MAX_MEEPLES)
+	light_colors.resize(MAX_MEEPLES)
 	var sources: Array = illumination_source.call() if illumination_source.is_valid() else []
-	var count := mini(sources.size(), MAX_MEEPLES)
-	for i in range(count):
-		var source: Dictionary = sources[i]
+	var meeple_count := 0
+	var local_light_count := 0
+	for source_variant in sources:
+		var source: Dictionary = source_variant
 		var source_position: Vector3 = source.get("position", Vector3.ZERO)
+		if str(source.get("source_type", "vision")) == "local_light":
+			if local_light_count >= MAX_MEEPLES:
+				continue
+			var light_color: Color = source.get("color", Color(1.0, 0.55, 0.2))
+			light_positions[local_light_count] = Vector4(source_position.x, source_position.y, source_position.z, maxf(0.0, float(source.get("range", 0.0))))
+			light_colors[local_light_count] = Vector4(light_color.r, light_color.g, light_color.b, maxf(0.0, float(source.get("energy", 1.0))))
+			local_light_count += 1
+			continue
+		if meeple_count >= MAX_MEEPLES:
+			continue
 		var direction: Vector3 = source.get("direction", Vector3.FORWARD)
 		direction.y = 0.0
 		if direction.length_squared() < 0.0001:
@@ -245,11 +282,15 @@ func _update_illumination() -> void:
 		direction = direction.normalized()
 		var range_metres := maxf(0.0, float(source.get("range", 0.0)))
 		var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
-		positions[i] = Vector4(source_position.x, source_position.z, MEEPLE_LIGHT_RADIUS, 0.0)
-		vision[i] = Vector4(direction.x, direction.z, range_metres, cos(deg_to_rad(angle_degrees * 0.5)))
-	terrain_material.set_shader_parameter("meeple_count", count)
+		positions[meeple_count] = Vector4(source_position.x, source_position.z, MEEPLE_LIGHT_RADIUS, 0.0)
+		vision[meeple_count] = Vector4(direction.x, direction.z, range_metres, cos(deg_to_rad(angle_degrees * 0.5)))
+		meeple_count += 1
+	terrain_material.set_shader_parameter("meeple_count", meeple_count)
 	terrain_material.set_shader_parameter("meeple_positions", positions)
 	terrain_material.set_shader_parameter("meeple_vision", vision)
+	terrain_material.set_shader_parameter("local_light_count", local_light_count)
+	terrain_material.set_shader_parameter("local_light_positions", light_positions)
+	terrain_material.set_shader_parameter("local_light_colors", light_colors)
 	tree_illumination_clock += get_process_delta_time()
 	if tree_illumination_clock >= 0.2:
 		tree_illumination_clock = 0.0

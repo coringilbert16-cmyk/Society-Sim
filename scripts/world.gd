@@ -530,7 +530,8 @@ func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 	var object_id := str(world_state_store.call("create_dynamic_object", material_id, at))
 	var pickup := _instantiate_resource_pickup(self, object_id, material_id, at)
-	_track_cell_object(WorldHexGridScript.world_to_hex(at), pickup)
+	if environment_lifecycle != null:
+		environment_lifecycle.call("track_dynamic_pickup", pickup)
 	return pickup
 
 
@@ -820,6 +821,8 @@ func remove_dynamic_object(object: Node3D) -> void:
 		return
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
+	if environment_lifecycle != null:
+		environment_lifecycle.call("unregister_dynamic_pickup", object_id)
 
 
 func register_dynamic_object(object: Node3D) -> void:

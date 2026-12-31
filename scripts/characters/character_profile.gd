@@ -8,6 +8,7 @@ const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_e
 const InterestDevelopmentScript = preload("res://scripts/characters/interest_development.gd")
 const GoalDevelopmentScript = preload("res://scripts/characters/goal_development.gd")
 const GoalObjectivePlannerScript = preload("res://scripts/characters/goal_objective_planner.gd")
+const GoalRecordScript = preload("res://scripts/characters/goal_record.gd")
 
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
@@ -22,7 +23,9 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 @export var developed_abilities: Array[DevelopedAbility] = []
 ## Persistent activity preferences learned from experience; not skill ratings.
 @export var acquired_interests: Dictionary = {}
-## Persistent long-term objectives; execution remains owned by the decision controller.
+## Canonical persistent goals for individuals and communities. Legacy stores remain during migration.
+@export var unified_goals: Array[Dictionary] = []
+## Compatibility store: opportunity-driven goals, retained until all consumers migrate.
 @export var long_term_goals: Array[Dictionary] = []
 ## Aspirational outcomes, distinct from the older opportunity-specific goal records.
 @export var aspirational_goals: Array[Dictionary] = []
@@ -63,6 +66,88 @@ var equipped_item_ids: Array[String] = []
 
 ## Timestamped activity entries shown in the individual's activity HUD.
 @export var activity_history: Array[Dictionary] = []
+
+
+## Imports all legacy goal stores into the canonical goal collection.
+## Safe to call repeatedly: existing canonical records are retained and legacy
+## records are only added when their owner-scoped ID is not already present.
+func migrate_legacy_goals(now_unix: int = 0) -> int:
+	var imported := 0
+	var known: Dictionary = {}
+	for index in range(unified_goals.size()):
+		var normalized := GoalRecordScript.normalize_goal(
+			unified_goals[index], str(unified_goals[index].get("owner_type", GoalRecordScript.OWNER_INDIVIDUAL)),
+			str(unified_goals[index].get("owner_id", character_id)),
+			str(unified_goals[index].get("source_system", "unified")), now_unix
+		)
+		if normalized.is_empty():
+			continue
+		unified_goals[index] = normalized
+		known[GoalRecordScript.identity_key(normalized)] = true
+	var sources: Array[Dictionary] = []
+	for legacy_goal in long_term_goals:
+		sources.append({"goal": legacy_goal, "owner_type": GoalRecordScript.OWNER_INDIVIDUAL, "owner_id": character_id, "source": "opportunity"})
+	for aspirational_goal in aspirational_goals:
+		sources.append({"goal": aspirational_goal, "owner_type": GoalRecordScript.OWNER_INDIVIDUAL, "owner_id": character_id, "source": "aspirational"})
+	for community_goal in community_goals:
+		var owner_id := community_id
+		if owner_id.is_empty():
+			owner_id = str(community_goal.get("owner_id", "legacy_community"))
+		sources.append({"goal": community_goal, "owner_type": GoalRecordScript.OWNER_COMMUNITY, "owner_id": owner_id, "source": "community"})
+	for source_entry in sources:
+		var legacy_goal: Dictionary = source_entry.get("goal", {})
+		var normalized := GoalRecordScript.normalize_goal(
+			legacy_goal, str(source_entry.get("owner_type", GoalRecordScript.OWNER_INDIVIDUAL)),
+			str(source_entry.get("owner_id", character_id)), str(source_entry.get("source", "legacy")), now_unix
+		)
+		if normalized.is_empty():
+			continue
+		var identity := GoalRecordScript.identity_key(normalized)
+		if known.has(identity):
+			continue
+		known[identity] = true
+		unified_goals.append(normalized)
+		imported += 1
+	return imported
+
+
+## Returns canonical goal records after importing any legacy records added since
+## the previous call. Returned dictionaries are copies, not mutable references.
+func get_unified_goals() -> Array[Dictionary]:
+	migrate_legacy_goals()
+	var result: Array[Dictionary] = []
+	for goal in unified_goals:
+		result.append(goal.duplicate(true))
+	return result
+
+
+func get_unified_goal(goal_id: String, owner_type: String = "", owner_id: String = "") -> Dictionary:
+	migrate_legacy_goals()
+	for goal in unified_goals:
+		if str(goal.get("id", "")) != goal_id:
+			continue
+		if not owner_type.is_empty() and str(goal.get("owner_type", "")) != owner_type:
+			continue
+		if not owner_id.is_empty() and str(goal.get("owner_id", "")) != owner_id:
+			continue
+		return goal.duplicate(true)
+	return {}
+
+
+func upsert_unified_goal(goal: Dictionary) -> bool:
+	var normalized := GoalRecordScript.normalize_goal(
+		goal, str(goal.get("owner_type", GoalRecordScript.OWNER_INDIVIDUAL)),
+		str(goal.get("owner_id", character_id)), str(goal.get("source_system", "unified"))
+	)
+	if normalized.is_empty():
+		return false
+	var identity := GoalRecordScript.identity_key(normalized)
+	for index in range(unified_goals.size()):
+		if GoalRecordScript.identity_key(unified_goals[index]) == identity:
+			unified_goals[index] = normalized
+			return true
+	unified_goals.append(normalized)
+	return true
 
 
 ## Assigns supplied innate values without generating or changing unspecified traits.

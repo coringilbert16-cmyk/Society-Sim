@@ -158,6 +158,22 @@ func _run_tests() -> void:
 		_check(bool(restored_bush.call("harvest_cluster", visible_cluster)), "an individual berry cluster can be consumed through the bush controller")
 		_check(int(restored_bush.call("available_count")) == 8, "individual cluster harvesting updates the available berry count")
 
+	# The stone knife improves harvesting yield without damaging the bush.
+	var knife_world := Node3D.new()
+	root.add_child(knife_world)
+	var knife_knowledge: Node = WorldKnowledgeScript.new()
+	knife_world.add_child(knife_knowledge)
+	var knife_profile: CharacterProfile = ProfileScript.new()
+	knife_profile.character_id = "knife_harvest_test"
+	knife_profile.inventory["stone_knife"] = 1
+	var knife_bush := _load_bush()
+	knife_world.add_child(knife_bush)
+	await process_frame
+	var knife_harvested := int(knife_knowledge.call("attempt_harvest_plant", knife_profile, knife_bush, 1))
+	_check(knife_harvested == 2, "a stone knife doubles the number of small-plant clusters harvested per interaction")
+	_check(int(knife_profile.inventory.get("berries", 0)) == 2, "knife-harvested berries are added to the Meeple inventory")
+	_check(int(knife_bush.call("available_count")) == 10, "knife harvesting leaves the plant alive with its remaining clusters")
+
 	# Breaking a bush must preserve only the berries still visibly attached.
 	var break_world := BreakTestWorld.new()
 	root.add_child(break_world)

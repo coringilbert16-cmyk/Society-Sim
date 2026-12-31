@@ -1,8 +1,9 @@
 extends Node
 
-## World-owned, lightweight community formation and collective objective ledger.
-## Groups are proximity-based; attachment and contributions are stored on each
-## CharacterProfile so they can be included in profile persistence.
+## World-owned community membership and the single authoritative ledger for collective goals.
+const GoalRecordScript = preload("res://scripts/characters/goal_record.gd")
+## Groups are proximity-based. Collective goals use the shared GoalRecord schema;
+## one custodian profile stores the canonical community-owned records for persistence.
 
 const COMMUNITY_RANGE := 14.0
 const UPDATE_INTERVAL := 5.0
@@ -68,14 +69,9 @@ func _reconcile_communities() -> void:
 		var record: Dictionary = communities.get(community_id, {})
 		if record.is_empty():
 			record = _create_community_record(community_id, member_ids)
-			# Rehydrate collective progress from any member profile that persisted it.
-			for member in cluster:
-				var saved_profile := member.get("character_profile") as CharacterProfile
-				if saved_profile != null and saved_profile.community_id == community_id and not saved_profile.community_goals.is_empty():
-					record["collective_goals"] = _copy_goals(saved_profile.community_goals)
-					break
 		record["member_ids"] = Array(member_ids)
 		record["last_updated_unix"] = int(Time.get_unix_time_from_system())
+		record["collective_goals"] = _collect_canonical_community_goals(record, cluster, community_id)
 		_update_collective_goals(record, member_ids)
 		next_communities[community_id] = record
 		for member in cluster:
@@ -85,7 +81,7 @@ func _reconcile_communities() -> void:
 			member_profile.community_id = community_id
 			var attachment := float(member_profile.community_attachment.get(community_id, 0.0))
 			member_profile.community_attachment[community_id] = clampf(attachment + ATTACHMENT_GAIN_PER_UPDATE, 0.0, 100.0)
-			member_profile.community_goals = _copy_goals(record.get("collective_goals", []))
+		_persist_community_goals(community_id, member_ids, record.get("collective_goals", []))
 	communities = next_communities
 
 
@@ -96,32 +92,7 @@ func _create_community_record(community_id: String, member_ids: PackedStringArra
 		"member_ids": Array(member_ids),
 		"formed_at_unix": now,
 		"last_updated_unix": now,
-		"collective_goals": [
-			{
-				"id": community_id + ":" + GOAL_BONDING,
-				"type": "social",
-				"category": "community",
-				"title": "Strengthen community bonds",
-				"status": "active",
-				"progress": 0.0,
-				"target_progress": 100.0,
-				"minimum_contributors": 2,
-				"contributions": {},
-				"created_at_unix": now
-			},
-			{
-				"id": community_id + ":" + GOAL_SHARED_KNOWLEDGE,
-				"type": "development",
-				"category": "community",
-				"title": "Exchange useful discoveries",
-				"status": "active",
-				"progress": 0.0,
-				"target_progress": 100.0,
-				"minimum_contributors": 2,
-				"contributions": {},
-				"created_at_unix": now
-			}
-		]
+		"collective_goals": _create_default_community_goals(community_id, now)
 	}
 
 
@@ -174,7 +145,10 @@ func record_contribution(profile: CharacterProfile, goal_type: String, amount: f
 		goals[index] = goal
 		community["collective_goals"] = goals
 		communities[profile.community_id] = community
-		_sync_community_goals(profile.community_id)
+		var member_ids := PackedStringArray()
+		for member_id in community.get("member_ids", []):
+			member_ids.append(str(member_id))
+		_persist_community_goals(profile.community_id, member_ids, goals)
 		return true
 	return false
 
@@ -184,6 +158,17 @@ func get_community_for_profile(profile: CharacterProfile) -> Dictionary:
 		return {}
 	var record: Dictionary = communities.get(profile.community_id, {})
 	return record.duplicate(true)
+
+
+func get_community_goals(profile: CharacterProfile) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if profile == null or profile.community_id.is_empty():
+		return result
+	var record: Dictionary = communities.get(profile.community_id, {})
+	for goal in record.get("collective_goals", []):
+		if goal is Dictionary:
+			result.append((goal as Dictionary).duplicate(true))
+	return result
 
 
 func get_diagnostics() -> Dictionary:
@@ -203,22 +188,105 @@ func get_diagnostics() -> Dictionary:
 	}
 
 
-func _sync_community_goals(community_id: String) -> void:
-	var record: Dictionary = communities.get(community_id, {})
-	var goals := _copy_goals(record.get("collective_goals", []))
-	if world == null or not world.is_inside_tree():
+func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3D], community_id: String) -> Array[Dictionary]:
+	var merged: Dictionary = {}
+	for existing in record.get("collective_goals", []):
+		if not existing is Dictionary:
+			continue
+		var normalized := GoalRecordScript.normalize_goal(
+			existing, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
+		)
+		if not normalized.is_empty():
+			merged[GoalRecordScript.identity_key(normalized)] = normalized
+	for member in members:
+		var member_profile := member.get("character_profile") as CharacterProfile
+		if member_profile == null:
+			continue
+		member_profile.migrate_legacy_goals()
+		for stored_goal in member_profile.unified_goals:
+			if str(stored_goal.get("owner_type", "")) != GoalRecordScript.OWNER_COMMUNITY:
+				continue
+			if str(stored_goal.get("owner_id", "")) != community_id:
+				continue
+			var normalized := GoalRecordScript.normalize_goal(
+				stored_goal, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
+			)
+			if not normalized.is_empty():
+				merged[GoalRecordScript.identity_key(normalized)] = normalized
+		for legacy_goal in member_profile.community_goals:
+			var normalized := GoalRecordScript.normalize_goal(
+				legacy_goal, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
+			)
+			if not normalized.is_empty():
+				var identity := GoalRecordScript.identity_key(normalized)
+				if not merged.has(identity):
+					merged[identity] = normalized
+	if merged.is_empty():
+		for goal in _create_default_community_goals(community_id, int(Time.get_unix_time_from_system())):
+			merged[GoalRecordScript.identity_key(goal)] = goal
+	var result: Array[Dictionary] = []
+	for goal in merged.values():
+		result.append((goal as Dictionary).duplicate(true))
+	return result
+
+
+func _create_default_community_goals(community_id: String, now: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var definitions := [
+		[GOAL_BONDING, "social", "Strengthen community bonds"],
+		[GOAL_SHARED_KNOWLEDGE, "development", "Exchange useful discoveries"]
+	]
+	for definition in definitions:
+		var goal_id := community_id + ":" + str(definition[0])
+		var goal := GoalRecordScript.normalize_goal({
+			"id": goal_id,
+			"type": str(definition[1]),
+			"category": "community",
+			"title": str(definition[2]),
+			"status": "active",
+			"progress": 0.0,
+			"target_progress": 100.0,
+			"minimum_contributors": 2,
+			"contributions": {},
+			"created_at_unix": now,
+			"motivation_source": {"source_system": "community", "reason": "shared_group_outcome"}
+		}, GoalRecordScript.OWNER_COMMUNITY, community_id, "community", now)
+		if not goal.is_empty():
+			result.append(goal)
+	return result
+
+
+## Persist exactly one canonical copy: the first (stable, sorted) member is the
+## custodian. Other profiles retain only their community affiliation/attachment.
+## Legacy arrays are consumed above and then cleared after the canonical write.
+func _persist_community_goals(community_id: String, member_ids: PackedStringArray, goals: Array) -> void:
+	if world == null or not world.is_inside_tree() or member_ids.is_empty():
 		return
+	var custodian_id := str(member_ids[0])
+	var custodian_profile: CharacterProfile
+	var profiles: Array[CharacterProfile] = []
 	for candidate in world.get_tree().get_nodes_in_group("meeple"):
 		if not is_instance_valid(candidate):
 			continue
-		var profile := candidate.get("character_profile") as CharacterProfile
-		if profile != null and profile.community_id == community_id:
-			profile.community_goals = goals.duplicate(true)
-
-
-func _copy_goals(source: Array) -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for item in source:
-		if item is Dictionary:
-			result.append((item as Dictionary).duplicate(true))
-	return result
+		var member_profile := candidate.get("character_profile") as CharacterProfile
+		if member_profile == null or member_profile.community_id != community_id:
+			continue
+		profiles.append(member_profile)
+		if member_profile.character_id == custodian_id:
+			custodian_profile = member_profile
+	if custodian_profile == null:
+		return
+	for member_profile in profiles:
+		var retained: Array[Dictionary] = []
+		for stored_goal in member_profile.unified_goals:
+			var is_this_community_goal := (
+				str(stored_goal.get("owner_type", "")) == GoalRecordScript.OWNER_COMMUNITY
+				and str(stored_goal.get("owner_id", "")) == community_id
+			)
+			if not is_this_community_goal:
+				retained.append(stored_goal)
+		member_profile.unified_goals = retained
+		member_profile.community_goals.clear()
+	for goal in goals:
+		if goal is Dictionary:
+			custodian_profile.upsert_unified_goal(goal)

@@ -14,6 +14,12 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 @export var experience_records: Array[CharacterExperience] = []
 @export var knowledge: Dictionary = {}
 
+## Instinctive environmental facts shared by every individual from birth.
+@export var innate_environmental_knowledge: Dictionary = {
+	"fire_provides_heat": true,
+	"fire_provides_light": true
+}
+
 ## Recipe knowledge is personal and kept separate from object/language knowledge.
 @export var known_recipes: Dictionary = {}
 @export var crafting_experiments: Array[Dictionary] = []

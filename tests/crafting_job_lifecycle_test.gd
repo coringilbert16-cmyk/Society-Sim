@@ -85,6 +85,18 @@ func _initialize() -> void:
 	var rejected: Dictionary = manager.start_job(bad_profile, recipe)
 	_check(not bool(rejected.get("success", true)), "job start rejects an individual who lacks recipe knowledge", failures)
 
+
+	manager.cancel_job(invalid_delta_job.job_id, "Release materials for tool-effect test")
+	profile.inventory = {"sticks": 5, "plant_fiber": 3, "stone": 2, "stone_hammer": 1}
+	var hammer_start: Dictionary = manager.start_job(profile, recipe)
+	var hammer_job: CraftingJob = hammer_start.get("job") as CraftingJob
+	_check(bool(hammer_start.get("success", false)), "crafting test job starts with an unequipped hammer in inventory", failures)
+	manager.advance_job(hammer_job.job_id, 4.0)
+	_check(is_equal_approx(hammer_job.progress_seconds, 4.0), "a stone hammer in inventory does not speed crafting while unequipped", failures)
+	profile.set_item_equipped("stone_hammer", true)
+	manager.advance_job(hammer_job.job_id, 4.0)
+	_check(is_equal_approx(hammer_job.progress_seconds, 9.0), "an equipped stone hammer increases crafting speed by 25 percent", failures)
+
 	if failures.is_empty():
 		print("CRAFTING JOB LIFECYCLE TESTS PASSED")
 		quit(0)

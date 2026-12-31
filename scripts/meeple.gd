@@ -38,6 +38,7 @@ var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
+var warming_by_fire := false
 var sleeping := false
 var rest_pose := "standing"
 var fatigue_activity_override := ""
@@ -150,6 +151,12 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 	elif movement_controller != null and bool(movement_controller.call("is_moving", wander_target)):
 		activity = "walking"
 	var basic_resting := decision_controller != null and bool(decision_controller.get("resting"))
+	var sleep_quality_multiplier := 0.6 if rest_pose == "sitting" else 1.0
+	if character_profile != null and character_profile.is_item_equipped("sleeping_pad"):
+		sleep_quality_multiplier *= 1.5
+	if (basic_resting or resting_by_fire or sleeping) and world != null and world.has_method("get_shelter_protection_factor"):
+		var shelter_factor := clampf(float(world.call("get_shelter_protection_factor", global_position)), 0.0, 1.0)
+		sleep_quality_multiplier *= 1.0 + 0.25 * shelter_factor
 	character_state.advance_fatigue(
 		delta,
 		activity,
@@ -157,11 +164,11 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		basic_resting or resting_by_fire or sleeping,
 		resting_by_fire,
 		sleeping,
-		0.6 if rest_pose == "sitting" else 1.0,
+		sleep_quality_multiplier,
 		character_profile.get_strength() if character_profile != null else 50,
 		character_profile.get_constitution() if character_profile != null else 50
 	)
-	if sleeping and character_state.sleep_requirement_satisfied:
+	if sleeping and character_state.can_wake_from_sleep():
 		stop_sleeping()
 		if decision_controller != null:
 			decision_controller.call("_clear_objective")
@@ -179,7 +186,9 @@ func start_sleeping(force_lying: bool = false) -> void:
 		return
 	sleeping = true
 	resting_by_fire = false
+	warming_by_fire = false
 	stop_moving()
+	deploy_sleeping_pad()
 	if force_lying:
 		set_rest_pose("lying_side" if randf() < 0.5 else "lying_back")
 	else:
@@ -219,6 +228,7 @@ func stop_sleeping() -> void:
 	set_rest_pose("standing")
 	if character_state != null:
 		character_state.begin_new_waking_period()
+	stow_sleeping_pad()
 	if action_animation_controller != null:
 		action_animation_controller.call("play", "rest")
 	_record_activity("Woke up")
@@ -227,6 +237,20 @@ func stop_sleeping() -> void:
 
 ## Allows current and future action systems to classify a sustained activity.
 ## Supported values are idle, walking, running, crafting, tool_use, heavy_physical.
+func deploy_sleeping_pad() -> bool:
+	if handheld_item_controller == null:
+		return false
+	var deployed := bool(handheld_item_controller.call("deploy_sleeping_pad"))
+	if deployed:
+		_record_activity("Unrolled sleeping mat")
+	return deployed
+
+
+func stow_sleeping_pad() -> void:
+	if handheld_item_controller != null:
+		handheld_item_controller.call("stow_sleeping_pad")
+
+
 func set_fatigue_activity(activity: String, duration_seconds: float = 0.0) -> void:
 	var allowed := ["idle", "walking", "running", "crafting", "tool_use", "heavy_physical"]
 	if activity not in allowed:
@@ -278,7 +302,7 @@ func _sync_active_crafting_job() -> bool:
 	return false
 
 
-func _update_fire_rest(delta: float) -> bool:
+func _update_fire_rest(_delta: float) -> bool:
 	if character_state == null or movement_controller == null or get_tree() == null:
 		return false
 	var nearby_fire := false
@@ -292,18 +316,33 @@ func _update_fire_rest(delta: float) -> bool:
 			continue
 		nearby_fire = true
 		break
-	if nearby_fire and character_state.fatigue > 0.5:
-		if not resting_by_fire:
-			resting_by_fire = true
-			stop_moving()
-			_record_activity("Resting by the fire")
-		if character_state.fatigue <= 0.5:
-			resting_by_fire = false
-			resume_moving()
-			return false
+	var needs_warmth := character_state.cold_stress >= 10.0 or character_state.exposure >= 25.0
+	var needs_rest := character_state.fatigue > 0.5
+	if nearby_fire and (needs_rest or needs_warmth):
+		stop_moving()
+		if needs_rest:
+			warming_by_fire = false
+			if not resting_by_fire:
+				resting_by_fire = true
+				deploy_sleeping_pad()
+				set_rest_pose("lying_back" if randf() < 0.5 else "lying_side")
+				_record_activity("Resting by the fire")
+		else:
+			# Warmth alone is not a reason to remain lying down once fatigue
+			# has recovered. Stay beside the fire standing until warm enough.
+			if resting_by_fire:
+				resting_by_fire = false
+				stow_sleeping_pad()
+				set_rest_pose("standing")
+			if not warming_by_fire:
+				warming_by_fire = true
+				_record_activity("Warming up by the fire")
 		return true
-	if resting_by_fire:
+	if resting_by_fire or warming_by_fire:
 		resting_by_fire = false
+		warming_by_fire = false
+		stow_sleeping_pad()
+		set_rest_pose("standing")
 		resume_moving()
 	return false
 

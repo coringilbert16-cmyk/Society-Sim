@@ -6,6 +6,8 @@ extends Resource
 
 const DEFAULT_GENERAL_PHYSICAL_TRAIT := 50
 const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
+const BASE_INVENTORY_SLOTS := 10
+const WOVEN_BASKET_BONUS_SLOTS := 5
 
 @export var character_id: String = ""
 @export var display_name: String = ""
@@ -28,6 +30,9 @@ const DEFAULT_SPEED_METRES_PER_SECOND := 1.4
 
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
+
+## Runtime equipment state. Inventory ownership alone never grants item effects.
+var equipped_item_ids: Array[String] = []
 
 ## Presentation metadata for portable crafted items, keyed by inventory item ID.
 ## Quantity remains in inventory; this stores model/configuration data only.
@@ -70,6 +75,49 @@ func get_constitution() -> int:
 ## Returns maximum natural movement pace in metres per second.
 func get_speed() -> float:
 	return float(innate_traits.get("speed", DEFAULT_SPEED_METRES_PER_SECOND))
+
+
+func is_item_equipped(item_id: String) -> bool:
+	return equipped_item_ids.has(item_id)
+
+
+func set_item_equipped(item_id: String, equipped: bool) -> void:
+	if item_id.is_empty():
+		return
+	if equipped:
+		if not equipped_item_ids.has(item_id):
+			equipped_item_ids.append(item_id)
+	else:
+		equipped_item_ids.erase(item_id)
+
+
+## Inventory slots count distinct material stacks, not individual units.
+## A woven basket expands capacity only while it is equipped.
+func get_inventory_slot_capacity() -> int:
+	return BASE_INVENTORY_SLOTS + (WOVEN_BASKET_BONUS_SLOTS if is_item_equipped("woven_basket") else 0)
+
+
+func get_used_inventory_slots() -> int:
+	var used := 0
+	for material_id in inventory:
+		if int(inventory[material_id]) > 0:
+			used += 1
+	return used
+
+
+func can_add_inventory_item(material_id: String) -> bool:
+	if material_id.is_empty():
+		return false
+	if int(inventory.get(material_id, 0)) > 0:
+		return true
+	return get_used_inventory_slots() < get_inventory_slot_capacity()
+
+
+func add_inventory_items(material_id: String, amount: int) -> int:
+	if amount <= 0 or not can_add_inventory_item(material_id):
+		return 0
+	inventory[material_id] = int(inventory.get(material_id, 0)) + amount
+	return amount
 
 
 func add_experience_record(experience: CharacterExperience) -> bool:

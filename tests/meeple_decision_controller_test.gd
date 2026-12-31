@@ -22,6 +22,10 @@ class FakeWorld:
 	extends Node3D
 
 	var world_knowledge: Node
+	var shelter_protection_factor := 0.0
+
+	func get_shelter_protection_factor(_position: Vector3) -> float:
+		return shelter_protection_factor
 
 
 class FakeVision:
@@ -42,6 +46,7 @@ class FakeMeeple:
 	var wander_clock := 0.0
 	var movement_enabled := true
 	var activities: Array[String] = []
+	var sleeping := false
 
 	func set_movement_enabled(enabled: bool) -> void:
 		movement_enabled = enabled
@@ -51,6 +56,10 @@ class FakeMeeple:
 
 	func resume_moving() -> void:
 		movement_enabled = true
+
+	func start_sleeping() -> void:
+		sleeping = true
+		movement_enabled = false
 
 	func play_action_animation(_action: String) -> void:
 		pass
@@ -137,6 +146,27 @@ func _run() -> void:
 	second_berry.free()
 	controller.call("update", 0.1)
 	_check(not bool(controller.call("has_active_need_objective")) and meeple.movement_enabled, "freed food target safely cancels its objective and resumes movement", failures)
+
+
+	# Recovery is owned by CharacterState.advance_fatigue, not duplicated by the decision loop.
+	profile.inventory["sleeping_pad"] = 1
+	state.fatigue = 20.0
+	controller.set("resting", true)
+	controller.call("_update_rest", 2.0)
+	_check(is_equal_approx(state.fatigue, 20.0), "rest controller does not double-apply fatigue recovery", failures)
+	_check(bool(controller.get("resting")), "rest continues until the central fatigue system reports recovery", failures)
+	state.fatigue = 5.0
+	controller.call("_update_rest", 2.0)
+	_check(not bool(controller.get("resting")), "rest ends after fatigue falls below its finish threshold", failures)
+
+	# Sleep-deprivation fatigue floor can prevent ordinary rest from reaching 10.
+	state.fatigue = 54.0
+	state.waking_hours_since_sleep = 16.0
+	controller.set("resting", true)
+	controller.call("_update_rest", 2.0)
+	_check(not bool(controller.get("resting")), "rest escalates when the sleep deadline is reached", failures)
+	_check(bool(meeple.sleeping), "Meeple starts sleeping instead of remaining stuck in the resting pose", failures)
+	_check(str(controller.get("active_objective").get("action", "")) == "sleep", "sleep replaces the completed rest objective", failures)
 
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")

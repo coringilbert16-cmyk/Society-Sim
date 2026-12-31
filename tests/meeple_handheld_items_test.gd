@@ -66,16 +66,23 @@ func _run() -> void:
 	if rig_visual != null:
 		var rig_profile: CharacterProfile = ProfileScript.new()
 		rig_profile.character_id = "holding_rig_controller_test"
-		rig_profile.inventory = {"torch": 1}
-		rig_profile.last_crafted_item_id = "torch"
+		rig_profile.inventory = {"stone_spear": 1, "torch": 1}
+		rig_profile.last_crafted_item_id = "stone_spear"
 		var rig_controller: Node = ControllerScript.new()
 		root.add_child(rig_controller)
 		rig_controller.call("setup", rig_visual, rig_profile, world, root)
 		await process_frame
 		_check(rig_controller.get("holding_rig") == rig_visual, "handheld controller detects the authored adapter", failures)
 		var rig_held_visual := rig_controller.get("held_visual") as Node3D
-		_check(rig_held_visual != null and rig_held_visual.get_parent() != null and rig_held_visual.get_parent().name == "Hand_RItemAttachment", "controller attaches crafted items to the animated right hand", failures)
-		var rig_torch_players := rig_held_visual.find_children("*", "AnimationPlayer", true, false) if rig_held_visual != null else []
+		_check(rig_held_visual != null and rig_held_visual.get_parent() != null and rig_held_visual.get_parent().name == "Hand_LItemAttachment", "two-handed spear is anchored to the authored left-hand grip", failures)
+		_check(rig_controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "authored rig marks both hands occupied by the spear", failures)
+		var left_mitt := rig_visual.find_child("Mitt_L", true, false) as Node3D
+		var right_mitt := rig_visual.find_child("Mitt_R", true, false) as Node3D
+		_check(left_mitt != null and left_mitt.visible and right_mitt != null and right_mitt.visible, "authored rig shows both hands while holding the spear", failures)
+		rig_controller.call("detach_item")
+		_check(bool(rig_controller.call("attach_item", "torch")), "torch can be equipped after releasing a two-handed item", failures)
+		var rig_torch_visual := rig_controller.get("held_visual") as Node3D
+		var rig_torch_players := rig_torch_visual.find_children("*", "AnimationPlayer", true, false) if rig_torch_visual != null else []
 		_check(not rig_torch_players.is_empty(), "authored-rig torch exposes its animation player", failures)
 		if not rig_torch_players.is_empty():
 			_check((rig_torch_players[0] as AnimationPlayer).is_playing(), "torch animation starts while attached through the adapter", failures)
@@ -93,16 +100,32 @@ func _run() -> void:
 	_check(str(controller.get("held_item_id")) == "stone_axe", "highest-priority inventory item is primary", failures)
 	_check(controller.get("held_items").size() == 1, "only one right-hand item is equipped at a time", failures)
 	_check(controller.call("get_occupied_hands") == PackedStringArray(["right"]), "equipped item occupies only the right hand", failures)
+	_check(profile.is_item_equipped("stone_axe"), "equipped axe is recorded as equipped for gameplay effects", failures)
+	_check(not profile.is_item_equipped("stone_spear"), "inventory-only spear does not count as equipped", failures)
 	var inventory_before: Dictionary = profile.inventory.duplicate(true)
 	controller.call("detach_item")
 	_check(profile.inventory == inventory_before, "detaching visuals does not mutate inventory", failures)
 	_check(str(controller.get("held_item_id")).is_empty(), "detachment clears held visual state", failures)
+	_check(not profile.is_item_equipped("stone_axe"), "detaching an item removes its equipped gameplay state", failures)
+	profile.inventory["sleeping_pad"] = 1
+	inventory_before = profile.inventory.duplicate(true)
+	_check(bool(controller.call("attach_item", "sleeping_pad")), "sleeping pad can be carried in both hands", failures)
+	_check(not profile.is_item_equipped("sleeping_pad"), "carrying a sleeping pad does not activate its recovery benefit", failures)
+	_check(bool(controller.call("deploy_sleeping_pad")), "sleeping pad can be deployed as a visible world object", failures)
+	_check(profile.is_item_equipped("sleeping_pad"), "deployed sleeping pad activates its recovery benefit", failures)
+	_check(controller.get("deployed_sleeping_pad") != null, "deployed sleeping pad is tracked by the controller", failures)
+	controller.call("stow_sleeping_pad")
+	_check(not profile.is_item_equipped("sleeping_pad"), "stowing the mat removes its recovery benefit", failures)
 	_check(not bool(controller.call("attach_item", "missing_item")), "unknown item IDs fail safely", failures)
 	_check(profile.inventory == inventory_before, "failed attachment leaves inventory unchanged", failures)
-	_check(not bool(controller.call("attach_item", "stone_spear")), "two-handed items remain unequipped while two-handed holding is disabled", failures)
-	_check(controller.call("get_occupied_hands").is_empty(), "a rejected two-handed item does not occupy either hand", failures)
-	_check(int(profile.inventory.get("stone_spear", 0)) == 1, "disabling two-handed holding preserves the inventory item", failures)
-	_check(bool(controller.call("attach_item", "rope")), "one-handed item attaches to the right socket", failures)
+	controller.call("detach_item")
+	_check(bool(controller.call("attach_item", "stone_spear")), "two-handed spear can be equipped", failures)
+	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two-handed spear occupies both hands", failures)
+	_check(profile.is_item_equipped("stone_spear"), "equipped two-handed spear is recorded as equipped", failures)
+	_check(not bool(controller.call("attach_item", "rope")), "one-handed item cannot be equipped while both hands are occupied", failures)
+	_check(int(profile.inventory.get("stone_spear", 0)) == 1, "equipping a two-handed item preserves its inventory quantity", failures)
+	controller.call("detach_item", "stone_spear")
+	_check(bool(controller.call("attach_item", "rope")), "one-handed item attaches after releasing the two-handed item", failures)
 	_check(controller.get("held_visual").get_parent() == controller.get("right_socket"), "held model is parented to right socket", failures)
 	_check(bool(controller.call("begin_use").get("success", false)), "held item can enter its separate use state", failures)
 	controller.call("end_use")
@@ -123,7 +146,7 @@ func _run() -> void:
 			var torch_animation := torch_player.get_animation(str(animation_names[0]))
 			_check(torch_animation.loop_mode == Animation.LOOP_LINEAR, "held torch animation loops", failures)
 	controller.call("detach_item")
-	_check(profile.inventory == {"stone_axe": 1, "stone_spear": 1, "rope": 1, "torch": 1}, "final detachment leaves inventory quantities unchanged", failures)
+	_check(profile.inventory == {"stone_axe": 1, "stone_spear": 1, "rope": 1, "torch": 1, "sleeping_pad": 1}, "final detachment leaves inventory quantities unchanged", failures)
 	profile.inventory = {"stone_axe": 1, "torch": 1}
 	profile.last_crafted_item_id = "torch"
 	controller.call("sync_inventory", true)

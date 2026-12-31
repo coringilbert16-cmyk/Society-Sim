@@ -490,6 +490,24 @@ func get_thermal_heat_sources() -> Array[Dictionary]:
 	return heat_sources
 
 
+const LEAN_TO_PROTECTION_RADIUS_METRES := 3.0
+
+
+## Returns full shelter protection while inside a constructed lean-to's cover area.
+## This shared query is also available to future weather/exposure systems.
+func get_shelter_protection_factor(position: Vector3) -> float:
+	var protection := 0.0
+	for shelter in get_tree().get_nodes_in_group("crafting_world_object"):
+		if not is_instance_valid(shelter) or not shelter is Node3D:
+			continue
+		if str(shelter.get("output_id")) != "lean_to":
+			continue
+		var distance := position.distance_to((shelter as Node3D).global_position)
+		if distance <= LEAN_TO_PROTECTION_RADIUS_METRES:
+			protection = maxf(protection, 1.0)
+	return protection
+
+
 func _process(delta: float) -> void:
 	_update_lighting()
 	visibility_reconcile_clock -= delta
@@ -512,7 +530,8 @@ func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
 	var object_id := str(world_state_store.call("create_dynamic_object", material_id, at))
 	var pickup := _instantiate_resource_pickup(self, object_id, material_id, at)
-	_track_cell_object(WorldHexGridScript.world_to_hex(at), pickup)
+	if environment_lifecycle != null:
+		environment_lifecycle.call("track_dynamic_pickup", pickup)
 	return pickup
 
 
@@ -802,6 +821,8 @@ func remove_dynamic_object(object: Node3D) -> void:
 		return
 	var object_id := str(object.get_meta("discovery_instance_id", ""))
 	world_state_store.call("remove_dynamic_object", object_id)
+	if environment_lifecycle != null:
+		environment_lifecycle.call("unregister_dynamic_pickup", object_id)
 
 
 func register_dynamic_object(object: Node3D) -> void:

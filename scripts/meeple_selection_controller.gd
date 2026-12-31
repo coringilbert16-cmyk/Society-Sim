@@ -142,10 +142,11 @@ func _setup_selection_hud() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	layout.add_child(tabs)
-	var tab_names := PackedStringArray(["health", "stats", "activity", "inventory", "equipment"])
+	var tab_names := PackedStringArray(["health", "needs", "stats", "activity", "inventory", "equipment"])
 	for tab_name in tab_names:
 		var tab_button := Button.new()
-		tab_button.text = {"health": "Health", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
+		tab_button.text = {"health": "Health", "needs": "Needs", "stats": "Stats", "activity": "Activity", "inventory": "Inventory", "equipment": "Equipment"}[tab_name]
+		tab_button.add_theme_font_size_override("font_size", 12)
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
 		tabs.add_child(tab_button)
@@ -193,12 +194,31 @@ func _refresh_meeple_hud() -> void:
 			thermal_status = "Cold — " + thermal_label
 		elif thermal_condition in ["slightly_warm", "hot", "very_hot", "heatstroke"]:
 			thermal_status = "Heat — " + thermal_label
-		hud_content.text = "HEALTH\n%.1f / 100\n\nBody temperature: %.2f °C\nStatus: %s\nCold stress: %.1f / 100\nHeat stress: %.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nInjuries: %s" % [
+		hud_content.text = "HEALTH\n%.1f / 100\n\nBody temperature: %.2f °C\nStatus: %s\nCold stress: %.1f / 100\nHeat stress: %.1f / 100\nExposure: %.1f / 100\nStress: %.1f / 100\n\nInjuries: %s" % [
 			float(state.get("health")), float(state.get("body_temperature_c")), thermal_status,
 			float(state.get("cold_stress")), float(state.get("heat_stress")),
-			float(state.get("hunger")), float(state.get("thirst")),
-			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")), injury_text
+			float(state.get("exposure")), float(state.get("stress")), injury_text
 		]
+	elif active_hud_tab == "needs":
+		var fatigue := float(state.get("fatigue"))
+		var hunger := float(state.get("hunger"))
+		var thirst := float(state.get("thirst"))
+		var waking_hours := float(state.get("waking_hours_since_sleep"))
+		var sleep_hours := float(state.get("sleep_hours_accumulated"))
+		var required_sleep := float(state.get("required_sleep_hours"))
+		var sleep_floor := float(state.get("sleep_deprivation_fatigue_floor"))
+		var sleeping := bool(selected_meeple.get("sleeping"))
+		var resting_by_fire := bool(selected_meeple.get("resting_by_fire"))
+		var decision_controller := selected_meeple.get("decision_controller") as Node
+		var resting := resting_by_fire or (decision_controller != null and bool(decision_controller.get("resting")))
+		var rest_status := "Awake and active"
+		if sleeping:
+			rest_status = "Sleeping"
+		elif resting:
+			rest_status = "Resting" + (" by a fire" if resting_by_fire else "")
+		var sleep_status := "Requirement met" if bool(state.get("sleep_requirement_satisfied")) else ("Sleep required" if waking_hours >= 16.0 or sleep_floor > 0.0 or fatigue >= 80.0 else "Not yet due")
+		var pad_status := "Deployed" if profile.call("is_item_equipped", "sleeping_pad") else "Not in use"
+		hud_content.text = "NEEDS\n\nHUNGER\n%.1f / 100\n\nTHIRST\n%.1f / 100\n\nREST\nFatigue: %.1f / 100\nCurrent state: %s\nSleeping mat: %s\n\nSLEEP\n%s\nSleep accumulated: %.1f / %.1f hours\nTime awake: %.1f hours\nSleep-deprivation floor: %.1f" % [hunger, thirst, fatigue, rest_status, pad_status, sleep_status, sleep_hours, required_sleep, waking_hours, sleep_floor]
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")
 		var lines := PackedStringArray(["PHYSICAL TRAITS"])

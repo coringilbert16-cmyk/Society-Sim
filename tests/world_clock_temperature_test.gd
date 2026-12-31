@@ -10,9 +10,13 @@ const StateScript = preload("res://scripts/characters/character_state.gd")
 class FakeTemperatureWorld:
 	extends Node
 	var temperature_c := 18.0
+	var shelter_factor := 0.0
 
 	func get_ambient_temperature_c() -> float:
 		return temperature_c
+
+	func get_shelter_protection_factor(_position: Vector3) -> float:
+		return shelter_factor
 
 
 func _initialize() -> void:
@@ -86,7 +90,7 @@ func _run() -> void:
 	var protected_controller: Node = ThermalControllerScript.new()
 	root.add_child(protected_controller)
 	protected_controller.call("configure", six_degree_world, protected_state, profile)
-	protected_controller.set("is_sheltered", true)
+	six_degree_world.shelter_factor = 1.0
 	protected_controller.set("has_clothing", true)
 	protected_controller.call("_process", 30.0)
 	_check(protected_state.exposure < six_degree_state.exposure, "shelter and clothing reduce exposure accumulation", failures)

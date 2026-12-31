@@ -5,15 +5,19 @@ extends Resource
 ## Hunger, thirst, and exposure rise from 0 toward 100.
 ## Health falls from 100 toward 0.
 
-const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.04
+const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.15679146679
+const FATIGUE_MAX_INTEGRATION_STEP_SECONDS := 0.1
 const FATIGUE_SIGMOID_MIDPOINT := 72.5
 const FATIGUE_SIGMOID_STEEPNESS := 7.0
 const FATIGUE_MINIMUM_RATE_MULTIPLIER := 0.35
 const FATIGUE_MAXIMUM_RATE_MULTIPLIER := 3.0
 const HOURS_BEFORE_SLEEP_DEBT := 16.0
+const SLEEP_WAKE_FATIGUE_THRESHOLD := 60.0
 const FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR := 3.0
 const SLEEP_DEPRIVATION_FLOOR_RECOVERY_PER_SLEEP_HOUR := 1.0
 const SIMULATED_SECONDS_PER_ENGINE_SECOND := 120.0
+const HUNGER_DAILY_ACCUMULATION := 70.0
+const HUNGER_BASE_ACCUMULATION_PER_SECOND := HUNGER_DAILY_ACCUMULATION / (24.0 * 3600.0 / SIMULATED_SECONDS_PER_ENGINE_SECOND)
 const FATIGUE_BASIC_RECOVERY_PER_SECOND := 0.15
 const FATIGUE_FIRE_RECOVERY_MULTIPLIER := 1.5
 const FATIGUE_SLEEP_RECOVERY_MULTIPLIER := 2.5
@@ -38,7 +42,7 @@ const FATIGUE_ACTIVITY_MULTIPLIERS := {
 @export var thermal_condition: String = "comfortable"
 
 ## Prototype accumulation rates. Exposure is changed by environmental systems.
-@export var hunger_rate_per_second: float = 0.02
+@export var hunger_rate_per_second: float = HUNGER_BASE_ACCUMULATION_PER_SECOND
 @export var thirst_rate_per_second: float = 0.03
 
 @export var emotions: Dictionary = {}
@@ -153,22 +157,35 @@ func advance_fatigue(
 		if near_fire:
 			recovery_rate *= FATIGUE_FIRE_RECOVERY_MULTIPLIER
 		if is_sleeping:
-			recovery_rate *= FATIGUE_SLEEP_RECOVERY_MULTIPLIER * clampf(sleep_quality_multiplier, 0.0, 1.0)
+			recovery_rate *= FATIGUE_SLEEP_RECOVERY_MULTIPLIER
+			recovery_rate *= clampf(sleep_quality_multiplier, 0.0, 1.5)
+		elif is_resting:
+			recovery_rate *= clampf(sleep_quality_multiplier, 0.0, 1.5)
 		fatigue = maxf(get_sleep_deprivation_fatigue_floor(), fatigue - recovery_rate * delta)
 		return
 	var activity_multiplier := get_activity_fatigue_multiplier(activity)
 	var endurance_multiplier := get_endurance_fatigue_multiplier(endurance)
-	var curve_multiplier := get_fatigue_accumulation_curve(fatigue)
 	var exposure_multiplier := 1.0 + EXPOSURE_MAX_FATIGUE_ACCUMULATION_MULTIPLIER * exposure_fraction
-	fatigue = clampf(
-		fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * exposure_multiplier * delta,
-		get_sleep_deprivation_fatigue_floor(),
-		100.0
-	)
+	# Integrate in fixed-size steps so large and small update intervals produce
+	# the same fatigue curve instead of diverging through Euler-step size.
+	var remaining_delta := delta
+	while remaining_delta > 0.0:
+		var step_delta := minf(remaining_delta, FATIGUE_MAX_INTEGRATION_STEP_SECONDS)
+		var curve_multiplier := get_fatigue_accumulation_curve(fatigue)
+		fatigue = clampf(
+			fatigue + FATIGUE_BASE_ACCUMULATION_PER_SECOND * activity_multiplier * endurance_multiplier * curve_multiplier * exposure_multiplier * step_delta,
+			get_sleep_deprivation_fatigue_floor(),
+			100.0
+		)
+		remaining_delta -= step_delta
 
 
 func add_fatigue(amount: float) -> void:
 	fatigue = clampf(fatigue + maxf(amount, 0.0), get_sleep_deprivation_fatigue_floor(), 100.0)
+
+
+func can_wake_from_sleep() -> bool:
+	return sleep_requirement_satisfied and fatigue < SLEEP_WAKE_FATIGUE_THRESHOLD
 
 
 func begin_new_waking_period() -> void:

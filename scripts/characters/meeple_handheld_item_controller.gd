@@ -33,6 +33,7 @@ var right_socket: Node3D
 var holding_rig: Node
 ## item ID -> {visual: Node3D, hand: String}
 var held_items: Dictionary = {}
+var deployed_sleeping_pad: Node3D
 ## Compatibility/primary-item accessors used by action and drop APIs.
 var held_visual: Node3D
 var held_item_id := ""
@@ -177,9 +178,6 @@ func should_hold_torch(daylight_factor: float, currently_held: bool) -> bool:
 
 func _make_room_for_item(item_id: String) -> void:
 	var desired_hand := str(ITEM_CONFIGS[item_id].get("hand", "right"))
-	# Two-handed carrying is temporarily disabled until the authored rig can pose both arms reliably.
-	if desired_hand == "both":
-		return
 	var conflicts: Array[String] = []
 	for held_id in held_items:
 		var held_hand := str(held_items[held_id].get("hand", ""))
@@ -214,10 +212,6 @@ func attach_item(item_id: String) -> bool:
 		return true
 	var configuration: Dictionary = ITEM_CONFIGS[item_id]
 	var hand := str(configuration.get("hand", "right"))
-	# Do not display two-handed items until both-hand posing and grip placement are corrected.
-	# Keep the inventory item intact; it simply remains unequipped for now.
-	if hand == "both":
-		return false
 	if not _hand_is_available(hand):
 		return false
 	var primary_hand := str(configuration.get("primary_hand", "right" if hand == "both" else hand))
@@ -264,9 +258,51 @@ func attach_item(item_id: String) -> bool:
 	if item_id == "torch":
 		_add_carried_torch_light(model)
 	held_items[item_id] = {"visual": model, "hand": hand}
+	# A sleeping pad only counts as equipped while deployed on the ground, not while carried.
+	if item_id != "sleeping_pad":
+		profile.set_item_equipped(item_id, true)
 	_refresh_primary_item()
 	_update_arm_pose()
 	return true
+
+
+func deploy_sleeping_pad() -> bool:
+	if profile == null or meeple == null or world == null or int(profile.inventory.get("sleeping_pad", 0)) <= 0:
+		return false
+	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
+		return true
+	if held_items.has("sleeping_pad"):
+		detach_item("sleeping_pad")
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var model_path := "res://blender/sleeping_pad.glb"
+	if document.append_from_file(model_path, state) != OK:
+		push_warning("Sleeping mat model could not be loaded: %s" % model_path)
+		return false
+	var model := document.generate_scene(state) as Node3D
+	if model == null:
+		return false
+	model.name = "DeployedSleepingMat"
+	model.scale = Vector3.ONE * 0.85
+	model.set_meta("deployed_sleeping_pad", true)
+	model.add_to_group("deployed_sleeping_pad")
+	world.add_child(model)
+	var ground_height := float(world.call("get_terrain_height", meeple.global_position.x, meeple.global_position.z)) if world.has_method("get_terrain_height") else meeple.global_position.y
+	model.global_position = Vector3(meeple.global_position.x, ground_height + 0.025, meeple.global_position.z)
+	model.rotation.y = meeple.rotation.y
+	deployed_sleeping_pad = model
+	profile.set_item_equipped("sleeping_pad", true)
+	return true
+
+
+func stow_sleeping_pad() -> void:
+	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
+		deployed_sleeping_pad.queue_free()
+	deployed_sleeping_pad = null
+	if profile != null:
+		profile.set_item_equipped("sleeping_pad", false)
+		if int(profile.inventory.get("sleeping_pad", 0)) > 0:
+			sync_inventory(true)
 
 
 func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
@@ -314,6 +350,8 @@ func detach_item(item_id: String = "") -> void:
 				var visual: Node3D = record.get("visual") as Node3D
 				if visual != null and is_instance_valid(visual):
 					visual.queue_free()
+		for held_id in held_items.keys():
+			profile.set_item_equipped(str(held_id), false)
 		held_items.clear()
 	else:
 		if not held_items.has(item_id):
@@ -326,6 +364,8 @@ func detach_item(item_id: String = "") -> void:
 			if visual != null and is_instance_valid(visual):
 				visual.queue_free()
 		held_items.erase(item_id)
+		if profile != null:
+			profile.set_item_equipped(item_id, false)
 	_refresh_primary_item()
 	_update_arm_pose()
 

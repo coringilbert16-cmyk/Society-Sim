@@ -9,9 +9,19 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var hunger_day := StateScript.new()
+	hunger_day.hunger = 0.0
+	hunger_day.advance_time(24.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND)
+	_check(is_equal_approx(hunger_day.hunger, 70.0), "hunger rises from 0 to 70 over 24 simulated hours without eating", failures)
+
+	var idle_day := StateScript.new()
+	for _second in range(720):
+		idle_day.advance_fatigue(1.0, "idle", 50)
+	_check(absf(idle_day.fatigue - 40.0) < 0.15, "standing idle for 24 simulated hours accumulates approximately 40 fatigue", failures)
+
 	var idle := StateScript.new()
-	idle.advance_fatigue(10.0, "idle", 50)
-	_check(is_equal_approx(idle.fatigue, 0.04 * StateScript.get_fatigue_accumulation_curve(0.0) * 10.0), "fatigue accumulates continuously while standing idle using the low-fatigue sigmoid rate", failures)
+	idle.advance_fatigue(0.001, "idle", 50)
+	_check(is_equal_approx(idle.fatigue, StateScript.FATIGUE_BASE_ACCUMULATION_PER_SECOND * StateScript.get_fatigue_accumulation_curve(0.0) * 0.001), "fatigue accumulates continuously while standing idle using the low-fatigue sigmoid rate", failures)
 
 	var walking := StateScript.new()
 	walking.advance_fatigue(10.0, "walking", 50)
@@ -64,6 +74,14 @@ func _run() -> void:
 	sleeping.advance_fatigue(10.0, "running", 50, true, false, true)
 	_check(sleeping.fatigue < basic_rest.fatigue, "sleeping recovers faster than basic rest", failures)
 	_check(sleeping.fatigue < fire_rest.fatigue, "sleeping recovers faster than fire-assisted resting", failures)
+	var sleeping_pad := StateScript.new()
+	sleeping_pad.fatigue = 20.0
+	sleeping_pad.advance_fatigue(10.0, "idle", 50, true, false, true, 1.5)
+	_check(sleeping_pad.fatigue < sleeping.fatigue, "a deployed sleeping pad improves sleep recovery independently of shelter", failures)
+	var resting_with_pad := StateScript.new()
+	resting_with_pad.fatigue = 20.0
+	resting_with_pad.advance_fatigue(10.0, "idle", 50, true, false, false, 1.5)
+	_check(resting_with_pad.fatigue < basic_rest.fatigue, "a deployed sleeping pad improves ordinary rest recovery too", failures)
 
 	var curve_low := StateScript.get_fatigue_accumulation_curve(60.0)
 	var curve_mid := StateScript.get_fatigue_accumulation_curve(72.5)
@@ -96,6 +114,14 @@ func _run() -> void:
 	sleep_completion.advance_fatigue(7.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND, "idle", 50, true, false, true)
 	_check(sleep_completion.sleep_requirement_satisfied, "seven simulated hours of sleep satisfy the biological sleep requirement", failures)
 	_check(is_equal_approx(sleep_completion.waking_hours_since_sleep, 0.0), "completed sleep resets the sleep-deprivation clock", failures)
+	var incomplete_recovery := StateScript.new()
+	incomplete_recovery.sleep_requirement_satisfied = true
+	incomplete_recovery.fatigue = 85.0
+	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples remain asleep after minimum sleep if fatigue is still critical", failures)
+	incomplete_recovery.fatigue = 65.0
+	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples do not wake while fatigue is still high enough to trigger ordinary rest", failures)
+	incomplete_recovery.fatigue = 59.9
+	_check(incomplete_recovery.can_wake_from_sleep(), "Meeples wake only after fatigue falls below the ordinary-rest threshold", failures)
 
 	var coarse := StateScript.new()
 	var fine := StateScript.new()

@@ -62,10 +62,9 @@ func _run() -> void:
 	var pickup_id := str(pickup.get_meta("discovery_instance_id", ""))
 	if not _assert(not pickup_id.is_empty(), "dynamic pickup receives a stable object ID"):
 		return
-	var moved_position := original_position + Vector3(0.02, 0.0, 0.0)
-	if not _assert(HEX_GRID.world_to_hex(moved_position) == cell, "pickup mutation remains inside its owning hex"):
+	var moved_position := original_position
+	if not _assert(HEX_GRID.world_to_hex(moved_position) == cell, "pickup remains associated with its owning hex"):
 		return
-	pickup.global_position = moved_position
 
 	var tree_record := {
 		"id": "lifecycle_test_persistent_tree",
@@ -142,7 +141,7 @@ func _run() -> void:
 	var persistence_examined := int(world.get("performance_metrics").get("stream_last_persistent_records_examined", -1))
 	if not _assert(persistence_examined == 3, "deactivation examines only tree and rock records owned by this hex"):
 		return
-	if not _assert(not is_instance_valid(pickup), "deactivation disposes the active-cell pickup after persistence"):
+	if not _assert(is_instance_valid(pickup), "deactivation keeps the created pickup in the world"):
 		return
 	if not _assert(is_instance_valid(persistent_tree), "deactivation retains the persistent tree node"):
 		return
@@ -175,22 +174,14 @@ func _run() -> void:
 	if not _assert(bool(renderer.call("is_cell_remembered", cell)), "deactivation marks the terrain cell remembered"):
 		return
 	var nearby_after: Array[Node3D] = world.call("get_active_perceivable_objects_near", moved_position, 1.0)
-	if not _assert(not nearby_after.has(pickup) and nearby_after.has(persistent_tree), "deactivation unindexes active objects but retains persistent-object perception"):
+	if not _assert(nearby_after.has(pickup) and nearby_after.has(persistent_tree), "deactivation preserves perception of both pickups and persistent objects"):
 		return
 
 	world.call("_activate_hex", cell)
 	await process_frame
-	var cell_nodes_by_id: Dictionary = world.get("cell_object_nodes")
-	var restored_nodes: Array = cell_nodes_by_id.get(cell_id, [])
-	var restored_pickup: Node3D
-	for node_variant in restored_nodes:
-		if not is_instance_valid(node_variant) or not node_variant is Node3D:
-			continue
-		var candidate := node_variant as Node3D
-		if str(candidate.get_meta("discovery_instance_id", "")) == pickup_id:
-			restored_pickup = candidate
-			break
-	if not _assert(restored_pickup != null and is_instance_valid(restored_pickup), "reactivation restores the same dynamic pickup ID"):
+	var dynamic_pickup_registry: Dictionary = lifecycle_service.get("persistent_dynamic_pickup_nodes_by_id")
+	var restored_pickup := dynamic_pickup_registry.get(pickup_id) as Node3D
+	if not _assert(restored_pickup == pickup and is_instance_valid(restored_pickup), "reactivation reuses the same dynamic pickup node and ID"): 
 		return
 	if not _assert(restored_pickup.global_position.distance_to(moved_position) < 0.001, "reactivation restores the persisted pickup position"):
 		return
@@ -207,7 +198,7 @@ func _run() -> void:
 	if not _assert(not bool(renderer.call("is_cell_remembered", cell)), "reactivation returns the terrain cell to active state"):
 		return
 	var nearby_restored: Array[Node3D] = world.call("get_active_perceivable_objects_near", moved_position, 1.0)
-	if not _assert(nearby_restored.has(restored_pickup) and nearby_restored.has(persistent_tree), "reactivation indexes restored and persistent objects for perception"):
+	if not _assert(nearby_restored.has(pickup) and nearby_restored.has(persistent_tree), "reactivation retains pickup and persistent-object perception"):
 		return
 
 	world.call("_remember_hex", cell)

@@ -19,8 +19,9 @@ func handle_output(
 	var profile: CharacterProfile = profiles.get(job.profile_id) as CharacterProfile
 	if profile == null:
 		return {"success": false, "error": "The initiating Meeple profile is unavailable."}
-	var current_quantity := int(profile.inventory.get(definition.output_id, 0))
-	profile.inventory[definition.output_id] = current_quantity + definition.quantity
+	var added := profile.add_inventory_items(definition.output_id, definition.quantity)
+	if added != definition.quantity:
+		return {"success": false, "error": "The initiating Meeple has no free inventory slot for the crafted item."}
 	profile.last_crafted_item_id = definition.output_id
 	if not definition.configuration.is_empty():
 		profile.inventory_item_metadata[definition.output_id] = definition.configuration.duplicate(true)

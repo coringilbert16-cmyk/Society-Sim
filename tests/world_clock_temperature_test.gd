@@ -67,9 +67,9 @@ func _run() -> void:
 	var cold_controller: Node = ThermalControllerScript.new()
 	root.add_child(cold_controller)
 	cold_controller.call("configure", cold_world, cold_state, profile)
-	cold_controller.call("_process", 20.0)
-	_check(str(cold_controller.get("thermal_condition")) == "cold" and cold_state.thermal_condition == "cold", "cold exposure progresses into the cold condition tier and is published on CharacterState", failures)
-	_check(float(cold_state.fatigue) > 0.0, "cold exposure increases fatigue", failures)
+	cold_controller.call("_process", 3600.0)
+	_check(str(cold_controller.get("thermal_condition")) == "cold" and cold_state.thermal_condition == "cold", "cold exposure gradually lowers internal body temperature and reaches the cold condition tier", failures)
+	_check(cold_state.body_temperature_c < 37.0 and float(cold_state.fatigue) > 0.0, "cold exposure changes the single stored body temperature and increases fatigue", failures)
 
 	var hot_world := FakeTemperatureWorld.new()
 	hot_world.temperature_c = 42.0
@@ -78,8 +78,8 @@ func _run() -> void:
 	var hot_controller: Node = ThermalControllerScript.new()
 	root.add_child(hot_controller)
 	hot_controller.call("configure", hot_world, hot_state, profile)
-	hot_controller.call("_process", 20.0)
-	_check(str(hot_controller.get("thermal_condition")) == "hot" and hot_state.thermal_condition == "hot", "heat exposure progresses into the matching hot condition tier and is published on CharacterState", failures)
+	hot_controller.call("_process", 3600.0)
+	_check(str(hot_controller.get("thermal_condition")) == "hot" and hot_state.thermal_condition == "hot", "heat exposure gradually raises internal body temperature and reaches the hot condition tier", failures)
 	_check(float(hot_controller.get("heat_stress")) > 0.0 and float(hot_controller.get("cold_stress")) == 0.0, "heat and cold exposure are tracked independently", failures)
 	_check(float(hot_state.thirst) > 0.0, "heat exposure increases thirst", failures)
 	_check(float(hot_state.fatigue) > 0.0, "heat exposure increases fatigue", failures)
@@ -91,7 +91,7 @@ func _run() -> void:
 	var extreme_cold_controller: Node = ThermalControllerScript.new()
 	root.add_child(extreme_cold_controller)
 	extreme_cold_controller.call("configure", extreme_cold_world, extreme_cold_state, profile)
-	extreme_cold_controller.call("_process", 100.0)
+	extreme_cold_controller.call("_process", 3600.0)
 	_check(str(extreme_cold_controller.get("thermal_condition")) == "hypothermic" and float(extreme_cold_state.health) < 100.0, "extreme cold causes hypothermia and health damage", failures)
 
 	var extreme_hot_world := FakeTemperatureWorld.new()
@@ -101,7 +101,7 @@ func _run() -> void:
 	var extreme_hot_controller: Node = ThermalControllerScript.new()
 	root.add_child(extreme_hot_controller)
 	extreme_hot_controller.call("configure", extreme_hot_world, extreme_hot_state, profile)
-	extreme_hot_controller.call("_process", 100.0)
+	extreme_hot_controller.call("_process", 3600.0)
 	_check(str(extreme_hot_controller.get("thermal_condition")) == "heatstroke" and float(extreme_hot_state.health) < 100.0, "extreme heat causes heatstroke and health damage", failures)
 
 	Engine.time_scale = 1.0

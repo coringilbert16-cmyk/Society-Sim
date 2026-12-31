@@ -15,7 +15,6 @@ const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
 const MAX_MEEPLES := 100
-const BASE_BRIGHTNESS := 0.85
 
 var world_camera: Camera3D
 var height_sampler: Callable
@@ -77,7 +76,7 @@ func _create_shared_material() -> void:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+render_mode cull_disabled;
 varying vec3 world_position;
 varying vec4 vertex_tint;
 varying vec3 world_normal;
@@ -87,27 +86,23 @@ uniform sampler2D rock_texture : source_color, filter_linear_mipmap, repeat_enab
 uniform sampler2D snow_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform float texture_scale = 1.0;
 uniform int meeple_count = 0;
-uniform float base_brightness = 0.85;
-uniform float ambient_brightness = 0.85;
 uniform vec4 meeple_vision[100];
 uniform int local_light_count = 0;
 uniform vec4 local_light_positions[100];
-uniform vec4 local_light_colors[100];
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vertex_tint = COLOR;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 void fragment() {
-	float brightness = base_brightness * ambient_brightness;
-	bool inside_vision = false;
+		bool inside_vision = false;
 	bool inside_local_light = false;
 	bool vision_outline = false;
 	for (int i = 0; i < 100; i++) {
 		if (i >= meeple_count) {
 			break;
 		}
-		vec2 offset = world_position.xz - meeple_positions[i].xy;
+		vec2 offset = world_position.xz - meeple_vision[i].xy;
 		float distance_to_meeple = length(offset);
 		float vision_range = meeple_vision[i].z;
 		if (distance_to_meeple <= vision_range && distance_to_meeple > 0.0001) {
@@ -135,7 +130,6 @@ void fragment() {
 		float distance_to_light = distance(world_position, light_position);
 		float normalized_distance = clamp(distance_to_light / light_radius, 0.0, 1.0);
 		float falloff = 1.0 - smoothstep(0.0, 1.0, normalized_distance);
-		local_light += local_light_colors[i].rgb * local_light_colors[i].a * falloff;
 		inside_local_light = inside_local_light || falloff > 0.001;
 	}
 	vec3 blend_weights = pow(abs(normalize(world_normal)), vec3(4.0));
@@ -164,7 +158,7 @@ void fragment() {
 	}
 	float discovery_visibility = (inside_vision || inside_local_light) ? 1.0 : vertex_tint.a;
 	vec3 terrain_color = sampled_texture * mix(vec3(1.0), terrain_rgb, 0.12);
-	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * (vec3(brightness) + local_light) * discovery_visibility;
+	ALBEDO = vision_outline ? vec3(1.0) : terrain_color * discovery_visibility;
 	ROUGHNESS = 1.0;
 }
 """
@@ -175,7 +169,6 @@ void fragment() {
 	terrain_material.set_shader_parameter("rock_texture", rock_texture)
 	terrain_material.set_shader_parameter("snow_texture", snow_texture)
 	terrain_material.set_shader_parameter("texture_scale", 1.0)
-	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
 
 
 ## Called only by the world's Meeple-driven discovery state machine.
@@ -240,10 +233,8 @@ func _load_image_texture(path: String) -> Texture2D:
 func _update_illumination() -> void:
 	var vision := PackedVector4Array()
 	var light_positions := PackedVector4Array()
-	var light_colors := PackedVector4Array()
-	vision.resize(MAX_MEEPLES)
+		vision.resize(MAX_MEEPLES)
 	light_positions.resize(MAX_MEEPLES)
-	light_colors.resize(MAX_MEEPLES)
 	var sources: Array = illumination_source.call() if illumination_source.is_valid() else []
 	var meeple_count := 0
 	var local_light_count := 0
@@ -251,15 +242,12 @@ func _update_illumination() -> void:
 		var source: Dictionary = source_variant
 		var source_type := str(source.get("source_type", "vision"))
 		if source_type == "ambient":
-			terrain_material.set_shader_parameter("ambient_brightness", maxf(0.0, float(source.get("energy", 0.12))))
 			continue
 		var source_position: Vector3 = source.get("position", Vector3.ZERO)
 		if source_type == "local_light":
 			if local_light_count >= MAX_MEEPLES:
 				continue
-			var light_color: Color = source.get("color", Color(1.0, 0.55, 0.2))
 			light_positions[local_light_count] = Vector4(source_position.x, source_position.y, source_position.z, maxf(0.0, float(source.get("range", 0.0))))
-			light_colors[local_light_count] = Vector4(light_color.r, light_color.g, light_color.b, maxf(0.0, float(source.get("energy", 1.0))))
 			local_light_count += 1
 			continue
 		if meeple_count >= MAX_MEEPLES:
@@ -277,7 +265,6 @@ func _update_illumination() -> void:
 	terrain_material.set_shader_parameter("meeple_vision", vision)
 	terrain_material.set_shader_parameter("local_light_count", local_light_count)
 	terrain_material.set_shader_parameter("local_light_positions", light_positions)
-	terrain_material.set_shader_parameter("local_light_colors", light_colors)
 
 
 func _lod_step(distance_metres: float) -> int:
@@ -409,7 +396,6 @@ func get_diagnostics() -> Dictionary:
 		"mesh_payload_mb": float(total_mesh_payload_bytes) / 1048576.0,
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
-		"base_brightness": BASE_BRIGHTNESS,
 	}
 
 

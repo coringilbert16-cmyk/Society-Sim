@@ -81,6 +81,15 @@ func _run() -> void:
 	six_degree_controller.call("_process", 30.0)
 	_check(six_degree_state.body_temperature_c <= 36.92, "six-degree ambient exposure produces a visible body-temperature drop within one simulated hour", failures)
 	_check(float(six_degree_controller.get("cold_stress")) >= 8.0, "six-degree exposure builds noticeable cold stress within one simulated hour", failures)
+	_check(six_degree_state.exposure > 0.0, "unprotected Meeples accumulate exposure in uncomfortable cold", failures)
+	var protected_state: CharacterState = StateScript.new()
+	var protected_controller: Node = ThermalControllerScript.new()
+	root.add_child(protected_controller)
+	protected_controller.call("configure", six_degree_world, protected_state, profile)
+	protected_controller.set("is_sheltered", true)
+	protected_controller.set("has_clothing", true)
+	protected_controller.call("_process", 30.0)
+	_check(protected_state.exposure < six_degree_state.exposure, "shelter and clothing reduce exposure accumulation", failures)
 	var mild_cold_controller: Node = ThermalControllerScript.new()
 	var mild_cold_world := FakeTemperatureWorld.new()
 	mild_cold_world.temperature_c = 12.0
@@ -103,6 +112,7 @@ func _run() -> void:
 	_check(float(hot_controller.get("heat_stress")) > 0.0 and float(hot_controller.get("cold_stress")) == 0.0, "heat and cold exposure are tracked independently", failures)
 	_check(float(hot_state.thirst) > 0.0, "heat exposure increases thirst", failures)
 	_check(float(hot_state.fatigue) > 0.0, "heat exposure increases fatigue", failures)
+	_check(hot_state.exposure > 0.0, "unprotected Meeples accumulate exposure in uncomfortable heat", failures)
 
 	var extreme_cold_world := FakeTemperatureWorld.new()
 	extreme_cold_world.temperature_c = -50.0

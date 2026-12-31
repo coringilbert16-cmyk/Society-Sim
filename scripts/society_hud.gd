@@ -57,9 +57,13 @@ func _build_popup() -> void:
 	margin.add_theme_constant_override("margin_top", 10)
 	margin.add_theme_constant_override("margin_bottom", 10)
 	popup.add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(scroll)
 	popup_content = VBoxContainer.new()
+	popup_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	popup_content.add_theme_constant_override("separation", 8)
-	margin.add_child(popup_content)
+	scroll.add_child(popup_content)
 
 
 func _build_bottom_tabs() -> void:

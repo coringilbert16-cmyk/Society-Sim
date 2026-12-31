@@ -12,6 +12,7 @@ const FATIGUE_SIGMOID_STEEPNESS := 7.0
 const FATIGUE_MINIMUM_RATE_MULTIPLIER := 0.35
 const FATIGUE_MAXIMUM_RATE_MULTIPLIER := 3.0
 const HOURS_BEFORE_SLEEP_DEBT := 16.0
+const SLEEP_WAKE_FATIGUE_THRESHOLD := 80.0
 const FATIGUE_FLOOR_PER_EXTRA_WAKING_HOUR := 3.0
 const SLEEP_DEPRIVATION_FLOOR_RECOVERY_PER_SLEEP_HOUR := 1.0
 const SIMULATED_SECONDS_PER_ENGINE_SECOND := 120.0
@@ -181,6 +182,10 @@ func advance_fatigue(
 
 func add_fatigue(amount: float) -> void:
 	fatigue = clampf(fatigue + maxf(amount, 0.0), get_sleep_deprivation_fatigue_floor(), 100.0)
+
+
+func can_wake_from_sleep() -> bool:
+	return sleep_requirement_satisfied and fatigue < SLEEP_WAKE_FATIGUE_THRESHOLD
 
 
 func begin_new_waking_period() -> void:

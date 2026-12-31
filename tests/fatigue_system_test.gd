@@ -114,6 +114,12 @@ func _run() -> void:
 	sleep_completion.advance_fatigue(7.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND, "idle", 50, true, false, true)
 	_check(sleep_completion.sleep_requirement_satisfied, "seven simulated hours of sleep satisfy the biological sleep requirement", failures)
 	_check(is_equal_approx(sleep_completion.waking_hours_since_sleep, 0.0), "completed sleep resets the sleep-deprivation clock", failures)
+	var incomplete_recovery := StateScript.new()
+	incomplete_recovery.sleep_requirement_satisfied = true
+	incomplete_recovery.fatigue = 85.0
+	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples remain asleep after minimum sleep if fatigue is still critical", failures)
+	incomplete_recovery.fatigue = 79.9
+	_check(incomplete_recovery.can_wake_from_sleep(), "Meeples can wake once minimum sleep is met and fatigue falls below the critical threshold", failures)
 
 	var coarse := StateScript.new()
 	var fine := StateScript.new()

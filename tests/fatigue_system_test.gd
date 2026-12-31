@@ -88,8 +88,9 @@ func _run() -> void:
 	bounded.fatigue = 99.9
 	bounded.advance_fatigue(1000.0, "running", 0)
 	_check(is_equal_approx(bounded.fatigue, 100.0), "fatigue accumulation is capped at 100", failures)
+	bounded.sleep_requirement_satisfied = true
 	bounded.advance_fatigue(1000.0, "idle", 50, true)
-	_check(is_equal_approx(bounded.fatigue, 0.0), "fatigue recovery is floored at zero", failures)
+	_check(is_equal_approx(bounded.fatigue, 0.0), "fatigue recovery is floored at zero after the sleep requirement is met", failures)
 
 	var transition := StateScript.new()
 	transition.advance_fatigue(10.0, "walking", 50)

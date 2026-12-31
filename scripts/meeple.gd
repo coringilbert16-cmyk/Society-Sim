@@ -124,6 +124,7 @@ func _process(delta: float) -> void:
 		handheld_item_sync_clock = 0.25
 		if handheld_item_controller != null:
 			handheld_item_controller.call("sync_inventory")
+			handheld_item_controller.call("update_environmental_equipment")
 	if crafting_behavior_controller != null:
 		crafting_behavior_controller.call("update", delta)
 

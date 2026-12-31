@@ -1,0 +1,84 @@
+extends SceneTree
+
+const StateScript = preload("res://scripts/characters/character_state.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var failures: Array[String] = []
+	var idle := StateScript.new()
+	idle.advance_fatigue(10.0, "idle", 50)
+	_check(is_equal_approx(idle.fatigue, 0.4), "fatigue accumulates continuously while standing idle", failures)
+
+	var walking := StateScript.new()
+	walking.advance_fatigue(10.0, "walking", 50)
+	var running := StateScript.new()
+	running.advance_fatigue(10.0, "running", 50)
+	var crafting := StateScript.new()
+	crafting.advance_fatigue(10.0, "crafting", 50)
+	var tool_use := StateScript.new()
+	tool_use.advance_fatigue(10.0, "tool_use", 50)
+	_check(walking.fatigue > idle.fatigue, "walking accumulates fatigue faster than standing idle", failures)
+	_check(running.fatigue > walking.fatigue, "running accumulates fatigue faster than walking", failures)
+	_check(crafting.fatigue > idle.fatigue, "crafting accumulates fatigue faster than standing idle", failures)
+	_check(tool_use.fatigue > crafting.fatigue, "tool use has a distinct higher exertion multiplier than crafting", failures)
+	_check(is_equal_approx(StateScript.get_activity_fatigue_multiplier("unknown"), 1.0), "unclassified activity safely falls back to the idle baseline", failures)
+
+	_check(is_equal_approx(StateScript.get_endurance_fatigue_multiplier(0), 2.0), "minimum Endurance doubles fatigue accumulation", failures)
+	_check(is_equal_approx(StateScript.get_endurance_fatigue_multiplier(50), 1.0), "neutral Endurance preserves baseline fatigue accumulation", failures)
+	_check(is_equal_approx(StateScript.get_endurance_fatigue_multiplier(100), 2.0 / 3.0), "maximum Endurance reduces fatigue accumulation to two-thirds", failures)
+	var low_endurance := StateScript.new()
+	var high_endurance := StateScript.new()
+	low_endurance.advance_fatigue(10.0, "walking", 0)
+	high_endurance.advance_fatigue(10.0, "walking", 100)
+	_check(low_endurance.fatigue > walking.fatigue and high_endurance.fatigue < walking.fatigue, "Endurance modifies activity accumulation through the shared curve", failures)
+
+	var basic_rest := StateScript.new()
+	basic_rest.fatigue = 20.0
+	basic_rest.advance_fatigue(10.0, "running", 0, true)
+	_check(is_equal_approx(basic_rest.fatigue, 18.5), "basic resting reduces fatigue and replaces activity accumulation", failures)
+	var fire_rest := StateScript.new()
+	fire_rest.fatigue = 20.0
+	fire_rest.advance_fatigue(10.0, "walking", 0, true, true)
+	_check(fire_rest.fatigue < basic_rest.fatigue, "resting by a fire recovers faster than basic rest", failures)
+	var sleeping := StateScript.new()
+	sleeping.fatigue = 20.0
+	sleeping.advance_fatigue(10.0, "running", 0, true, false, true)
+	_check(sleeping.fatigue < basic_rest.fatigue, "sleeping recovers faster than basic rest", failures)
+	_check(sleeping.fatigue < fire_rest.fatigue, "sleeping recovers faster than fire-assisted resting", failures)
+
+	var coarse := StateScript.new()
+	var fine := StateScript.new()
+	coarse.advance_fatigue(10.0, "walking", 37)
+	for _step in range(100):
+		fine.advance_fatigue(0.1, "walking", 37)
+	_check(is_equal_approx(coarse.fatigue, fine.fatigue), "fatigue accumulation is independent of update interval", failures)
+
+	var bounded := StateScript.new()
+	bounded.fatigue = 99.9
+	bounded.advance_fatigue(1000.0, "running", 0)
+	_check(is_equal_approx(bounded.fatigue, 100.0), "fatigue accumulation is capped at 100", failures)
+	bounded.advance_fatigue(1000.0, "idle", 50, true)
+	_check(is_equal_approx(bounded.fatigue, 0.0), "fatigue recovery is floored at zero", failures)
+
+	var transition := StateScript.new()
+	transition.advance_fatigue(10.0, "walking", 50)
+	var accumulated := transition.fatigue
+	transition.advance_fatigue(10.0, "running", 50, true)
+	_check(transition.fatigue < accumulated, "transitioning into rest applies recovery rather than simultaneous activity accumulation", failures)
+
+	if failures.is_empty():
+		print("Fatigue system tests passed.")
+		quit(0)
+		return
+	for failure in failures:
+		push_error(failure)
+	quit(1)
+
+
+func _check(condition: bool, description: String, failures: Array[String]) -> void:
+	if not condition:
+		failures.append(description)

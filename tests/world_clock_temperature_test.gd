@@ -68,7 +68,7 @@ func _run() -> void:
 	root.add_child(cold_controller)
 	cold_controller.call("configure", cold_world, cold_state, profile)
 	cold_controller.call("_process", 3150.0)
-	_check(str(cold_controller.get("thermal_condition")) == "cold" and cold_state.thermal_condition == "cold", "cold exposure gradually lowers internal body temperature and reaches the cold condition tier", failures)
+	_check(str(cold_controller.get("thermal_condition")) == "hypothermic" and cold_state.thermal_condition == "hypothermic", "severe cold exposure rapidly reaches the hypothermic condition tier", failures)
 	_check(cold_state.body_temperature_c < 37.0 and float(cold_state.fatigue) > 0.0, "cold exposure changes the single stored body temperature and increases fatigue", failures)
 
 	var six_degree_world := FakeTemperatureWorld.new()
@@ -99,7 +99,7 @@ func _run() -> void:
 	root.add_child(hot_controller)
 	hot_controller.call("configure", hot_world, hot_state, profile)
 	hot_controller.call("_process", 3150.0)
-	_check(str(hot_controller.get("thermal_condition")) == "hot" and hot_state.thermal_condition == "hot", "heat exposure gradually raises internal body temperature and reaches the hot condition tier", failures)
+	_check(str(hot_controller.get("thermal_condition")) == "heatstroke" and hot_state.thermal_condition == "heatstroke", "severe heat exposure rapidly reaches the heatstroke condition tier", failures)
 	_check(float(hot_controller.get("heat_stress")) > 0.0 and float(hot_controller.get("cold_stress")) == 0.0, "heat and cold exposure are tracked independently", failures)
 	_check(float(hot_state.thirst) > 0.0, "heat exposure increases thirst", failures)
 	_check(float(hot_state.fatigue) > 0.0, "heat exposure increases fatigue", failures)

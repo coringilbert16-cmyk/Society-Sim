@@ -328,7 +328,8 @@ func _update_rest(_delta: float) -> void:
 	_clear_objective()
 	if meeple.has_method("stow_sleeping_pad"):
 		meeple.call("stow_sleeping_pad")
-	meeple.call("set_rest_pose", "standing")
+	if meeple.has_method("set_rest_pose"):
+		meeple.call("set_rest_pose", "standing")
 	meeple.call("_record_activity", "Finished resting")
 	meeple.call("resume_moving")
 

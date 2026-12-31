@@ -12,6 +12,10 @@ const WANDER_RADIUS_METRES := 9.0
 const PACK_COHESION_RADIUS_METRES := 12.0
 const TARGET_REACHED_METRES := 1.5
 const TURN_ACCELERATION := 3.0
+const MAX_HEALTH := 100.0
+const FLEE_SPEED_MULTIPLIER := 2.4
+const FLEE_DURATION_SECONDS := 8.0
+const RAW_MEAT_DROP_COUNT := 10
 
 static var _cached_model_scene: PackedScene
 
@@ -24,6 +28,10 @@ var animation_player: AnimationPlayer
 var walk_animation := ""
 var idle_animation := ""
 var _model_root: Node3D
+var health := MAX_HEALTH
+var is_dead := false
+var flee_timer := 0.0
+var flee_direction := Vector3.ZERO
 
 
 static func spawn_pack(
@@ -69,7 +77,19 @@ func configure(world_node: Node3D, spawn_position: Vector3, home_position: Vecto
 
 
 func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
 	if world_context == null or not is_instance_valid(world_context):
+		return
+	if flee_timer > 0.0:
+		flee_timer = maxf(0.0, flee_timer - delta)
+		var flee_velocity := flee_direction * WALK_SPEED_METRES_PER_SECOND * FLEE_SPEED_MULTIPLIER
+		velocity = velocity.move_toward(flee_velocity, TURN_ACCELERATION * 2.0 * delta)
+		move_and_slide()
+		global_position.y = float(world_context.call("get_terrain_height", global_position.x, global_position.z))
+		if Vector2(velocity.x, velocity.z).length() > 0.12:
+			look_at(global_position + Vector3(velocity.x, 0.0, velocity.z).normalized(), Vector3.UP)
+		_update_animation(true)
 		return
 	var offset := target_position - global_position
 	offset.y = 0.0
@@ -92,6 +112,52 @@ func _physics_process(delta: float) -> void:
 		var facing := Vector3(velocity.x, 0.0, velocity.z).normalized()
 		look_at(global_position + facing, Vector3.UP)
 	_update_animation(moving)
+
+
+## Called by weapon/action systems when an attack lands.
+func take_damage(amount: float, attacker_position: Vector3 = Vector3.ZERO) -> bool:
+	if is_dead or amount <= 0.0:
+		return false
+	health = maxf(0.0, health - amount)
+	if health <= 0.0:
+		_die()
+	else:
+		flee_direction = global_position - attacker_position
+		flee_direction.y = 0.0
+		if flee_direction.length_squared() < 0.001:
+			flee_direction = Vector3.RIGHT.rotated(Vector3.UP, rng.randf_range(0.0, TAU))
+		flee_direction = flee_direction.normalized()
+		flee_timer = FLEE_DURATION_SECONDS
+		_choose_new_target()
+	return true
+
+
+func _die() -> void:
+	if is_dead:
+		return
+	is_dead = true
+	health = 0.0
+	velocity = Vector3.ZERO
+	set_physics_process(false)
+	if animation_player != null:
+		var death_animation := ""
+		for animation_name in animation_player.get_animation_list():
+			var normalized := str(animation_name).to_lower()
+			if normalized.contains("death") or normalized.contains("die") or normalized.contains("fall"):
+				death_animation = str(animation_name)
+				break
+		if not death_animation.is_empty():
+			animation_player.play(death_animation)
+		else:
+			_model_root.rotation.z = PI * 0.5
+	else:
+		rotation.z = PI * 0.5
+		_model_root.rotation.z = 0.0 if _model_root != null else 0.0
+	if world_context != null and world_context.has_method("spawn_resource_pickup"):
+		for index in range(RAW_MEAT_DROP_COUNT):
+			var offset := Vector3(rng.randf_range(-1.2, 1.2), 0.12, rng.randf_range(-1.2, 1.2))
+			world_context.call("spawn_resource_pickup", "raw_meat", global_position + offset)
+		add_to_group("dead_wildlife")
 
 
 func _create_body_collision() -> void:

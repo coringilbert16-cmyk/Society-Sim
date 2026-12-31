@@ -3,8 +3,6 @@ extends Node
 ## This is a small semantic layer, not
 ## free-form dialogue, grammar, or a replacement for practical knowledge.
 const SocialDevelopmentScript = preload("res://scripts/characters/social_development.gd")
- This is a small semantic layer, not
-## free-form dialogue, grammar, or a replacement for practical knowledge.
 
 const SHARED_VOCABULARY := {
 	"need.hunger": "Need: hunger",

@@ -5,11 +5,13 @@ const COLD_ONSET_C := 16.0
 const HEAT_ONSET_C := 26.0
 const STRESS_BUILD_RATE := 0.08
 const STRESS_RECOVERY_RATE := 0.12
+const MAX_SAFE_LOCAL_TEMPERATURE_C := 24.0
 
 var world: Node
 var state: CharacterState
 var profile: CharacterProfile
 var ambient_temperature_c := 18.0
+var local_temperature_c := 18.0
 var cold_stress := 0.0
 var heat_stress := 0.0
 var thermal_condition := "comfortable"
@@ -26,21 +28,43 @@ func _process(delta: float) -> void:
 		return
 	ambient_temperature_c = float(world.call("get_ambient_temperature_c"))
 	state.ambient_temperature_c = ambient_temperature_c
+	var heat_sources: Array = world.call("get_thermal_heat_sources") if world.has_method("get_thermal_heat_sources") else []
+	var meeple_node := get_parent() as Node3D
+	var meeple_position := meeple_node.global_position if meeple_node != null else Vector3.ZERO
+	local_temperature_c = get_local_temperature_c(ambient_temperature_c, meeple_position, heat_sources)
+	state.local_temperature_c = local_temperature_c
 	var constitution_factor := 1.0
 	if profile != null:
 		constitution_factor = 1.25 - float(profile.get_constitution()) / 200.0
-	if ambient_temperature_c < COLD_ONSET_C:
-		cold_stress = clampf(cold_stress + (COLD_ONSET_C - ambient_temperature_c) * STRESS_BUILD_RATE * constitution_factor * delta, 0.0, 100.0)
+	if local_temperature_c < COLD_ONSET_C:
+		cold_stress = clampf(cold_stress + (COLD_ONSET_C - local_temperature_c) * STRESS_BUILD_RATE * constitution_factor * delta, 0.0, 100.0)
 	else:
 		cold_stress = maxf(0.0, cold_stress - STRESS_RECOVERY_RATE * delta)
-	if ambient_temperature_c > HEAT_ONSET_C:
-		heat_stress = clampf(heat_stress + (ambient_temperature_c - HEAT_ONSET_C) * STRESS_BUILD_RATE * constitution_factor * delta, 0.0, 100.0)
+	if local_temperature_c > HEAT_ONSET_C:
+		heat_stress = clampf(heat_stress + (local_temperature_c - HEAT_ONSET_C) * STRESS_BUILD_RATE * constitution_factor * delta, 0.0, 100.0)
 	else:
 		heat_stress = maxf(0.0, heat_stress - STRESS_RECOVERY_RATE * delta)
 	state.cold_stress = cold_stress
 	state.heat_stress = heat_stress
 	_update_condition_and_effects(delta)
 	state.thermal_condition = thermal_condition
+
+
+## Uses the same smooth radial falloff as local fire and torch illumination.
+## Stacked warmth is capped below the heat-stress threshold.
+func get_local_temperature_c(ambient_c: float, position: Vector3, heat_sources: Array) -> float:
+	var warmth_c := 0.0
+	for source_variant in heat_sources:
+		var source: Dictionary = source_variant
+		var source_position: Vector3 = source.get("position", Vector3.ZERO)
+		var radius := maxf(0.0, float(source.get("range", 0.0)))
+		var output_c := maxf(0.0, float(source.get("heat_output_c", 0.0)))
+		if radius <= 0.0 or output_c <= 0.0:
+			continue
+		var normalized_distance := clampf(position.distance_to(source_position) / radius, 0.0, 1.0)
+		var falloff := 1.0 - smoothstep(0.0, 1.0, normalized_distance)
+		warmth_c += output_c * falloff
+	return minf(ambient_c + warmth_c, MAX_SAFE_LOCAL_TEMPERATURE_C)
 
 
 func _update_condition_and_effects(delta: float) -> void:
@@ -76,6 +100,7 @@ func _stress_tier(stress: float) -> int:
 func get_diagnostics() -> Dictionary:
 	return {
 		"ambient_temperature_c": ambient_temperature_c,
+		"local_temperature_c": local_temperature_c,
 		"cold_stress": cold_stress,
 		"heat_stress": heat_stress,
 		"condition": thermal_condition

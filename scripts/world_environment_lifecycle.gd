@@ -101,10 +101,9 @@ func activate_hex(cell: Vector2i) -> void:
 func remember_hex(cell: Vector2i) -> void:
 	var cell_id := HEX_GRID.cell_id(cell)
 	var live_objects: Array = cell_object_nodes.get(cell_id, [])
-	if not live_objects.is_empty():
-		var vision_clear_started := Time.get_ticks_usec()
-		clear_vision_references_callback.call()
-		_record_performance("stream_vision_clear", Time.get_ticks_usec() - vision_clear_started)
+	var vision_clear_started := Time.get_ticks_usec()
+	clear_vision_references_callback.call()
+	_record_performance("stream_vision_clear", Time.get_ticks_usec() - vision_clear_started)
 	var persistence_started := Time.get_ticks_usec()
 	for object_variant in live_objects:
 		# A cell may retain references after another system queues an object for deletion.

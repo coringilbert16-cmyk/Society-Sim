@@ -8,60 +8,23 @@ const STATUS_PENDING := "pending"
 const STATUS_ACTIVE := "active"
 const STATUS_COMPLETED := "completed"
 
-const GOAL_TEMPLATES := {
-	"comfort": {
-		"title": "Become comfortable",
-		"objectives": [
-			{"id":"find_shelter_site","title":"Find a suitable shelter site","requires":[],"kind":"explore"},
-			{"id":"gather_sticks","title":"Gather sticks for construction","requires":["find_shelter_site"],"kind":"gather","material_id":"sticks","quantity":25},
-			{"id":"gather_fiber","title":"Gather plant fiber","requires":["find_shelter_site"],"kind":"gather","material_id":"plant_fiber","quantity":40},
-			{"id":"gather_stone","title":"Gather stone","requires":["find_shelter_site"],"kind":"gather","material_id":"stone","quantity":2},
-			{"id":"make_rope","title":"Make rope","requires":["gather_fiber"],"kind":"craft","recipe_id":"rope"},
-			{"id":"make_hammer","title":"Make a stone hammer","requires":["gather_sticks","gather_stone","make_rope"],"kind":"craft","recipe_id":"stone_hammer"},
-			{"id":"make_axe","title":"Make a stone axe","requires":["make_hammer"],"kind":"craft","recipe_id":"stone_axe"},
-			{"id":"make_knife","title":"Make a stone knife","requires":["make_hammer"],"kind":"craft","recipe_id":"stone_knife"},
-			{"id":"coordinate_builders","title":"Coordinate help from others","requires":["find_shelter_site"],"kind":"social","collective":true,"minimum_contributors":2},
-			{"id":"make_bedding","title":"Make comfortable bedding","requires":["gather_fiber","gather_sticks","make_rope","make_knife"],"kind":"craft","recipe_id":"sleeping_pad"},
-			{"id":"build_shelter","title":"Build a shelter","requires":["gather_sticks","gather_fiber","make_rope","make_hammer","make_axe","make_bedding","coordinate_builders"],"kind":"construct","recipe_id":"lean_to","collective":true},
-			{"id":"establish_fire","title":"Establish a fire","requires":["build_shelter"],"kind":"craft","recipe_id":"primitive_campfire"}
-		]
-	},
-	"security": {
-		"title": "Become secure",
-		"objectives": [
-			{"id":"identify_danger","title":"Identify nearby threats","requires":[],"kind":"observe"},
-			{"id":"choose_safe_site","title":"Choose a defensible location","requires":["identify_danger"],"kind":"explore"},
-			{"id":"make_defensive_tool","title":"Make a defensive tool","requires":["choose_safe_site"],"kind":"craft","recipe_id":"stone_spear"},
-			{"id":"improve_defenses","title":"Improve local defenses","requires":["make_defensive_tool"],"kind":"construct","recipe_id":"lean_to"}
-		]
-	},
-	"knowledge": {
-		"title": "Become knowledgeable",
-		"objectives": [
-			{"id":"find_unknown","title":"Find something unfamiliar","requires":[],"kind":"explore"},
-			{"id":"observe_unknown","title":"Study the discovery","requires":["find_unknown"],"kind":"observe"},
-			{"id":"share_discovery","title":"Share useful discoveries","requires":["observe_unknown"],"kind":"social","collective":true,"minimum_contributors":2}
-		]
-	}
+const GOAL_TITLES := {
+	"comfort": "Live comfortably",
+	"security": "Live safely and securely",
+	"knowledge": "Understand the world"
 }
 
 
 static func create_goal(goal_id: String, priority: float = 50.0, now_unix: int = 0) -> Dictionary:
-	if not GOAL_TEMPLATES.has(goal_id):
+	if not GOAL_TITLES.has(goal_id):
 		return {}
-	var template: Dictionary = GOAL_TEMPLATES[goal_id]
-	var objectives: Array[Dictionary] = []
-	for raw_objective in template.get("objectives", []):
-		var objective: Dictionary = raw_objective.duplicate(true)
-		objective["status"] = STATUS_PENDING
-		objective["progress"] = 0.0
-		objective["contributions"] = {}
-		objectives.append(objective)
 	return {
-		"id": goal_id, "title": str(template.get("title", goal_id.capitalize())),
-		"priority": clampf(priority, 0.0, 100.0), "status": "active",
+		"id": goal_id,
+		"title": str(GOAL_TITLES[goal_id]),
+		"priority": clampf(priority, 0.0, 100.0),
+		"status": "active",
 		"created_at_unix": now_unix if now_unix > 0 else int(Time.get_unix_time_from_system()),
-		"objectives": objectives
+		"objectives": []
 	}
 
 

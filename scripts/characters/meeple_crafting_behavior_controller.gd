@@ -2,6 +2,8 @@ extends Node
 ## Chooses primitive crafting goals, resolves tool/material dependencies, and
 ## actively gathers nearby raw materials before requesting world-owned jobs.
 
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
+
 const GOAL_RECIPE_ORDER: Array[String] = [
 	"torch",
 	"woven_basket",
@@ -317,7 +319,11 @@ func _find_material_source(material_id: String) -> Node3D:
 	for candidate in get_tree().get_nodes_in_group("resource_pickup"):
 		if not candidate is Node3D or not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
 			continue
-		if str(candidate.get_meta("resource_material_id", "")) != material_id:
+		var tagged_resources := WorldObjectTagCatalogScript.get_resources(candidate)
+		var pickup_material := str(candidate.get_meta("resource_material_id", ""))
+		if not tagged_resources.has(material_id) and pickup_material != material_id:
+			continue
+		if not WorldObjectTagCatalogScript.has_capability(candidate, "collect") and not candidate.is_in_group("resource_pickup"):
 			continue
 		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue
@@ -335,13 +341,16 @@ func _find_material_source(material_id: String) -> Node3D:
 		var yields: Dictionary = candidate.get_meta("break_yields", {})
 		var type_id := str(candidate.get_meta("object_type_id", ""))
 		var is_knockdown_target := type_id == "tree" and str(candidate.get_meta("break_stage", "intact")) == "standing_tree"
-		if not is_knockdown_target and int(yields.get(material_id, 0)) <= 0:
+		var tagged_resources := WorldObjectTagCatalogScript.get_resources(candidate)
+		var advertises_resource := tagged_resources.has(material_id)
+		if not advertises_resource and int(yields.get(material_id, 0)) <= 0:
 			continue
-		if material_id == "stone" and (type_id != "rock" or not bool(candidate.get_meta("inventory_eligible", false))):
+		if not WorldObjectTagCatalogScript.has_capability(candidate, "break_down") and yields.is_empty():
 			continue
-		if material_id in ["sticks", "plant_fiber"] and type_id != "berry_bush":
+		if material_id == "stone" and not bool(candidate.get_meta("inventory_eligible", false)):
 			continue
-		if material_id not in ["stone", "sticks", "plant_fiber"]:
+		# Only materials with an implemented autonomous gathering path are eligible.
+		if material_id not in ["stone", "sticks", "plant_fiber", "wood"]:
 			continue
 		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue

@@ -89,6 +89,11 @@ func _activate_job(job: CraftingJob, context: Dictionary = {}) -> Dictionary:
 	var lead_profile: CharacterProfile = _profiles.get(active_ids[0]) as CharacterProfile
 	if lead_profile == null:
 		return {"success": false, "error": "A participant profile is unavailable."}
+
+	if job.output_definition != null and job.output_definition.output_type == "inventory_item":
+		var output_profile: CharacterProfile = _profiles.get(job.profile_id) as CharacterProfile
+		if output_profile == null or not output_profile.can_add_inventory_item(job.output_definition.output_id):
+			return {"success": false, "error": "The initiating Meeple has no free inventory slot for the crafted item."}
 	for participant_id in active_ids:
 		var participant: CharacterProfile = _profiles.get(participant_id) as CharacterProfile
 		if not _profile_knows_recipe(participant, recipe):

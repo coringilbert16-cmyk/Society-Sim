@@ -106,6 +106,7 @@ func _run() -> void:
 	_check(str(controller.get("held_item_id")).is_empty(), "detachment clears held visual state", failures)
 	_check(not bool(controller.call("attach_item", "missing_item")), "unknown item IDs fail safely", failures)
 	_check(profile.inventory == inventory_before, "failed attachment leaves inventory unchanged", failures)
+	controller.call("detach_item")
 	_check(bool(controller.call("attach_item", "stone_spear")), "two-handed spear can be equipped", failures)
 	_check(controller.call("get_occupied_hands") == PackedStringArray(["left", "right"]), "two-handed spear occupies both hands", failures)
 	_check(not bool(controller.call("attach_item", "rope")), "one-handed item cannot be equipped while both hands are occupied", failures)

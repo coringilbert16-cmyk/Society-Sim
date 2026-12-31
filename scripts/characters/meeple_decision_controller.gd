@@ -339,7 +339,7 @@ func _update_active_objective() -> void:
 			return
 		var goal_id := str(active_objective.get("goal_id", ""))
 		if not goal_id.is_empty():
-			profile.advance_long_term_goal(goal_id, 5.0)
+			profile.advance_long_term_goal(goal_id, 100.0)
 		meeple.call("_record_activity", "Exploring a personal goal opportunity")
 		_clear_objective()
 		meeple.call("resume_moving")

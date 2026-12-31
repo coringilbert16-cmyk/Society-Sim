@@ -42,7 +42,7 @@ func attempt_break(profile: CharacterProfile, object: Node3D, strength: float = 
 	var stage := str(object.get_meta("break_stage", "intact"))
 	var resistance := float(object.get_meta("break_resistance", 0.0))
 	var effective_strength := strength
-	if int(profile.inventory.get("stone_axe", 0)) > 0:
+	if type_id == "tree" and int(profile.inventory.get("stone_axe", 0)) > 0:
 		effective_strength *= STONE_AXE_BREAK_FORCE_MULTIPLIER
 	if stage == "standing_tree":
 		if effective_strength < resistance:

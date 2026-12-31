@@ -27,6 +27,26 @@ func _run() -> void:
 	var torch_source := FileAccess.get_file_as_string("res://blender/torch.gd")
 	_check(fire_source.contains("_light.omni_range = 10.0"), "campfires use a ten-metre omni-light radius", failures)
 	_check(torch_source.contains("_light.omni_range = 3.0"), "torches use a three-metre omni-light radius", failures)
+	var world_source: String = load("res://scripts/world.gd").get_source_code()
+	_check(world_source.contains("\\\"heat_output_c\\\": 30.0") and world_source.contains("\\\"heat_output_c\\\": 14.0") and world_source.contains("func get_thermal_heat_sources()"), "lit campfires and torches expose heat using their existing light positions and radii", failures)
+
+	var thermal_controller: Node = load("res://scripts/characters/meeple_thermal_controller.gd").new()
+	var fire_sources: Array = [{"position": Vector3.ZERO, "range": 10.0, "heat_output_c": 30.0}]
+	var fire_center_temperature := float(thermal_controller.call("get_local_temperature_c", 0.0, Vector3.ZERO, fire_sources))
+	var fire_edge_temperature := float(thermal_controller.call("get_local_temperature_c", 0.0, Vector3(10.0, 0.0, 0.0), fire_sources))
+	var fire_mid_temperature := float(thermal_controller.call("get_local_temperature_c", 0.0, Vector3(5.0, 0.0, 0.0), fire_sources))
+	_check(is_equal_approx(fire_center_temperature, 24.0), "campfire warmth brings a nearby Meeple into the safe comfortable range", failures)
+	_check(is_equal_approx(fire_edge_temperature, 0.0), "campfire warmth reaches zero at the ten-metre light radius", failures)
+	_check(fire_mid_temperature > fire_edge_temperature and fire_mid_temperature < fire_center_temperature, "campfire warmth follows a smooth radial gradient", failures)
+	_check(fire_center_temperature < 26.0, "fire warmth cannot reach the heat-stress threshold", failures)
+	var torch_sources: Array = [{"position": Vector3.ZERO, "range": 3.0, "heat_output_c": 14.0}]
+	var torch_center_temperature := float(thermal_controller.call("get_local_temperature_c", 0.0, Vector3.ZERO, torch_sources))
+	var torch_edge_temperature := float(thermal_controller.call("get_local_temperature_c", 0.0, Vector3(3.0, 0.0, 0.0), torch_sources))
+	_check(is_equal_approx(torch_center_temperature, 14.0) and is_equal_approx(torch_edge_temperature, 0.0), "torch warmth uses its three-metre radius and a smaller safe heat output", failures)
+	var hot_ambient_temperature := float(thermal_controller.call("get_local_temperature_c", 35.0, Vector3.ZERO, fire_sources))
+	_check(is_equal_approx(hot_ambient_temperature, 35.0), "fire warmth does not mask dangerous ambient heat", failures)
+	thermal_controller.free()
+
 	var handheld_source := FileAccess.get_file_as_string("res://scripts/characters/meeple_handheld_item_controller.gd")
 	_check(handheld_source.contains("add_to_group(\"torch_light_source\")") and handheld_source.contains("light.omni_range = 3.0"), "carried torches register a three-metre flame light with the world", failures)
 

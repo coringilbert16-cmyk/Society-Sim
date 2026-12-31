@@ -77,6 +77,8 @@ func play(action: String) -> void:
 			meeple_articulation.call("shoulder_outward", 1, 8.0, 0.16)
 		"rest":
 			meeple_articulation.call("return_to_neutral", 0.2)
+		"sleep_side", "sleep_back":
+			meeple_articulation.call("return_to_neutral", 0.3)
 		"withstand_stress", "withstand_physical_stress":
 			meeple_articulation.call("bend_waist_forward", 8.0, 0.16)
 			meeple_articulation.call("shoulder_outward", 0, 30.0, 0.16)

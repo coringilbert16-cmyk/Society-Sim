@@ -307,14 +307,21 @@ func _update_tree_illumination(sources: Array) -> void:
 		if tree_root == null or not is_instance_valid(tree_root):
 			continue
 		var illuminated := false
+		var local_light_energy := 0.0
 		for source_variant in sources:
 			var source: Dictionary = source_variant
 			var source_position: Vector3 = source.get("position", Vector3.ZERO)
+			if str(source.get("source_type", "vision")) == "local_light":
+				var light_radius := maxf(0.001, float(source.get("range", 0.0)))
+				var light_distance := tree_root.global_position.distance_to(source_position)
+				var light_falloff := 1.0 - smoothstep(0.0, 1.0, clampf(light_distance / light_radius, 0.0, 1.0))
+				local_light_energy += float(source.get("energy", 1.0)) * light_falloff
+				continue
 			var offset := Vector2(tree_root.global_position.x - source_position.x, tree_root.global_position.z - source_position.z)
 			var distance_to_meeple := offset.length()
 			if distance_to_meeple <= MEEPLE_LIGHT_RADIUS:
 				illuminated = true
-				break
+				continue
 			var vision_range := maxf(0.0, float(source.get("range", 0.0)))
 			if distance_to_meeple <= vision_range and distance_to_meeple > 0.0001:
 				var direction: Vector3 = source.get("direction", Vector3.FORWARD)
@@ -326,8 +333,7 @@ func _update_tree_illumination(sources: Array) -> void:
 				var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
 				if facing.dot(offset / distance_to_meeple) >= cos(deg_to_rad(angle_degrees * 0.5)):
 					illuminated = true
-					break
-		var brightness := VISION_BRIGHTNESS if illuminated else TREE_UNILLUMINATED_BRIGHTNESS
+		var brightness := (VISION_BRIGHTNESS if illuminated else TREE_UNILLUMINATED_BRIGHTNESS) + local_light_energy
 		var mesh_nodes: Array[Node] = []
 		if tree_root is MeshInstance3D:
 			mesh_nodes.append(tree_root)

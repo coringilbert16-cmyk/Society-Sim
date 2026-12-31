@@ -127,7 +127,7 @@ Long-term goals are stored separately from innate drives, acquired interests, an
 
 Goal refresh is designed for periodic or event-triggered calls, not per-frame evaluation. It limits the number of active goals, suspends goals when their opportunity has been absent for an extended period, and does not regenerate completed or deliberately abandoned goals for the same target. Goal progress can be advanced or a goal deliberately abandoned through the CharacterProfile API.
 
-The goal layer proposes and maintains objectives only. The existing decision controller and action systems remain responsible for need precedence, feasibility, planning, and execution. Hierarchical stage definitions currently describe dependencies (for example, gathering and transporting materials before construction); action execution for these personal ambitions is a subsequent integration step.
+The decision controller periodically refreshes goals from currently visible world objects that explicitly expose `goal_category` (or `interest_category`) metadata. Optional `goal_value`, `goal_type`, `goal_requirements`, and `goal_persistence` metadata describe the opportunity. Active goals whose targets are currently visible can become low-priority movement objectives; critical and routine needs always outrank them. Reaching the opportunity advances goal progress. The existing decision controller and action systems remain responsible for need precedence and immediate execution. Hierarchical stage definitions describe dependencies (for example, gathering and transporting materials before construction); automatic multi-stage project execution remains a subsequent integration step.
 
 ## Separate data layers
 

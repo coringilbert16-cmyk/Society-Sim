@@ -15,6 +15,9 @@ const STRESS_BODY_RANGE_C := 1.5
 const MIN_BODY_TEMPERATURE_C := 34.0
 const MAX_BODY_TEMPERATURE_C := 40.0
 const MAX_SAFE_LOCAL_TEMPERATURE_C := 24.0
+const EXPOSURE_BUILD_RATE_PER_SECOND := 0.5
+const EXPOSURE_RECOVERY_RATE_PER_SECOND := 0.15
+const EXPOSURE_TEMPERATURE_RANGE_C := 20.0
 
 var world: Node
 var state: CharacterState
@@ -25,6 +28,10 @@ var _local_temperature_c := 18.0
 var cold_stress := 0.0
 var heat_stress := 0.0
 var thermal_condition := "comfortable"
+# Protection integrations are intentionally conservative until the shelter and
+# clothing systems expose stable APIs. Both remain false in the current build.
+var is_sheltered := false
+var has_clothing := false
 
 
 func configure(world_node: Node, character_state: CharacterState, character_profile: CharacterProfile) -> void:
@@ -44,6 +51,7 @@ func _process(delta: float) -> void:
 	var meeple_position := meeple_node.global_position if meeple_node != null else Vector3.ZERO
 	_local_temperature_c = get_local_temperature_c(_ambient_temperature_c, meeple_position, heat_sources)
 	_update_body_temperature(delta)
+	_update_exposure(delta)
 	_update_thermal_stress(delta)
 	_update_condition_and_effects(delta)
 	state.cold_stress = cold_stress
@@ -66,6 +74,21 @@ func get_local_temperature_c(ambient_c: float, position: Vector3, heat_sources: 
 		var smooth_falloff := normalized_distance * normalized_distance * (3.0 - 2.0 * normalized_distance)
 		warmth_c += output_c * (1.0 - smooth_falloff)
 	return minf(ambient_c + warmth_c, maxf(ambient_c, MAX_SAFE_LOCAL_TEMPERATURE_C))
+
+
+func _update_exposure(delta: float) -> void:
+	var cold_severity := clampf((COLD_ONSET_C - _local_temperature_c) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
+	var heat_severity := clampf((_local_temperature_c - HEAT_ONSET_C) / EXPOSURE_TEMPERATURE_RANGE_C, 0.0, 1.0)
+	var weather_severity := maxf(cold_severity, heat_severity)
+	var protection_multiplier := 1.0
+	if is_sheltered:
+		protection_multiplier *= 0.25
+	if has_clothing:
+		protection_multiplier *= 0.5
+	if weather_severity > 0.0:
+		state.add_exposure(EXPOSURE_BUILD_RATE_PER_SECOND * weather_severity * protection_multiplier * delta)
+	else:
+		state.reduce_exposure(EXPOSURE_RECOVERY_RATE_PER_SECOND * delta)
 
 
 func _update_body_temperature(delta: float) -> void:

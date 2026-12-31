@@ -9,6 +9,16 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var hunger_day := StateScript.new()
+	hunger_day.hunger = 0.0
+	hunger_day.advance_time(24.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND)
+	_check(is_equal_approx(hunger_day.hunger, 70.0), "hunger rises from 0 to 70 over 24 simulated hours without eating", failures)
+
+	var idle_day := StateScript.new()
+	for _second in range(720):
+		idle_day.advance_fatigue(1.0, "idle", 50)
+	_check(absf(idle_day.fatigue - 40.0) < 0.15, "standing idle for 24 simulated hours accumulates approximately 40 fatigue", failures)
+
 	var idle := StateScript.new()
 	idle.advance_fatigue(10.0, "idle", 50)
 	_check(is_equal_approx(idle.fatigue, 0.04 * StateScript.get_fatigue_accumulation_curve(0.0) * 10.0), "fatigue accumulates continuously while standing idle using the low-fatigue sigmoid rate", failures)

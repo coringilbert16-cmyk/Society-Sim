@@ -156,6 +156,8 @@ func _update_fatigue(delta: float, crafting_in_progress: bool) -> void:
 		resting_by_fire,
 		sleeping
 	)
+	if character_profile != null:
+		character_profile.set_meta("fatigue_performance_multiplier", get_fatigue_performance_multiplier())
 
 
 ## Explicit sleep-state API. Sleep is currently a simple high-recovery state;
@@ -393,8 +395,14 @@ func drop_held_item(item_id: String = "") -> bool:
 	return bool(handheld_item_controller.call("drop_held_item", item_id))
 
 
+func get_fatigue_performance_multiplier() -> float:
+	if character_state == null:
+		return 1.0
+	return CharacterState.get_fatigue_performance_multiplier(character_state.fatigue)
+
+
 func _get_physical_strength() -> float:
-	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE
+	return float(character_profile.get_strength()) / STRENGTH_SCALE_TO_PROTOTYPE_FORCE * get_fatigue_performance_multiplier()
 
 
 func _record_activity(activity: String) -> void:

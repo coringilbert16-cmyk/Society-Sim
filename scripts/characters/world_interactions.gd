@@ -133,6 +133,8 @@ func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount
 		return 0
 	if not plant.has_method("harvest") or not plant.has_method("available_count"):
 		return 0
+	if not profile.can_add_inventory_item("berries"):
+		return 0
 	var requested := maxi(1, base_amount)
 	if profile.is_item_equipped("stone_knife"):
 		requested *= 2

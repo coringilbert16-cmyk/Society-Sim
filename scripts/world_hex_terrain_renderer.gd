@@ -176,8 +176,6 @@ void fragment() {
 	terrain_material.set_shader_parameter("snow_texture", snow_texture)
 	terrain_material.set_shader_parameter("texture_scale", 1.0)
 	terrain_material.set_shader_parameter("base_brightness", BASE_BRIGHTNESS)
-	terrain_material.set_shader_parameter("vision_brightness", VISION_BRIGHTNESS)
-	terrain_material.set_shader_parameter("meeple_light_radius", MEEPLE_LIGHT_RADIUS)
 
 
 ## Called only by the world's Meeple-driven discovery state machine.

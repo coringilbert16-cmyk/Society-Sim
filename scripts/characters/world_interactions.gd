@@ -141,7 +141,7 @@ func attempt_harvest_plant(profile: CharacterProfile, plant: Node3D, base_amount
 		return 0
 	var actual := int(plant.call("harvest", harvested))
 	if actual > 0:
-		profile.inventory["berries"] = int(profile.inventory.get("berries", 0)) + actual
+		profile.add_inventory_items("berries", actual)
 	return actual
 
 
@@ -150,6 +150,8 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 		return 0
 	var material_id := str(object.get_meta("resource_material_id", ""))
 	if material_id.is_empty():
+		return 0
+	if not profile.can_add_inventory_item(material_id):
 		return 0
 	var amount := 0
 	var world: Node = knowledge_registry.get_parent()
@@ -171,7 +173,7 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 		if amount >= maxi(1, maximum_items):
 			break
 	if amount > 0:
-		profile.inventory[material_id] = int(profile.inventory.get(material_id, 0)) + amount
+		profile.add_inventory_items(material_id, amount)
 	return amount
 
 

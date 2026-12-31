@@ -13,6 +13,10 @@ var active_hud_tab: String = "health"
 
 const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
 
+const PersonalityRadarChartScript = preload("res://scripts/ui/personality_radar_chart.gd")
+
+var personality_chart: Control
+
 
 func setup(world_node: Node3D, camera: Camera3D) -> void:
 	world = world_node
@@ -113,7 +117,7 @@ func _setup_selection_hud() -> void:
 	hud_panel.name = "MeepleInfoPanel"
 	hud_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	hud_panel.position = Vector2(-370.0, 18.0)
-	hud_panel.size = Vector2(350.0, 430.0)
+	hud_panel.size = Vector2(350.0, 500.0)
 	hud_panel.visible = false
 	hud_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(hud_panel)
@@ -153,6 +157,9 @@ func _setup_selection_hud() -> void:
 		tab_button.pressed.connect(_change_hud_tab.bind(tab_name))
 		tabs.add_child(tab_button)
 	layout.add_child(HSeparator.new())
+	personality_chart = PersonalityRadarChartScript.new()
+	personality_chart.visible = false
+	layout.add_child(personality_chart)
 	hud_content = Label.new()
 	hud_content.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -165,6 +172,8 @@ func _change_hud_tab(tab: String) -> void:
 	_refresh_meeple_hud()
 
 func _refresh_meeple_hud() -> void:
+	if personality_chart != null:
+		personality_chart.visible = active_hud_tab == "stats"
 	if selected_meeple == null or not is_instance_valid(selected_meeple):
 		hud_panel.visible = false
 		return
@@ -252,6 +261,7 @@ func _refresh_meeple_hud() -> void:
 		hud_content.text = "\n".join(lines)
 	elif active_hud_tab == "stats":
 		var traits: Dictionary = profile.get("innate_traits")
+		personality_chart.set_traits(traits)
 		var lines := PackedStringArray(["PERSONALITY", ""])
 		for trait_id in TraitCatalogScript.get_trait_ids("temperament"):
 			var definition: Dictionary = TraitCatalogScript.DEFINITIONS.get(trait_id, {})

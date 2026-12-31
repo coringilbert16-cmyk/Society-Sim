@@ -59,11 +59,15 @@ func _run() -> void:
 	var sleep_debt := StateScript.new()
 	sleep_debt.waking_hours_since_sleep = 16.0
 	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 0.0), "sleep-deprivation floor begins after 16 waking hours", failures)
-	sleep_debt.waking_hours_since_sleep = 34.0
+	sleep_debt.advance_fatigue(18.0 * 3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND)
 	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 54.0), "34 waking hours impose a 54-point minimum fatigue floor", failures)
 	sleep_debt.fatigue = 54.1
 	sleep_debt.advance_fatigue(1.0, "idle", 50, true)
 	_check(is_equal_approx(sleep_debt.fatigue, sleep_debt.get_sleep_deprivation_fatigue_floor()), "rest cannot lower fatigue below accumulated sleep-deprivation floor", failures)
+	sleep_debt.fatigue = 80.0
+	sleep_debt.advance_fatigue(3600.0 / StateScript.SIMULATED_SECONDS_PER_ENGINE_SECOND, "idle", 50, true, false, true)
+	_check(is_equal_approx(sleep_debt.get_sleep_deprivation_fatigue_floor(), 53.0), "one simulated hour of sleep lowers the deprivation floor by exactly one point", failures)
+	_check(sleep_debt.fatigue < 80.0, "sleep still applies normal fatigue recovery while reducing the deprivation floor", failures)
 	var sitting_sleep := StateScript.new()
 	var lying_sleep := StateScript.new()
 	sitting_sleep.fatigue = 20.0

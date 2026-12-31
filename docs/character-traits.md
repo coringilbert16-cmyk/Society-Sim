@@ -122,3 +122,8 @@ The current TraitGenerator validates supplied trait data. It does not randomly g
 Trait definitions establish intended influences, not numerical formulas. Strength currently feeds the prototype's force-based breaking and carrying behavior, with its new 0–100 rating converted to the existing force units. Speed directly establishes the current movement ceiling. Endurance, Agility, and Constitution still require their related fatigue, movement, illness, injury, and exposure systems before their full effects can be implemented accurately.
 
 Combat damage, damage resistance, fatigue mechanics, and exposure-meter mechanics remain undefined. Strength must remain a contributing factor rather than the only determinant of damage resistance.
+
+
+#### Fatigue and sleep
+
+Fatigue accumulates through a sigmoid rate curve, with its steepest rise between 60 and 85. After 16 waking hours, sleep deprivation raises the minimum possible fatigue by 3 points for every additional waking hour. The floor persists through ordinary rest and clears only after the individual completes their randomized 6–8-hour sleep requirement. Meeples autonomously seek sleep after 16 waking hours and collapse into sleep in place if fatigue reaches 100.

@@ -12,12 +12,14 @@ func _run() -> void:
 	_check(selection_source.contains("thermal_label") and selection_source.contains("thermal_condition in ["), "thermal conditions are formatted from the live CharacterState condition", failures)
 
 	var visual_source: String = load("res://scripts/characters/meeple_visual_factory.gd").get_source_code()
-	_check(visual_source.contains("_force_visual_hierarchy_unshaded") and visual_source.contains("SHADING_MODE_UNSHADED"), "Meeple model materials are forced to full, environment-independent illumination", failures)
+	_check(not visual_source.contains("_force_visual_hierarchy_unshaded(visual)"), "Meeple models use shared world lighting instead of personal full-bright illumination", failures)
 
 	var renderer_source: String = load("res://scripts/world_hex_terrain_renderer.gd").get_source_code()
 	_check(renderer_source.contains("vision_outline") and renderer_source.contains("abs(distance_to_meeple - vision_range)"), "the original vision cone receives a white perimeter outline", failures)
+	_check(renderer_source.contains("ambient_brightness") and not renderer_source.contains("MEEPLE_LIGHT_RADIUS") and not renderer_source.contains("vision_brightness"), "Meeple proximity and vision no longer create brighter terrain; ambient brightness drives terrain", failures)
 	_check(renderer_source.contains("local_light_positions") and renderer_source.contains("smoothstep(0.0, 1.0, normalized_distance)"), "terrain local lights use a smooth spherical falloff", failures)
 	_check(renderer_source.contains("ALBEDO = vision_outline ? vec3(1.0)"), "vision boundaries render white without changing the illuminated interior", failures)
+	_check(not renderer_source.contains("_update_tree_illumination(sources)"), "trees no longer receive Meeple-specific brightness overrides", failures)
 
 	var fire_source := FileAccess.get_file_as_string("res://blender/campfire/campfire.gd")
 	var torch_source := FileAccess.get_file_as_string("res://blender/torch.gd")

@@ -33,6 +33,7 @@ var right_socket: Node3D
 var holding_rig: Node
 ## item ID -> {visual: Node3D, hand: String}
 var held_items: Dictionary = {}
+var deployed_sleeping_pad: Node3D
 ## Compatibility/primary-item accessors used by action and drop APIs.
 var held_visual: Node3D
 var held_item_id := ""
@@ -261,6 +262,45 @@ func attach_item(item_id: String) -> bool:
 	_refresh_primary_item()
 	_update_arm_pose()
 	return true
+
+
+func deploy_sleeping_pad() -> bool:
+	if profile == null or meeple == null or world == null or int(profile.inventory.get("sleeping_pad", 0)) <= 0:
+		return false
+	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
+		return true
+	if held_items.has("sleeping_pad"):
+		detach_item("sleeping_pad")
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var model_path := "res://blender/sleeping_pad.glb"
+	if document.append_from_file(model_path, state) != OK:
+		push_warning("Sleeping mat model could not be loaded: %s" % model_path)
+		return false
+	var model := document.generate_scene(state) as Node3D
+	if model == null:
+		return false
+	model.name = "DeployedSleepingMat"
+	model.scale = Vector3.ONE * 0.85
+	model.set_meta("deployed_sleeping_pad", true)
+	model.add_to_group("deployed_sleeping_pad")
+	world.add_child(model)
+	var ground_height := float(world.call("get_terrain_height", meeple.global_position.x, meeple.global_position.z)) if world.has_method("get_terrain_height") else meeple.global_position.y
+	model.global_position = Vector3(meeple.global_position.x, ground_height + 0.025, meeple.global_position.z)
+	model.rotation.y = meeple.rotation.y
+	deployed_sleeping_pad = model
+	profile.set_item_equipped("sleeping_pad", true)
+	return true
+
+
+func stow_sleeping_pad() -> void:
+	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
+		deployed_sleeping_pad.queue_free()
+	deployed_sleeping_pad = null
+	if profile != null:
+		profile.set_item_equipped("sleeping_pad", false)
+		if int(profile.inventory.get("sleeping_pad", 0)) > 0:
+			sync_inventory(true)
 
 
 func _configure_item_animation(model: Node, configuration: Dictionary) -> void:

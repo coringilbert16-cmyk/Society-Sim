@@ -19,7 +19,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures: Array[String] = []
 	var selection_source: String = load("res://scripts/meeple_selection_controller.gd").get_source_code()
-	_check(selection_source.contains("Ambient: %.1f °C") and selection_source.contains("Local: %.1f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab exposes ambient temperature and both thermal stress values", failures)
+	_check(selection_source.contains("Body temperature: %.2f °C") and selection_source.contains("Cold stress: %.1f / 100") and selection_source.contains("Heat stress: %.1f / 100"), "the Health tab displays one internal body temperature and both thermal stress values", failures)
 	_check(selection_source.contains("thermal_label") and selection_source.contains("thermal_condition in ["), "thermal conditions are formatted from the live CharacterState condition", failures)
 
 	var visual_source: String = load("res://scripts/characters/meeple_visual_factory.gd").get_source_code()
@@ -76,12 +76,12 @@ func _run() -> void:
 	thermal_meeple.add_child(live_controller)
 	live_controller.call("configure", thermal_world, thermal_state, thermal_profile)
 	live_controller.call("_process", 10.0)
-	_check(is_equal_approx(thermal_state.local_temperature_c, 24.0), "the live Meeple thermal controller uses nearby campfire warmth", failures)
+	_check(is_equal_approx(thermal_state.body_temperature_c, 37.0), "nearby campfire warmth prevents the Meeple internal temperature from drifting", failures)
 	_check(is_equal_approx(thermal_state.cold_stress, 0.0) and is_equal_approx(thermal_state.heat_stress, 0.0), "a Meeple warmed by a fire neither accumulates cold nor heat stress", failures)
 	_check(is_equal_approx(thermal_state.health, 100.0), "safe fire warmth causes no health damage", failures)
 	thermal_meeple.position = Vector3(10.0, 0.0, 0.0)
 	live_controller.call("_process", 10.0)
-	_check(is_equal_approx(thermal_state.local_temperature_c, 0.0) and float(thermal_state.cold_stress) > 0.0, "a Meeple outside the fire radius receives no warmth and remains exposed to ambient cold", failures)
+	_check(thermal_state.body_temperature_c < 37.0, "a Meeple outside the fire radius gradually loses internal body temperature", failures)
 	thermal_world.temperature_c = 35.0
 	thermal_meeple.position = Vector3.ZERO
 	live_controller.call("_process", 10.0)

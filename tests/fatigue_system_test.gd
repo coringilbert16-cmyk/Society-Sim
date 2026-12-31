@@ -67,7 +67,11 @@ func _run() -> void:
 	var sleeping_pad := StateScript.new()
 	sleeping_pad.fatigue = 20.0
 	sleeping_pad.advance_fatigue(10.0, "idle", 50, true, false, true, 1.5)
-	_check(sleeping_pad.fatigue < sleeping.fatigue, "a carried sleeping pad improves sleep recovery independently of shelter", failures)
+	_check(sleeping_pad.fatigue < sleeping.fatigue, "a deployed sleeping pad improves sleep recovery independently of shelter", failures)
+	var resting_with_pad := StateScript.new()
+	resting_with_pad.fatigue = 20.0
+	resting_with_pad.advance_fatigue(10.0, "idle", 50, true, false, false, 1.5)
+	_check(resting_with_pad.fatigue < basic_rest.fatigue, "a deployed sleeping pad improves ordinary rest recovery too", failures)
 
 	var curve_low := StateScript.get_fatigue_accumulation_curve(60.0)
 	var curve_mid := StateScript.get_fatigue_accumulation_curve(72.5)

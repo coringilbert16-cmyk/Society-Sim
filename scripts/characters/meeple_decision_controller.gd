@@ -2,6 +2,7 @@ extends Node
 ## Individual decision loop for immediate needs and feasible environmental goals.
 
 const SocialDevelopmentScript = preload("res://scripts/characters/social_development.gd")
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
 ## Candidate generation is separate from selection; execution uses existing APIs.
 
 const MIN_DECISION_INTERVAL_SECONDS := 1.5
@@ -491,18 +492,24 @@ func _refresh_dynamic_goals() -> void:
 	for object in vision.call("get_visible_objects"):
 		if not is_instance_valid(object) or object.is_queued_for_deletion():
 			continue
+		var world_tags: Dictionary = object.get_meta("world_tags", {})
 		var category := str(object.get_meta("goal_category", object.get_meta("interest_category", ""))).strip_edges()
-		if category.is_empty():
-			continue
-		var target_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
-		opportunities.append({
-			"category": category,
-			"target_id": target_id,
-			"value": float(object.get_meta("goal_value", 50.0)),
-			"goal_type": str(object.get_meta("goal_type", "")),
-			"requirements": object.get_meta("goal_requirements", []),
-			"persistence": float(object.get_meta("goal_persistence", 50.0))
-		})
+		# Social opportunity classification comes from the shared capability tag;
+		# legacy goal metadata remains a compatibility fallback for older objects.
+		if category.is_empty() and WorldObjectTagCatalogScript.has_capability(object, "socialize"):
+			category = "socializing"
+		if not category.is_empty():
+			var target_id := str(object.get_meta("discovery_instance_id", object.get_instance_id()))
+			opportunities.append({
+				"category": category,
+				"target_id": target_id,
+				"value": float(object.get_meta("goal_value", 50.0)),
+				"goal_type": str(object.get_meta("goal_type", "")),
+				"requirements": object.get_meta("goal_requirements", []),
+				"persistence": float(object.get_meta("goal_persistence", 50.0)),
+				"world_tags": world_tags,
+				"reason": "capability:" + category
+			})
 		if str(object.get_meta("object_type_id", "")) == "meeple":
 			var other_profile := object.get("character_profile") as CharacterProfile
 			if other_profile != null and other_profile.character_id != profile.character_id:

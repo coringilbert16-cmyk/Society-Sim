@@ -1,6 +1,7 @@
 extends Node3D
 
 const MeepleScript = preload("res://scripts/meeple.gd")
+const BisonMobScript = preload("res://scripts/wildlife/bison_mob.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
@@ -68,6 +69,7 @@ var persistent_rock_nodes_by_id: Dictionary:
 	get:
 		return environment_lifecycle.get("persistent_rock_nodes_by_id") if environment_lifecycle != null else {}
 var performance_metrics: Dictionary = {}
+var bison_mobs: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -89,6 +91,7 @@ func _ready() -> void:
 	_setup_crafting()
 	_setup_lighting()
 	_create_meeples()
+	_spawn_bison_pack()
 	_setup_camera()
 	_create_terrain_renderer()
 	var diagnostic_overlay := WorldRuntimeDiagnosticOverlayScript.new() as Node
@@ -431,6 +434,16 @@ func get_population_diagnostics() -> Dictionary:
 		"live_group_count": live_meeples.size(),
 		"population": population
 	}
+
+
+func _spawn_bison_pack() -> void:
+	var angle := rng.randf_range(0.0, TAU)
+	var radius := 16.0
+	var center := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+	center.y = get_terrain_height(center.x, center.z)
+	bison_mobs = BisonMobScript.spawn_pack(self, self, center, WORLD_SEED)
+	if bison_mobs.size() != BisonMobScript.PACK_SIZE:
+		push_error("Bison pack spawned %d of %d expected animals." % [bison_mobs.size(), BisonMobScript.PACK_SIZE])
 
 
 func _setup_camera() -> void:

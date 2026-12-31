@@ -166,12 +166,18 @@ func _run_tests() -> void:
 	var knife_profile: CharacterProfile = ProfileScript.new()
 	knife_profile.character_id = "knife_harvest_test"
 	knife_profile.inventory["stone_knife"] = 1
+	var un_equipped_bush := _load_bush()
+	knife_world.add_child(un_equipped_bush)
+	await process_frame
+	var un_equipped_harvest := int(knife_knowledge.call("attempt_harvest_plant", knife_profile, un_equipped_bush, 1))
+	_check(un_equipped_harvest == 1, "a knife in inventory does not improve harvesting while unequipped")
+	knife_profile.set_item_equipped("stone_knife", true)
 	var knife_bush := _load_bush()
 	knife_world.add_child(knife_bush)
 	await process_frame
 	var knife_harvested := int(knife_knowledge.call("attempt_harvest_plant", knife_profile, knife_bush, 1))
-	_check(knife_harvested == 2, "a stone knife doubles the number of small-plant clusters harvested per interaction")
-	_check(int(knife_profile.inventory.get("berries", 0)) == 2, "knife-harvested berries are added to the Meeple inventory")
+	_check(knife_harvested == 2, "an equipped stone knife doubles small-plant clusters harvested per interaction")
+	_check(int(knife_profile.inventory.get("berries", 0)) == 3, "harvested berries are added to the Meeple inventory")
 	_check(int(knife_bush.call("available_count")) == 10, "knife harvesting leaves the plant alive with its remaining clusters")
 
 	# Breaking a bush must preserve only the berries still visibly attached.

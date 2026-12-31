@@ -87,6 +87,7 @@ uniform sampler2D snow_texture : source_color, filter_linear_mipmap, repeat_enab
 uniform float texture_scale = 1.0;
 uniform int meeple_count = 0;
 uniform vec4 meeple_vision[100];
+uniform vec4 meeple_positions[100];
 uniform int local_light_count = 0;
 uniform vec4 local_light_positions[100];
 void vertex() {
@@ -102,7 +103,7 @@ void fragment() {
 		if (i >= meeple_count) {
 			break;
 		}
-		vec2 offset = world_position.xz - meeple_vision[i].xy;
+		vec2 offset = world_position.xz - meeple_positions[i].xy;
 		float distance_to_meeple = length(offset);
 		float vision_range = meeple_vision[i].z;
 		if (distance_to_meeple <= vision_range && distance_to_meeple > 0.0001) {
@@ -232,8 +233,10 @@ func _load_image_texture(path: String) -> Texture2D:
 
 func _update_illumination() -> void:
 	var vision := PackedVector4Array()
+	var meeple_positions := PackedVector4Array()
 	var light_positions := PackedVector4Array()
-		vision.resize(MAX_MEEPLES)
+	vision.resize(MAX_MEEPLES)
+	meeple_positions.resize(MAX_MEEPLES)
 	light_positions.resize(MAX_MEEPLES)
 	var sources: Array = illumination_source.call() if illumination_source.is_valid() else []
 	var meeple_count := 0
@@ -260,9 +263,11 @@ func _update_illumination() -> void:
 		var range_metres := maxf(0.0, float(source.get("range", 0.0)))
 		var angle_degrees := clampf(float(source.get("angle_degrees", 110.0)), 0.0, 360.0)
 		vision[meeple_count] = Vector4(direction.x, direction.z, range_metres, cos(deg_to_rad(angle_degrees * 0.5)))
+		meeple_positions[meeple_count] = Vector4(source_position.x, source_position.z, 0.0, 0.0)
 		meeple_count += 1
 	terrain_material.set_shader_parameter("meeple_count", meeple_count)
 	terrain_material.set_shader_parameter("meeple_vision", vision)
+	terrain_material.set_shader_parameter("meeple_positions", meeple_positions)
 	terrain_material.set_shader_parameter("local_light_count", local_light_count)
 	terrain_material.set_shader_parameter("local_light_positions", light_positions)
 

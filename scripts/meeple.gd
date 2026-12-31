@@ -47,7 +47,7 @@ var last_fire_crafting_failure := ""
 
 
 ## Optional initial_traits lets callers assign distinct innate values to each individual.
-func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictionary = {}) -> void:
+func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictionary = {}, initial_drives: Dictionary = {}) -> void:
 	add_to_group("perceivable")
 	add_to_group("meeple")
 	world = world_node
@@ -67,6 +67,11 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 		generated_traits[trait_id] = initial_traits[trait_id]
 	if not character_profile.set_innate_traits(generated_traits):
 		push_error("Invalid innate trait values supplied for %s" % character_profile.character_id)
+	var generated_drives: Dictionary = MotivationEvaluator.generate_drive_set(trait_rng)
+	for drive_id in initial_drives:
+		generated_drives[drive_id] = initial_drives[drive_id]
+	if not character_profile.set_innate_drives(generated_drives):
+		push_error("Invalid innate drive values supplied for %s" % character_profile.character_id)
 	walk_speed = character_profile.get_speed()
 	thermal_controller = MeepleThermalControllerScript.new()
 	thermal_controller.name = "MeepleThermalController"

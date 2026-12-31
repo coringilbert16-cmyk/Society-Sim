@@ -723,6 +723,22 @@ func _refresh_dynamic_goals() -> void:
 		})
 	profile.refresh_long_term_goals(opportunities)
 	profile.refresh_aspirational_goals()
+	# Aspirational outcomes remain persistent, but their actionable steps are
+	# rebuilt from current circumstances rather than fixed universal task trees.
+	for goal_index in range(profile.aspirational_goals.size()):
+		var goal: Dictionary = profile.aspirational_goals[goal_index]
+		var relevant: Array[Dictionary] = []
+		var goal_id := str(goal.get("id", ""))
+		for opportunity in opportunities:
+			var category := str(opportunity.get("category", "")).to_lower()
+			var include := goal_id == "knowledge"
+			if goal_id == "comfort":
+				include = category in ["gathering", "crafting", "construction", "agriculture", "shelter", "exploration"]
+			elif goal_id == "security":
+				include = category in ["danger", "threat", "security", "shelter", "exploration", "observation"]
+			if include:
+				relevant.append(opportunity)
+		profile.aspirational_goals[goal_index] = GoalObjectivePlannerScript.refresh_situation_objectives(goal, relevant)
 
 func _get_best_goal_candidate() -> Dictionary:
 	if profile == null or vision == null:
@@ -821,12 +837,16 @@ func _get_best_aspirational_objective_candidate() -> Dictionary:
 					action = {"action":"pursue_planner_recipe","recipe_id":recipe_id}
 				"social":
 					var nearest: Node3D
+					var preferred_target_id := str(objective.get("target_id", ""))
 					var nearest_distance := INF
 					for candidate in visible_objects:
 						if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or str(candidate.get_meta("object_type_id", "")) != "meeple":
 							continue
 						var other_profile := candidate.get("character_profile") as CharacterProfile
 						if other_profile == null or other_profile.character_id == profile.character_id:
+							continue
+						var candidate_id := str(candidate.get_meta("discovery_instance_id", candidate.get_instance_id()))
+						if not preferred_target_id.is_empty() and candidate_id != preferred_target_id:
 							continue
 						var distance := meeple.global_position.distance_to(candidate.global_position)
 						if distance < nearest_distance:
@@ -835,9 +855,14 @@ func _get_best_aspirational_objective_candidate() -> Dictionary:
 					if nearest != null:
 						action = {"action":"pursue_planner_social","target":nearest}
 				"observe":
+					var preferred_target_id := str(objective.get("target_id", ""))
 					for candidate in visible_objects:
-						if is_instance_valid(candidate) and not candidate.is_queued_for_deletion() and candidate != meeple:
-							action = {"action":"pursue_planner_observe","target":candidate}
+						if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or candidate == meeple:
+							continue
+						var candidate_id := str(candidate.get_meta("discovery_instance_id", candidate.get_instance_id()))
+						if not preferred_target_id.is_empty() and candidate_id != preferred_target_id:
+							continue
+						action = {"action":"pursue_planner_observe","target":candidate}
 							break
 			if action.is_empty():
 				continue

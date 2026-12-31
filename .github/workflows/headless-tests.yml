@@ -62,6 +62,10 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/acquired_interest_development_test.gd
       - name: Run dynamic goal development tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/dynamic_goal_development_test.gd
+      - name: Run Meeple language tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_language_test.gd
+      - name: Run social community development tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/social_community_development_test.gd
       - name: Run innate motivation evaluator tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/motivation_evaluator_test.gd
       - name: Run Meeple decision controller tests

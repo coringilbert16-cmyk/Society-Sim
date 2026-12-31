@@ -70,7 +70,8 @@ func _run_test() -> void:
 	first.get("character_state").set("fatigue", 10.0)
 	var rested: bool = first.call("_update_fire_rest", 10.0)
 	_check(rested, "Meeple rests when close to a lit campfire", failures)
-	_check(is_equal_approx(float(first.get("character_state").get("fatigue")), 8.5), "campfire rest relieves fatigue slowly at 0.15 points per second", failures)
+	first.call("_update_fatigue", 10.0, false)
+	_check(is_equal_approx(float(first.get("character_state").get("fatigue")), 7.75), "campfire rest recovers fatigue at 1.5 times the 0.15-per-second basic recovery rate", failures)
 	_check(not bool(movement.get("movement_enabled")), "fire-side resting keeps the Meeple stationary", failures)
 
 	var rng_a := RandomNumberGenerator.new()

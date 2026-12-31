@@ -78,7 +78,7 @@ static func apply_experience(
 
 	var persistence := clampf(float(personality_traits.get("persistence", 50.0)), 0.0, 100.0)
 	var patience := clampf(float(personality_traits.get("patience", 50.0)), 0.0, 100.0)
-	var failure_resilience := 0.5 + 0.5 * ((persistence + patience) / 200.0)
+	var failure_resilience := 1.0 - 0.5 * ((persistence + patience) / 200.0)
 	var change := _outcome_change(experience.outcome_type, failure_resilience)
 	for category in tags:
 		var entry: Dictionary = updated.get(category, {}).duplicate(true)
@@ -105,7 +105,8 @@ static func apply_experience(
 		entry["last_experienced_at_unix"] = now
 		entry["last_outcome"] = _outcome_name(experience.outcome_type)
 		var source_tags: Array = entry.get("source_tags", [])
-		for raw_tag in experience.interest_tags if not experience.interest_tags.is_empty() else experience.context_tags:
+		var source_interest_tags: Array[String] = experience.interest_tags if not experience.interest_tags.is_empty() else experience.context_tags
+		for raw_tag in source_interest_tags:
 			if not source_tags.has(raw_tag):
 				source_tags.append(raw_tag)
 		entry["source_tags"] = source_tags

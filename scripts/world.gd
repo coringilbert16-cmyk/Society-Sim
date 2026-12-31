@@ -1,6 +1,7 @@
 extends Node3D
 
 const MeepleScript = preload("res://scripts/meeple.gd")
+const BisonMobScript = preload("res://scripts/wildlife/bison_mob.gd")
 const WorldKnowledgeScript: Script = preload("res://scripts/characters/world_knowledge.gd")
 const WorldTerrainGeneratorScript = preload("res://scripts/world_terrain_generator.gd")
 const WorldStateStoreScript = preload("res://scripts/world_state_store.gd")
@@ -58,6 +59,7 @@ var streaming_scheduler: RefCounted
 @export_range(100, 10000, 100) var terrain_render_budget_usec_per_frame: int = 2000
 @export_range(1, 16, 1) var terrain_render_max_updates_per_frame: int = 2
 var terrain_renderer: Node3D
+var bison_mobs: Array[Node3D] = []
 var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
@@ -103,6 +105,7 @@ func _ready() -> void:
 	_setup_crafting()
 	_setup_lighting()
 	_create_meeples()
+	_spawn_bison_pack()
 	_setup_camera()
 	var clock_hud := WorldClockHudScript.new()
 	clock_hud.name = "WorldClockHud"
@@ -369,6 +372,16 @@ func get_world_clock_diagnostics() -> Dictionary:
 		"ambient_temperature_c": get_ambient_temperature_c()
 	}
 
+
+
+func _spawn_bison_pack() -> void:
+	var angle := rng.randf_range(0.0, TAU)
+	var radius := 16.0
+	var center := Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+	center.y = get_terrain_height(center.x, center.z)
+	bison_mobs = BisonMobScript.spawn_pack(self, self, center, WORLD_SEED)
+	if bison_mobs.size() != BisonMobScript.PACK_SIZE:
+		push_error("Bison pack spawned %d of %d expected animals." % [bison_mobs.size(), BisonMobScript.PACK_SIZE])
 
 
 func _create_terrain_renderer() -> void:

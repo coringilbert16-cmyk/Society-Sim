@@ -89,6 +89,23 @@ func _run() -> void:
 		fine.advance_fatigue(0.1, "walking", 37)
 	_check(is_equal_approx(coarse.fatigue, fine.fatigue), "fatigue accumulation is independent of update interval", failures)
 
+	var exposed := StateScript.new()
+	var protected_state := StateScript.new()
+	exposed.exposure = 100.0
+	exposed.fatigue = 20.0
+	protected_state.fatigue = 20.0
+	exposed.advance_fatigue(10.0, "idle", 50)
+	protected_state.advance_fatigue(10.0, "idle", 50)
+	_check(exposed.fatigue > protected_state.fatigue, "maximum exposure increases fatigue accumulation by up to 50 percent", failures)
+	var exposed_rest := StateScript.new()
+	var protected_rest := StateScript.new()
+	exposed_rest.exposure = 100.0
+	exposed_rest.fatigue = 20.0
+	protected_rest.fatigue = 20.0
+	exposed_rest.advance_fatigue(10.0, "idle", 50, true)
+	protected_rest.advance_fatigue(10.0, "idle", 50, true)
+	_check(exposed_rest.fatigue > protected_rest.fatigue, "maximum exposure reduces rest and sleep recovery by up to 50 percent", failures)
+
 	var bounded := StateScript.new()
 	bounded.sleep_requirement_satisfied = true
 	bounded.fatigue = 99.9

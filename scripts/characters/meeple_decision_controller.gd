@@ -515,15 +515,39 @@ func _refresh_dynamic_goals() -> void:
 			"world_tags": world_tags,
 			"reason": "capability:" + category if not world_tags.is_empty() else "legacy_object_metadata"
 		})
-	# An intrinsic exploration goal does not depend on a specially tagged prop.
-	# Each completed waypoint advances the goal; it remains active for several outings.
+	# Intrinsic development goals come from personal drives and learned
+	# interests, not from requiring a specially tagged prop to be visible.
+	var gathering_drive := profile.get_motivation_score("acquisition")
+	var gathering_interest := profile.get_interest_strength("gathering")
+	if gathering_drive >= 25.0 or gathering_interest >= 10.0:
+		opportunities.append({
+			"category": "gathering",
+			"target_id": "personal:gathering",
+			"value": 50.0 + gathering_interest * 0.25,
+			"goal_type": "improvement",
+			"persistence": 70.0,
+			"reason": "drive:acquisition" if gathering_interest < 10.0 else "interest:gathering"
+		})
+	var crafting_drive := profile.get_motivation_score("creativity")
+	var crafting_interest := profile.get_interest_strength("crafting")
+	if crafting_drive >= 25.0 or crafting_interest >= 10.0:
+		opportunities.append({
+			"category": "crafting",
+			"target_id": "personal:crafting",
+			"value": 50.0 + crafting_interest * 0.25,
+			"goal_type": "development",
+			"persistence": 75.0,
+			"reason": "drive:creativity" if crafting_interest < 10.0 else "interest:crafting"
+		})
+	# Each exploration waypoint advances the goal; it remains active for several outings.
 	if profile.get_motivation_score("exploration") >= 25.0 or profile.get_interest_strength("exploration") >= 10.0:
 		opportunities.append({
 			"category": "exploration",
 			"target_id": "personal:exploration",
 			"value": 55.0,
 			"goal_type": "development",
-			"persistence": 65.0
+			"persistence": 65.0,
+			"reason": "drive:exploration" if profile.get_interest_strength("exploration") < 10.0 else "interest:exploration"
 		})
 	profile.refresh_long_term_goals(opportunities)
 

@@ -219,9 +219,7 @@ func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3
 				legacy_goal, GoalRecordScript.OWNER_COMMUNITY, community_id, "community"
 			)
 			if not normalized.is_empty():
-				var identity := GoalRecordScript.identity_key(normalized)
-				if not merged.has(identity):
-					_merge_canonical_goal(merged, normalized)
+				_merge_canonical_goal(merged, normalized)
 	if merged.is_empty():
 		for goal in _create_default_community_goals(community_id, int(Time.get_unix_time_from_system())):
 			merged[GoalRecordScript.identity_key(goal)] = goal

@@ -1,5 +1,7 @@
 extends Node
 ## Primitive shared conceptual language.
+## This is a small semantic layer, not
+## free-form dialogue, grammar, or a replacement for practical knowledge.
 const SocialDevelopmentScript = preload("res://scripts/characters/social_development.gd")
  This is a small semantic layer, not
 ## free-form dialogue, grammar, or a replacement for practical knowledge.
@@ -87,7 +89,7 @@ func _try_nearby_communication() -> void:
 			continue
 		var pair_id := other_profile.character_id
 		if float(pair_cooldowns.get(pair_id, 0.0)) > 0.0:
-			pair_cooldowns[pair_id] = maxf(0.0, float(pair_cooldowns[pair_id]) - SCAN_INTERVAL)
+			pair_cooldowns[pair_id] = maxf(0.0, float(pair_cooldowns[pair_id]) - _get_scan_interval())
 			continue
 		var concept_id := _select_concept_to_share()
 		communicate_concept(concept_id, other_profile)

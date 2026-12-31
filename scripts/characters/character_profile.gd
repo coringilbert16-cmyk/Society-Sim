@@ -244,7 +244,7 @@ func refresh_aspirational_goals(now_unix: int = 0) -> void:
 			by_id[str(goal.get("id", ""))] = goal.duplicate(true)
 	for goal_id in candidates:
 		var priority := float(candidates[goal_id])
-		if priority < 30.0 and not by_id.has(goal_id):
+		if priority < 55.0 and not by_id.has(goal_id):
 			continue
 		if by_id.has(goal_id):
 			var existing: Dictionary = by_id[goal_id]

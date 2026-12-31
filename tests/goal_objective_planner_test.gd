@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Planner = preload("res://scripts/characters/goal_objective_planner.gd")
+const Profile = preload("res://scripts/characters/character_profile.gd")
 
 
 func _initialize() -> void:
@@ -10,47 +11,53 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures: Array[String] = []
 	var goal := Planner.create_goal("comfort", 80.0, 2_000_000)
-	_check(not goal.is_empty(), "aspirational comfort goal is created", failures)
-	_check(str(goal.get("title", "")) == "Become comfortable", "goal describes a desired outcome, not an action", failures)
+	_check(not goal.is_empty(), "comfort outcome goal is created", failures)
+	_check(str(goal.get("title", "")) == "Become comfortable", "goal describes a desired life outcome", failures)
 
 	var ready := Planner.get_ready_objectives(goal)
 	_check(ready.size() == 1 and ready[0].get("id", "") == "find_shelter_site", "only prerequisite-free objectives are initially available", failures)
-
-	var blocked := Planner.complete_objective(goal, "build_shelter", "meeple_a")
-	_check(blocked.is_empty(), "dependent objectives cannot be completed before prerequisites", failures)
+	_check(Planner.complete_objective(goal, "build_shelter", "meeple_a").is_empty(), "shelter cannot be built before its prerequisites", failures)
 
 	goal = Planner.begin_objective(goal, "find_shelter_site")
-	_check(not goal.is_empty(), "ready objective can become active", failures)
 	goal = Planner.complete_objective(goal, "find_shelter_site", "meeple_a")
 	ready = Planner.get_ready_objectives(goal)
 	var ready_ids: Dictionary = {}
 	for objective in ready:
 		ready_ids[str(objective.get("id", ""))] = true
-	_check(ready_ids.has("gather_wood") and ready_ids.has("gather_stone") and ready_ids.has("coordinate_builders"), "independent resource and cooperation objectives can proceed in parallel", failures)
-	_check(not ready_ids.has("build_shelter"), "construction remains blocked until its dependencies are met", failures)
+	_check(ready_ids.has("gather_sticks") and ready_ids.has("gather_fiber") and ready_ids.has("gather_stone"), "independent material-gathering objectives unlock in parallel", failures)
+	_check(ready_ids.has("coordinate_builders"), "cooperation can proceed alongside material gathering", failures)
+	_check(not ready_ids.has("build_shelter"), "shelter construction remains blocked until its prerequisites are complete", failures)
 
-	goal = Planner.begin_objective(goal, "gather_wood")
-	goal = Planner.complete_objective(goal, "gather_wood", "meeple_a")
-	goal = Planner.complete_objective(goal, "gather_stone", "meeple_b")
-	goal = Planner.complete_objective(goal, "coordinate_builders", "meeple_c")
+	goal = Planner.begin_objective(goal, "gather_fiber")
+	goal = Planner.complete_objective(goal, "gather_fiber", "meeple_a")
 	ready = Planner.get_ready_objectives(goal)
 	ready_ids.clear()
 	for objective in ready:
 		ready_ids[str(objective.get("id", ""))] = true
-	_check(ready_ids.has("make_tools") and ready_ids.has("build_shelter"), "tool-making and construction unlock when their own prerequisites are met", failures)
+	_check(ready_ids.has("make_rope"), "rope-making unlocks after fiber gathering", failures)
 
-	goal = Planner.complete_objective(goal, "make_tools", "meeple_a")
-	goal = Planner.complete_objective(goal, "build_shelter", "meeple_b")
-	ready = Planner.get_ready_objectives(goal)
-	ready_ids.clear()
-	for objective in ready:
-		ready_ids[str(objective.get("id", ""))] = true
-	_check(ready_ids.has("gather_fire_fuel") and ready_ids.has("make_bedding"), "shelter completion unlocks multiple comfort improvements", failures)
-	_check(str(goal.get("status", "")) == "active", "goal remains active while follow-up objectives remain", failures)
+	goal = Planner.begin_objective(goal, "coordinate_builders")
+	var one_contributor: Array[String] = ["meeple_a"]
+	goal = Planner.record_contributions(goal, "coordinate_builders", one_contributor)
+	_check(str(goal.get("objectives", [])[8].get("status", "")) != Planner.STATUS_COMPLETED, "collective objective remains open after one contributor", failures)
+	var two_contributors: Array[String] = ["meeple_a", "meeple_b"]
+	goal = Planner.record_contributions(goal, "coordinate_builders", two_contributors)
+	_check(str(goal.get("objectives", [])[8].get("status", "")) == Planner.STATUS_COMPLETED, "collective objective completes after two distinct contributors", failures)
 
 	var knowledge_goal := Planner.create_goal("knowledge")
 	_check(not knowledge_goal.is_empty(), "other aspirational goal templates can be created", failures)
 	_check(Planner.create_goal("not_a_goal").is_empty(), "unknown goal types are rejected", failures)
+
+	var profile = Profile.new()
+	profile.character_id = "planner_test"
+	profile.set_innate_drives({"comfort":90,"security":10,"curiosity":75,"mastery":30})
+	profile.refresh_aspirational_goals(2_000_000)
+	_check(not profile.get_aspirational_goal("comfort").is_empty(), "high comfort drive creates a persistent aspirational goal", failures)
+	_check(not profile.get_aspirational_goal("knowledge").is_empty(), "curiosity contributes to a knowledge goal", failures)
+	_check(profile.get_aspirational_goal("security").is_empty(), "low security drive does not create an unrelated goal", failures)
+	var persisted_goal := profile.get_aspirational_goal("comfort")
+	profile.refresh_aspirational_goals(2_000_100)
+	_check(profile.get_aspirational_goal("comfort").get("created_at_unix", 0) == persisted_goal.get("created_at_unix", -1), "goal refresh preserves the existing goal identity and creation time", failures)
 
 	if failures.is_empty():
 		print("GOAL OBJECTIVE PLANNER TEST PASS")

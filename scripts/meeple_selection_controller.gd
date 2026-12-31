@@ -193,8 +193,8 @@ func _refresh_meeple_hud() -> void:
 			thermal_status = "Cold — " + thermal_label
 		elif thermal_condition in ["slightly_warm", "hot", "very_hot", "heatstroke"]:
 			thermal_status = "Heat — " + thermal_label
-		hud_content.text = "HEALTH\n%.1f / 100\n\nTemperature: %.1f °C\nStatus: %s\nCold stress: %.1f / 100\nHeat stress: %.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nInjuries: %s" % [
-			float(state.get("health")), float(state.get("ambient_temperature_c")), thermal_status,
+		hud_content.text = "HEALTH\n%.1f / 100\n\nAmbient: %.1f °C\nLocal: %.1f °C\nStatus: %s\nCold stress: %.1f / 100\nHeat stress: %.1f / 100\n\nHunger: %.1f / 100\nThirst: %.1f / 100\nFatigue: %.1f / 100\nStress: %.1f / 100\nExposure: %.1f / 100\n\nInjuries: %s" % [
+			float(state.get("health")), float(state.get("ambient_temperature_c")), float(state.get("local_temperature_c")), thermal_status,
 			float(state.get("cold_stress")), float(state.get("heat_stress")),
 			float(state.get("hunger")), float(state.get("thirst")),
 			float(state.get("fatigue")), float(state.get("stress")), float(state.get("exposure")), injury_text

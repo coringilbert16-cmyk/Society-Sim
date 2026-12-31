@@ -162,6 +162,9 @@ func _run() -> void:
 	if shader_source.contains("ambient_brightness") or shader_source.contains("meeple_light_radius") or shader_source.contains("vision_brightness"):
 		_fail("Terrain must not apply duplicate Meeple or custom ambient brightness.")
 		return
+	if shader_source.contains("discovery_visibility") or shader_source.contains("terrain_color * vertex_tint.a"):
+		_fail("Remembered terrain must not be artificially darkened; it must use normal world lighting.")
+		return
 	if not shader_source.contains("world_position.xz - meeple_positions[i].xy"):
 		_fail("Vision outlines must be positioned from each Meeple's world position.")
 		return

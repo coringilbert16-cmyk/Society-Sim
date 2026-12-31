@@ -1,46 +1,46 @@
 class_name GoalObjectivePlanner
 extends RefCounted
 
-## Separates persistent desired outcomes (goals) from current plans
-## (objectives). Objectives form a dependency graph, not a flat task list.
+## Persistent aspirational outcomes are decomposed into prerequisite-aware
+## objectives. Immediate action execution remains in the Meeple controllers.
 
 const STATUS_PENDING := "pending"
 const STATUS_ACTIVE := "active"
 const STATUS_COMPLETED := "completed"
-const STATUS_BLOCKED := "blocked"
 
-## Goal templates are intentionally aspirational. They describe outcomes;
-## the planner translates them into actionable objective graphs.
 const GOAL_TEMPLATES := {
 	"comfort": {
 		"title": "Become comfortable",
 		"objectives": [
-			{"id": "find_shelter_site", "title": "Find a suitable shelter site", "requires": [], "kind": "explore"},
-			{"id": "gather_wood", "title": "Gather building wood", "requires": ["find_shelter_site"], "kind": "gather", "resource": "wood"},
-			{"id": "gather_stone", "title": "Gather stone", "requires": ["find_shelter_site"], "kind": "gather", "resource": "stone"},
-			{"id": "make_tools", "title": "Make construction tools", "requires": ["gather_wood", "gather_stone"], "kind": "craft"},
-			{"id": "coordinate_builders", "title": "Coordinate help from others", "requires": ["find_shelter_site"], "kind": "social", "collective": true},
-			{"id": "build_shelter", "title": "Build a shelter", "requires": ["gather_wood", "gather_stone", "make_tools", "coordinate_builders"], "kind": "construct", "collective": true},
-			{"id": "gather_fire_fuel", "title": "Gather fire fuel", "requires": ["build_shelter"], "kind": "gather", "resource": "fuel"},
-			{"id": "establish_fire", "title": "Establish a fire", "requires": ["gather_fire_fuel"], "kind": "craft"},
-			{"id": "make_bedding", "title": "Make comfortable bedding", "requires": ["build_shelter"], "kind": "craft"}
+			{"id":"find_shelter_site","title":"Find a suitable shelter site","requires":[],"kind":"explore"},
+			{"id":"gather_sticks","title":"Gather sticks for construction","requires":["find_shelter_site"],"kind":"gather","material_id":"sticks","quantity":25},
+			{"id":"gather_fiber","title":"Gather plant fiber","requires":["find_shelter_site"],"kind":"gather","material_id":"plant_fiber","quantity":40},
+			{"id":"gather_stone","title":"Gather stone","requires":["find_shelter_site"],"kind":"gather","material_id":"stone","quantity":2},
+			{"id":"make_rope","title":"Make rope","requires":["gather_fiber"],"kind":"craft","recipe_id":"rope"},
+			{"id":"make_hammer","title":"Make a stone hammer","requires":["gather_sticks","gather_stone","make_rope"],"kind":"craft","recipe_id":"stone_hammer"},
+			{"id":"make_axe","title":"Make a stone axe","requires":["make_hammer"],"kind":"craft","recipe_id":"stone_axe"},
+			{"id":"make_knife","title":"Make a stone knife","requires":["make_hammer"],"kind":"craft","recipe_id":"stone_knife"},
+			{"id":"coordinate_builders","title":"Coordinate help from others","requires":["find_shelter_site"],"kind":"social","collective":true,"minimum_contributors":2},
+			{"id":"make_bedding","title":"Make comfortable bedding","requires":["gather_fiber","gather_sticks","make_rope","make_knife"],"kind":"craft","recipe_id":"sleeping_pad"},
+			{"id":"build_shelter","title":"Build a shelter","requires":["gather_sticks","gather_fiber","make_rope","make_hammer","make_axe","make_bedding","coordinate_builders"],"kind":"construct","recipe_id":"lean_to","collective":true},
+			{"id":"establish_fire","title":"Establish a fire","requires":["build_shelter"],"kind":"craft","recipe_id":"primitive_campfire"}
 		]
 	},
 	"security": {
 		"title": "Become secure",
 		"objectives": [
-			{"id": "identify_danger", "title": "Identify nearby threats", "requires": [], "kind": "observe"},
-			{"id": "choose_safe_site", "title": "Choose a defensible location", "requires": ["identify_danger"], "kind": "explore"},
-			{"id": "gather_defensive_materials", "title": "Gather defensive materials", "requires": ["choose_safe_site"], "kind": "gather"},
-			{"id": "improve_defenses", "title": "Improve local defenses", "requires": ["gather_defensive_materials"], "kind": "construct"}
+			{"id":"identify_danger","title":"Identify nearby threats","requires":[],"kind":"observe"},
+			{"id":"choose_safe_site","title":"Choose a defensible location","requires":["identify_danger"],"kind":"explore"},
+			{"id":"make_defensive_tool","title":"Make a defensive tool","requires":["choose_safe_site"],"kind":"craft","recipe_id":"stone_spear"},
+			{"id":"improve_defenses","title":"Improve local defenses","requires":["make_defensive_tool"],"kind":"construct","recipe_id":"lean_to"}
 		]
 	},
 	"knowledge": {
 		"title": "Become knowledgeable",
 		"objectives": [
-			{"id": "find_unknown", "title": "Find something unfamiliar", "requires": [], "kind": "explore"},
-			{"id": "observe_unknown", "title": "Study the discovery", "requires": ["find_unknown"], "kind": "observe"},
-			{"id": "share_discovery", "title": "Share useful discoveries", "requires": ["observe_unknown"], "kind": "social", "collective": true}
+			{"id":"find_unknown","title":"Find something unfamiliar","requires":[],"kind":"explore"},
+			{"id":"observe_unknown","title":"Study the discovery","requires":["find_unknown"],"kind":"observe"},
+			{"id":"share_discovery","title":"Share useful discoveries","requires":["observe_unknown"],"kind":"social","collective":true,"minimum_contributors":2}
 		]
 	}
 }
@@ -58,30 +58,24 @@ static func create_goal(goal_id: String, priority: float = 50.0, now_unix: int =
 		objective["contributions"] = {}
 		objectives.append(objective)
 	return {
-		"id": goal_id,
-		"title": str(template.get("title", goal_id.capitalize())),
-		"priority": clampf(priority, 0.0, 100.0),
-		"status": "active",
+		"id": goal_id, "title": str(template.get("title", goal_id.capitalize())),
+		"priority": clampf(priority, 0.0, 100.0), "status": "active",
 		"created_at_unix": now_unix if now_unix > 0 else int(Time.get_unix_time_from_system()),
 		"objectives": objectives
 	}
 
 
-## Returns every pending objective whose prerequisites are complete.
-## Multiple ready objectives are allowed, enabling parallel work.
 static func get_ready_objectives(goal: Dictionary) -> Array[Dictionary]:
-	var objectives: Array = goal.get("objectives", [])
 	var completed: Dictionary = {}
-	for objective in objectives:
+	for objective in goal.get("objectives", []):
 		if str(objective.get("status", "")) == STATUS_COMPLETED:
 			completed[str(objective.get("id", ""))] = true
 	var ready: Array[Dictionary] = []
-	for objective in objectives:
+	for objective in goal.get("objectives", []):
 		if str(objective.get("status", "")) != STATUS_PENDING:
 			continue
-		var prerequisites: Array = objective.get("requires", [])
 		var unlocked := true
-		for prerequisite in prerequisites:
+		for prerequisite in objective.get("requires", []):
 			if not completed.has(str(prerequisite)):
 				unlocked = false
 				break
@@ -96,9 +90,7 @@ static func begin_objective(goal: Dictionary, objective_id: String) -> Dictionar
 		var objective: Dictionary = updated["objectives"][index]
 		if str(objective.get("id", "")) != objective_id:
 			continue
-		if not _prerequisites_complete(updated, objective):
-			return {}
-		if str(objective.get("status", "")) != STATUS_PENDING:
+		if str(objective.get("status", "")) != STATUS_PENDING or not _prerequisites_complete(updated, objective):
 			return {}
 		objective["status"] = STATUS_ACTIVE
 		updated["objectives"][index] = objective
@@ -106,22 +98,45 @@ static func begin_objective(goal: Dictionary, objective_id: String) -> Dictionar
 	return {}
 
 
-static func complete_objective(goal: Dictionary, objective_id: String, contributor_id: String = "") -> Dictionary:
+static func record_contributions(goal: Dictionary, objective_id: String, contributor_ids: Array[String]) -> Dictionary:
 	var updated := goal.duplicate(true)
 	for index in range(updated.get("objectives", []).size()):
 		var objective: Dictionary = updated["objectives"][index]
 		if str(objective.get("id", "")) != objective_id:
 			continue
-		if str(objective.get("status", "")) not in [STATUS_ACTIVE, STATUS_PENDING]:
+		if str(objective.get("status", "")) not in [STATUS_PENDING, STATUS_ACTIVE] or not _prerequisites_complete(updated, objective):
 			return {}
-		if not _prerequisites_complete(updated, objective):
+		objective["status"] = STATUS_ACTIVE
+		var contributions: Dictionary = objective.get("contributions", {})
+		for contributor_id in contributor_ids:
+			if not contributor_id.is_empty():
+				contributions[contributor_id] = true
+		objective["contributions"] = contributions
+		var required := int(objective.get("minimum_contributors", 1))
+		if contributions.size() >= required:
+			objective["status"] = STATUS_COMPLETED
+			objective["progress"] = 100.0
+		updated["objectives"][index] = objective
+		updated["status"] = "completed" if _all_objectives_complete(updated) else "active"
+		return updated
+	return {}
+
+
+static func complete_objective(goal: Dictionary, objective_id: String, contributor_id: String = "") -> Dictionary:
+	var contributors: Array[String] = []
+	if not contributor_id.is_empty():
+		contributors.append(contributor_id)
+	var updated := goal.duplicate(true)
+	for index in range(updated.get("objectives", []).size()):
+		var objective: Dictionary = updated["objectives"][index]
+		if str(objective.get("id", "")) != objective_id:
+			continue
+		if bool(objective.get("collective", false)):
+			return record_contributions(goal, objective_id, contributors)
+		if str(objective.get("status", "")) not in [STATUS_PENDING, STATUS_ACTIVE] or not _prerequisites_complete(updated, objective):
 			return {}
 		objective["status"] = STATUS_COMPLETED
 		objective["progress"] = 100.0
-		if not contributor_id.is_empty():
-			var contributions: Dictionary = objective.get("contributions", {})
-			contributions[contributor_id] = int(contributions.get(contributor_id, 0)) + 1
-			objective["contributions"] = contributions
 		updated["objectives"][index] = objective
 		updated["status"] = "completed" if _all_objectives_complete(updated) else "active"
 		return updated

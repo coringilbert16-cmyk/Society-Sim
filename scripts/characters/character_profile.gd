@@ -38,6 +38,9 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 @export var memories: Array[Dictionary] = []
 @export var relationships: Dictionary = {}
 
+## Shared conceptual vocabulary understood from birth; separate from learned facts.
+@export var language_concepts: Dictionary = {}
+
 ## Material carried by this individual, keyed by canonical material ID.
 @export var inventory: Dictionary = {}
 

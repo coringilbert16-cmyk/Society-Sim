@@ -68,6 +68,10 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_movement_rhythm_test.gd
       - name: Run Meeple handheld item tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_handheld_items_test.gd
+      - name: Run Meeple inventory capacity tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_inventory_capacity_test.gd
+      - name: Run rope connection tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/rope_connection_test.gd
       - name: Run berry bush integration tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/berry_bush_integration_test.gd
       - name: Run tree population integration tests

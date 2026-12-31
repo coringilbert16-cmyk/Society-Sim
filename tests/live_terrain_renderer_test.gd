@@ -159,6 +159,9 @@ func _run() -> void:
 	if not shader_source.contains("render_mode cull_disabled;") or shader_source.contains("unshaded"):
 		_fail("Terrain must use Godot's lit spatial shader so scene lights illuminate the ground.")
 		return
+	if not shader_source.contains("void light()") or not shader_source.contains("DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * sun_facing"):
+		_fail("Terrain shader must explicitly receive directional sunlight and its shadow attenuation.")
+		return
 	if shader_source.contains("ambient_brightness") or shader_source.contains("meeple_light_radius") or shader_source.contains("vision_brightness"):
 		_fail("Terrain must not apply duplicate Meeple or custom ambient brightness.")
 		return

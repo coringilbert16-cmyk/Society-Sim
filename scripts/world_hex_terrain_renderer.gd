@@ -165,12 +165,6 @@ void fragment() {
 	ROUGHNESS = 1.0;
 }
 
-// Explicit diffuse response ensures the procedural ground receives the same
-// directional sunlight and shadow attenuation as the other 3D scene meshes.
-void light() {
-	float sun_facing = max(dot(NORMAL, LIGHT), 0.0);
-	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * sun_facing;
-}
 """
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = shader

@@ -192,7 +192,7 @@ func _can_craft_campfire() -> bool:
 	if registry == null:
 		return false
 	var recipe: CraftingRecipe = registry.call("get_recipe", "primitive_campfire") as CraftingRecipe
-	if recipe == null or not profile.known_recipes.has(recipe.required_knowledge_id):
+	if recipe == null or (not recipe.required_knowledge_id.is_empty() and not profile.known_recipes.has(recipe.required_knowledge_id)):
 		return false
 	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
 	if manager != null:
@@ -233,7 +233,7 @@ func _begin_objective(candidate: Dictionary) -> void:
 			active_objective = {"id": str(candidate.get("id", "")), "action": "rest"}
 			meeple.set("is_pursuing_need", true)
 			meeple.call("stop_moving")
-			var has_mat := bool(meeple.call("deploy_sleeping_pad"))
+			var has_mat := bool(meeple.call("deploy_sleeping_pad")) if meeple.has_method("deploy_sleeping_pad") else false
 			meeple.call("set_rest_pose", "lying_back" if has_mat else "sitting")
 			meeple.call("_record_activity", "Resting")
 		"sleep":
@@ -328,7 +328,8 @@ func _update_rest(_delta: float) -> void:
 		return
 	resting = false
 	_clear_objective()
-	meeple.call("stow_sleeping_pad")
+	if meeple.has_method("stow_sleeping_pad"):
+		meeple.call("stow_sleeping_pad")
 	meeple.call("set_rest_pose", "standing")
 	meeple.call("_record_activity", "Finished resting")
 	meeple.call("resume_moving")

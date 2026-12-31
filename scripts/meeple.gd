@@ -38,6 +38,7 @@ var is_pursuing_need := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
+var warming_by_fire := false
 var sleeping := false
 var rest_pose := "standing"
 var fatigue_activity_override := ""
@@ -185,6 +186,7 @@ func start_sleeping(force_lying: bool = false) -> void:
 		return
 	sleeping = true
 	resting_by_fire = false
+	warming_by_fire = false
 	stop_moving()
 	deploy_sleeping_pad()
 	if force_lying:
@@ -300,7 +302,7 @@ func _sync_active_crafting_job() -> bool:
 	return false
 
 
-func _update_fire_rest(delta: float) -> bool:
+func _update_fire_rest(_delta: float) -> bool:
 	if character_state == null or movement_controller == null or get_tree() == null:
 		return false
 	var nearby_fire := false
@@ -315,21 +317,30 @@ func _update_fire_rest(delta: float) -> bool:
 		nearby_fire = true
 		break
 	var needs_warmth := character_state.cold_stress >= 10.0 or character_state.exposure >= 25.0
-	if nearby_fire and (character_state.fatigue > 0.5 or needs_warmth):
-		if not resting_by_fire:
-			resting_by_fire = true
-			stop_moving()
-			deploy_sleeping_pad()
-			set_rest_pose("lying_back" if randf() < 0.5 else "lying_side")
-			_record_activity("Resting by the fire")
-		if character_state.fatigue <= 0.5 and not needs_warmth:
-			resting_by_fire = false
-			stow_sleeping_pad()
-			resume_moving()
-			return false
+	var needs_rest := character_state.fatigue > 0.5
+	if nearby_fire and (needs_rest or needs_warmth):
+		stop_moving()
+		if needs_rest:
+			warming_by_fire = false
+			if not resting_by_fire:
+				resting_by_fire = true
+				deploy_sleeping_pad()
+				set_rest_pose("lying_back" if randf() < 0.5 else "lying_side")
+				_record_activity("Resting by the fire")
+		else:
+			# Warmth alone is not a reason to remain lying down once fatigue
+			# has recovered. Stay beside the fire standing until warm enough.
+			if resting_by_fire:
+				resting_by_fire = false
+				stow_sleeping_pad()
+				set_rest_pose("standing")
+			if not warming_by_fire:
+				warming_by_fire = true
+				_record_activity("Warming up by the fire")
 		return true
-	if resting_by_fire:
+	if resting_by_fire or warming_by_fire:
 		resting_by_fire = false
+		warming_by_fire = false
 		stow_sleeping_pad()
 		set_rest_pose("standing")
 		resume_moving()

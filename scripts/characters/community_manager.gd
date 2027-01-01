@@ -9,7 +9,6 @@ const CommunityCoordinatorScript = preload("res://scripts/characters/community_c
 
 const UPDATE_INTERVAL := 5.0
 const ATTACHMENT_GAIN_PER_UPDATE := 0.5
-const DEFAULT_COMMUNITY_ID := "community_world"
 const GOAL_BONDING := "strengthen_community_bonds"
 const GOAL_SHARED_KNOWLEDGE := "exchange_shared_knowledge"
 
@@ -137,7 +136,7 @@ func _get_default_community_id(member_ids: PackedStringArray) -> String:
 
 	if member_ids.is_empty():
 		return ""
-	return DEFAULT_COMMUNITY_ID
+	return "community_" + str(member_ids[0])
 
 func _create_community_record(community_id: String, member_ids: PackedStringArray) -> Dictionary:
 	var now := int(Time.get_unix_time_from_system())

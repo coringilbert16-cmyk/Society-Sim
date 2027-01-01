@@ -21,6 +21,7 @@ const GOAL_REFRESH_INTERVAL_SECONDS := 15.0
 const GOAL_INTERACTION_DISTANCE := 1.5
 const EXPLORATION_DISTANCE_BEYOND_VISION := 8.0
 const EXPLORATION_WAYPOINT_EXTRA_RANGE := 10.0
+const COMMUNITY_PROJECT_PRIORITY := 72.0
 
 var meeple: Node3D
 var world: Node3D
@@ -64,14 +65,14 @@ func update(delta: float) -> void:
 		interest_decay_clock = INTEREST_DECAY_INTERVAL_SECONDS
 		profile.decay_acquired_interests()
 	if not str(meeple.get("active_crafting_job_id")).is_empty():
-		if str(active_objective.get("action", "")) != "pursue_planner_recipe":
+		if str(active_objective.get("action", "")) not in ["pursue_planner_recipe", "pursue_community_project_recipe"]:
 			_clear_objective()
 		return
 	if resting:
 		_update_rest(delta)
 		return
 	if not active_objective.is_empty():
-		_update_active_objective()
+		_update_active_objective(delta)
 		return
 	var mental_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple != null and meeple.has_method("get_fatigue_performance_multiplier") else 1.0
 	decision_clock -= delta * mental_performance
@@ -114,7 +115,10 @@ func generate_candidates() -> Array[Dictionary]:
 			candidates.append(_need_candidate(
 				"eat", state.hunger, {"action": "eat", "target": food}
 			))
-	# Personal ambitions are always lower priority than routine and critical needs.
+	# Coordinator projects outrank personal ambitions, while urgent needs interrupt.
+	var development_candidate := _get_best_community_development_candidate()
+	if not development_candidate.is_empty():
+		candidates.append(development_candidate)
 	var goal_candidate := _get_best_goal_candidate()
 	if not goal_candidate.is_empty():
 		candidates.append(goal_candidate)
@@ -371,6 +375,18 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_target", target.global_position)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Pursuing a personal goal")
+		"pursue_community_project_recipe":
+			active_objective = objective.duplicate(true)
+			active_objective["id"] = str(candidate.get("id", ""))
+			active_objective["retry_clock"] = 0.0
+			meeple.set("is_pursuing_objective", true)
+			meeple.set("is_pursuing_need", false)
+			var project_controller: Node = meeple.get("crafting_behavior_controller") as Node
+			if project_controller == null or not bool(project_controller.call("can_pursue_recipe_for_objective", str(objective.get("recipe_id", "")))):
+				_clear_objective()
+				return
+			project_controller.call("pursue_recipe_for_objective", str(objective.get("recipe_id", "")))
+			meeple.call("_record_activity", "Working on community project: " + str(objective.get("goal_title", "settlement")))
 		"craft_fire":
 			var result: Dictionary = meeple.call("request_crafting_job", "primitive_campfire")
 			if bool(result.get("success", false)):
@@ -383,8 +399,31 @@ func _begin_objective(candidate: Dictionary) -> void:
 				_clear_objective()
 
 
-func _update_active_objective() -> void:
+func _update_active_objective(delta: float) -> void:
 	var active_action := str(active_objective.get("action", ""))
+	if active_action == "pursue_community_project_recipe":
+		var goal_key := str(active_objective.get("goal_key", ""))
+		if _is_community_project_satisfied(goal_key):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var recipe_id := str(active_objective.get("recipe_id", ""))
+		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
+		if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var retry_clock := float(active_objective.get("retry_clock", 0.0)) - delta
+		if retry_clock > 0.0:
+			active_objective["retry_clock"] = retry_clock
+			return
+		active_objective["retry_clock"] = decision_interval_seconds
+		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		crafting_controller.call("pursue_recipe_for_objective", recipe_id)
+		return
 	if active_action == "pursue_planner_exploration":
 		var destination: Vector3 = active_objective.get("target_position", meeple.global_position)
 		if not _has_reached_exploration_waypoint(destination):
@@ -739,6 +778,91 @@ func _refresh_dynamic_goals() -> void:
 			if include:
 				relevant.append(opportunity)
 		profile.aspirational_goals[goal_index] = GoalObjectivePlannerScript.refresh_situation_objectives(goal, relevant)
+
+func _get_best_community_development_candidate() -> Dictionary:
+	if profile == null or world == null or profile.community_id.is_empty():
+		return {}
+	var community_manager: Node = world.get("community_manager") as Node
+	if community_manager == null or not community_manager.has_method("get_development_goals"):
+		return {}
+	var society_state: Dictionary = community_manager.call("get_society_state", profile)
+	if society_state.is_empty():
+		return {}
+	var facts: Dictionary = society_state.get("facts", {})
+	var population := int(facts.get("population", 0))
+	if population <= 0:
+		return {}
+	var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
+	if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
+		return {}
+	var shelter_count := _get_community_shelter_count()
+	var lit_fire_count := int(facts.get("lit_fire_count", 0))
+	for goal in community_manager.call("get_development_goals", profile):
+		if str(goal.get("status", "")) != "active":
+			continue
+		var goal_key := str(goal.get("goal_key", ""))
+		var recipe_id := ""
+		match goal_key:
+			"establish_fire":
+				if lit_fire_count > 0 or not get_tree().get_nodes_in_group("campfire").is_empty():
+					continue
+				recipe_id = "primitive_campfire"
+			"provide_shelter_for_every_member":
+				if shelter_count >= population:
+					continue
+				recipe_id = "lean_to"
+			_:
+				continue
+		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
+			continue
+		return {
+			"id": "community_project_" + goal_key,
+			"kind": "community_development_project",
+			"tier": 1,
+			"score": COMMUNITY_PROJECT_PRIORITY,
+			"feasible": true,
+			"objective": {
+				"action": "pursue_community_project_recipe",
+				"goal_key": goal_key,
+				"recipe_id": recipe_id,
+				"goal_title": str(goal.get("title", goal_key.replace("_", " ")))
+			}
+		}
+	return {}
+
+
+func _get_community_shelter_count() -> int:
+	if get_tree() == null:
+		return 0
+	var count := 0
+	for object in get_tree().get_nodes_in_group("crafting_world_object"):
+		if not is_instance_valid(object) or object.is_queued_for_deletion():
+			continue
+		var output_id := str(object.get("output_id"))
+		if output_id.is_empty():
+			output_id = str(object.get_meta("crafting_output_id", ""))
+		if output_id == "lean_to":
+			count += 1
+	return count
+
+
+func _is_community_project_satisfied(goal_key: String) -> bool:
+	if goal_key == "establish_fire":
+		return _find_nearest_lit_fire() != null
+	if goal_key == "provide_shelter_for_every_member":
+		var community_manager: Node = world.get("community_manager") as Node if world != null else null
+		if community_manager == null:
+			return false
+		var society_state: Dictionary = community_manager.call("get_society_state", profile)
+		var population := int(society_state.get("facts", {}).get("population", 0))
+		return population > 0 and _get_community_shelter_count() >= population
+	var community_manager: Node = world.get("community_manager") as Node if world != null else null
+	if community_manager != null:
+		for goal in community_manager.call("get_development_goals", profile):
+			if str(goal.get("goal_key", "")) == goal_key:
+				return str(goal.get("status", "")) == "completed"
+	return false
+
 
 func _get_best_goal_candidate() -> Dictionary:
 	if profile == null or vision == null:

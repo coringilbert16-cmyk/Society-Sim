@@ -4,6 +4,20 @@ const CommunityManagerScript = preload("res://scripts/characters/community_manag
 
 class TestMeeple extends Node3D:
 	var character_profile: CharacterProfile
+	var decision_controller: Node
+	var crafting_behavior_controller: Node
+	var active_crafting_job_id := ""
+
+class TestDecisionController extends Node:
+	var active_objective: Dictionary = {}
+
+class TestCraftingController extends Node:
+	var pursuing_material := false
+	var last_plan: Dictionary = {}
+	var work_status: Dictionary = {}
+
+	func get_recipe_work_status(_recipe_id: String) -> Dictionary:
+		return work_status.duplicate(true)
 
 class TestFireVisual extends Node:
 	var lit := true
@@ -40,6 +54,17 @@ func _run() -> void:
 	second.add_to_group("meeple")
 	world.add_child(second)
 
+	var first_decision := TestDecisionController.new()
+	first_decision.active_objective = {"action": "pursue_community_project_recipe", "goal_key": "provide_shelter_for_every_member", "recipe_id": "lean_to"}
+	first.decision_controller = first_decision
+	var first_crafting := TestCraftingController.new()
+	first_crafting.pursuing_material = true
+	first_crafting.last_plan = {"action": "gather", "material_id": "sticks"}
+	first.crafting_behavior_controller = first_crafting
+	var second_crafting := TestCraftingController.new()
+	second_crafting.work_status = {"stage": "blocked", "blocker": "No available source for plant fiber"}
+	second.crafting_behavior_controller = second_crafting
+
 	manager._reconcile_communities()
 	var community_id := first.character_profile.community_id
 	var coordinator_before: RefCounted = manager.get_community_coordinator(first.character_profile)
@@ -61,6 +86,11 @@ func _run() -> void:
 	_check(str(state.get("stage_id", "")) == "establish_settlement", "new community begins at Establish a Settlement", failures)
 	_check((state.get("goals", []) as Array).size() == 3, "Stage 1 creates exactly three foundational goals", failures)
 	_check(str(state.get("stage_status", "")) == "active", "unmet requirements keep Stage 1 active", failures)
+	var shelter_work: Dictionary = state.get("facts", {}).get("shelter_work", {})
+	var shelter_assignments: Array = shelter_work.get("assignments", [])
+	_check(shelter_assignments.size() == 1, "tracker identifies Meeples assigned to shelter construction", failures)
+	_check(str(shelter_assignments[0].get("stage", "")) == "Gathering", "tracker reports the current shelter material-gathering stage", failures)
+	_check((shelter_work.get("blockers", []) as Array).has("No available source for plant fiber"), "tracker exposes concrete shelter material blockers", failures)
 
 	var fire := Node3D.new()
 	fire.add_to_group("campfire")

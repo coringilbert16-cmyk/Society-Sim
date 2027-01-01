@@ -37,8 +37,11 @@ func sample_water(cell: Vector2i, terrain_height: float) -> Dictionary:
 	var kind := "lake" if lake else "stream"
 	# A small lift avoids z-fighting while keeping water seated against the
 	# existing stepped terrain. Lake surfaces are less varied than streams.
-	var lift := 0.12 if kind == "stream" else 0.18
-	var surface_y := roundf(terrain_height / LAYER_HEIGHT) * LAYER_HEIGHT + lift
+	var surface_y := roundf(terrain_height / LAYER_HEIGHT) * LAYER_HEIGHT + 0.12
+	if kind == "lake":
+		# A shared regional water plane makes connected lake cells read as one
+		# calm surface instead of a collection of terrain-following puddles.
+		surface_y = roundf(lerpf(8.5, 13.5, wetness) / LAYER_HEIGHT) * LAYER_HEIGHT + 0.08
 	return {
 		"kind": kind,
 		"wetness": wetness,

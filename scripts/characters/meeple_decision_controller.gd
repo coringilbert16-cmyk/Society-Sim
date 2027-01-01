@@ -578,9 +578,10 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.call("_record_activity", "Searching the surroundings for usable water")
 		"pursue_community_project_recipe":
 			var project_controller: Node = meeple.get("crafting_behavior_controller") as Node
-			if project_controller == null or not project_controller.has_method("set_community_project_context"):
+			if project_controller == null:
 				return
-			project_controller.call("set_community_project_context", str(objective.get("goal_key", "")), str(objective.get("goal_title", "settlement")))
+			if project_controller.has_method("set_community_project_context"):
+				project_controller.call("set_community_project_context", str(objective.get("goal_key", "")), str(objective.get("goal_title", "settlement")))
 			active_objective = objective.duplicate(true)
 			active_objective["id"] = str(candidate.get("id", ""))
 			active_objective["retry_at_msec"] = 0

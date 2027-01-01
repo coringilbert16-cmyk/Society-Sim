@@ -12,8 +12,8 @@ const FOOD_SEEK_THRESHOLD := 30.0
 const FOOD_INTERACTION_DISTANCE := 1.5
 const WATER_SEEK_THRESHOLD := 30.0
 const WATER_INTERACTION_DISTANCE := 0.55
-const REST_START_THRESHOLD := 65.0
-const REST_FINISH_THRESHOLD := 10.0
+const REST_START_THRESHOLD := CharacterState.FATIGUE_REST_START_THRESHOLD
+const REST_FINISH_THRESHOLD := CharacterState.FATIGUE_REST_FINISH_THRESHOLD
 const WARMTH_SEEK_COLD_STRESS_THRESHOLD := 10.0
 const WARMTH_SEEK_EXPOSURE_THRESHOLD := 25.0
 const FIRE_INTERACTION_DISTANCE := 4.5
@@ -577,6 +577,10 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Searching the surroundings for usable water")
 		"pursue_community_project_recipe":
+			var project_controller: Node = meeple.get("crafting_behavior_controller") as Node
+			if project_controller == null or not project_controller.has_method("set_community_project_context"):
+				return
+			project_controller.call("set_community_project_context", str(objective.get("goal_key", "")), str(objective.get("goal_title", "settlement")))
 			active_objective = objective.duplicate(true)
 			active_objective["id"] = str(candidate.get("id", ""))
 			active_objective["retry_at_msec"] = 0
@@ -587,7 +591,7 @@ func _begin_objective(candidate: Dictionary) -> void:
 				_clear_objective()
 				return
 			project_controller.call("pursue_recipe_for_objective", str(objective.get("recipe_id", "")))
-			meeple.call("_record_activity", "Working on community project: " + str(objective.get("goal_title", "settlement")))
+			meeple.call("_record_activity", "Preparing materials for shelter construction" if str(objective.get("goal_key", "")) == "provide_shelter_for_every_member" else "Working on community project: " + str(objective.get("goal_title", "settlement")))
 		"craft_fire":
 			var result: Dictionary = meeple.call("request_crafting_job", "primitive_campfire")
 			if bool(result.get("success", false)):
@@ -1343,6 +1347,11 @@ func _get_community_goal_candidate() -> Dictionary:
 
 
 func _clear_objective() -> void:
+	var previous_action := str(active_objective.get("action", ""))
+	if previous_action == "pursue_community_project_recipe" and meeple != null:
+		var project_controller: Node = meeple.get("crafting_behavior_controller") as Node
+		if project_controller != null and project_controller.has_method("clear_community_project_context"):
+			project_controller.call("clear_community_project_context")
 	active_objective.clear()
 	if meeple != null:
 		meeple.set("is_pursuing_need", false)

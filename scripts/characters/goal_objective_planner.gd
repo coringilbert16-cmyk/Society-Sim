@@ -164,3 +164,4 @@ static func _all_objectives_complete(goal: Dictionary) -> bool:
 		if str(objective.get("status", "")) != STATUS_COMPLETED:
 			return false
 	return true
+

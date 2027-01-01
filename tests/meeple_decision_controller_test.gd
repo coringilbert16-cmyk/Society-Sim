@@ -29,6 +29,7 @@ class FakeInterestController:
 
 	var discovered_cell_count := 0
 	var last_meeple_vision_footprints: Dictionary = {}
+	var last_meeple_signatures: Dictionary = {}
 
 	func get_discovered_cell_count() -> int:
 		return discovered_cell_count
@@ -247,6 +248,7 @@ func _run() -> void:
 	fake_interest.last_meeple_vision_footprints = {
 		"decision_test": {Vector2i.ZERO: Vector2i.ZERO}
 	}
+	fake_interest.last_meeple_signatures = {"decision_test": "water-test-vision"}
 	world.water_sources[Vector2i.ZERO] = {"source_id": "lake:0,0", "kind": "lake"}
 	controller.call("_refresh_known_water_sources")
 	var water_knowledge: Dictionary = profile.knowledge.get("water_source", {})

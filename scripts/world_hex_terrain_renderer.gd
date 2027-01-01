@@ -430,7 +430,7 @@ func _refresh_streaming() -> void:
 			total_chunks_released += 1
 
 	if water_renderer != null:
-		water_renderer.call("release_distant_chunks", camera_ground, RETAIN_RADIUS_METRES + 14.0)
+		water_renderer.call("sync_loaded_chunks", wanted)
 
 	var candidates: Array[Vector2i] = []
 	for key_variant in wanted.keys():

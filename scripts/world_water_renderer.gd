@@ -120,6 +120,9 @@ func _rebuild_one_dirty_chunk() -> void:
 
 
 func sync_loaded_chunks(wanted: Dictionary) -> void:
+	for key_variant in dirty_chunks.keys():
+		if not wanted.has(key_variant):
+			dirty_chunks.erase(key_variant)
 	for key_variant in chunk_nodes.keys():
 		var key: Vector2i = key_variant
 		if not wanted.has(key):

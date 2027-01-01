@@ -118,6 +118,21 @@ func _rebuild_one_dirty_chunk() -> void:
 	instance.visible = not vertices.is_empty()
 
 
+
+func sync_loaded_chunks(wanted: Dictionary) -> void:
+	for key_variant in chunk_nodes.keys():
+		var key: Vector2i = key_variant
+		if not wanted.has(key):
+			var old_node := chunk_nodes[key] as Node
+			if is_instance_valid(old_node):
+				old_node.queue_free()
+			chunk_nodes.erase(key)
+	for key_variant in wanted.keys():
+		var key: Vector2i = key_variant
+		if cells_by_chunk.has(key) and not chunk_nodes.has(key):
+			dirty_chunks[key] = true
+
+
 func get_diagnostics() -> Dictionary:
 	var water_cells := 0
 	for chunk_cells in cells_by_chunk.values():

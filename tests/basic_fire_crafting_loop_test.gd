@@ -67,7 +67,7 @@ func _run_test() -> void:
 	first.call("resume_moving")
 	_check(bool(movement.get("movement_enabled")), "Meeple can resume movement", failures)
 
-	first.get("character_state").set("fatigue", 10.0)
+	first.get("character_state").set("fatigue", 65.0)
 	var rested: bool = first.call("_update_fire_rest", 10.0)
 	_check(rested, "Meeple rests when close to a lit campfire", failures)
 	var profile: CharacterProfile = first.get("character_profile")
@@ -75,10 +75,10 @@ func _run_test() -> void:
 		profile.get_endurance(),
 		profile.get_strength(),
 		profile.get_constitution(),
-		10.0
+		65.0
 	)
 	first.call("_update_fatigue", 10.0, false)
-	var expected_fire_rest_fatigue := 10.0 - 0.15 * 1.5 * recovery_multiplier * 10.0
+	var expected_fire_rest_fatigue := 65.0 - 0.15 * 1.5 * recovery_multiplier * 10.0
 	_check(is_equal_approx(float(first.get("character_state").get("fatigue")), expected_fire_rest_fatigue), "campfire rest applies the fire multiplier on top of the Meeple's trait-based recovery rate", failures)
 	_check(not bool(movement.get("movement_enabled")), "fire-side resting keeps the Meeple stationary", failures)
 

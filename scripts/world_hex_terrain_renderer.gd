@@ -2,6 +2,7 @@ extends Node3D
 ## Live camera-centred chunk renderer. World state and Meeple perception remain external.
 
 const BUILDER = preload("res://scripts/world_hex_terrain_mesh_builder.gd")
+const WATER_RENDERER = preload("res://scripts/world_water_renderer.gd")
 const GRASS_TEXTURE_PATH := "res://assets/terrain/grass.svg"
 const DIRT_TEXTURE_PATH := "res://assets/terrain/dirt.svg"
 const ROCK_TEXTURE_PATH := "res://assets/terrain/rock.svg"
@@ -21,6 +22,7 @@ var height_sampler: Callable
 var illumination_source: Callable
 var builder: RefCounted
 var terrain_material: ShaderMaterial
+var water_renderer: Node3D
 var grass_texture: Texture2D
 var dirt_texture: Texture2D
 var rock_texture: Texture2D
@@ -54,6 +56,10 @@ func configure(camera: Camera3D, sampler: Callable, illumination_provider: Calla
 func _ready() -> void:
 	builder = BUILDER.new()
 	_create_shared_material()
+	water_renderer = WATER_RENDERER.new() as Node3D
+	water_renderer.name = "WaterSurfaceRenderer"
+	water_renderer.call("configure", height_sampler, 481516)
+	add_child(water_renderer)
 	_refresh_streaming()
 
 
@@ -202,6 +208,8 @@ func set_cell_state(cell: Vector2i, remembered: bool) -> void:
 	if not cells_by_chunk.has(chunk_key):
 		cells_by_chunk[chunk_key] = {}
 	cells_by_chunk[chunk_key][cell_id] = cell
+	if water_renderer != null:
+		water_renderer.call("set_cell_discovered", cell)
 	dirty_chunks[chunk_key] = true
 	chunk_versions[chunk_key] = int(chunk_versions.get(chunk_key, 0)) + 1
 
@@ -420,6 +428,9 @@ func _refresh_streaming() -> void:
 			loaded_chunks.erase(key)
 			chunk_lod_steps.erase(key)
 			total_chunks_released += 1
+
+	if water_renderer != null:
+		water_renderer.call("release_distant_chunks", camera_ground, RETAIN_RADIUS_METRES + 14.0)
 
 	var candidates: Array[Vector2i] = []
 	for key_variant in wanted.keys():

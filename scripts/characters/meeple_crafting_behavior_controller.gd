@@ -68,6 +68,13 @@ func update(delta: float) -> void:
 	if _has_critical_need():
 		pursuing_material = false
 		return
+	# Crafting must execute work selected by the Meeple decision controller.
+	# While the coordinator has unmet settlement requirements, suppress this
+	# legacy autonomous recipe loop so it cannot divert effort into random tools.
+	if _has_active_community_development_goal():
+		pursuing_material = false
+		intentionally_idle = false
+		return
 	var plan := evaluate_next_action()
 	last_plan = plan.duplicate(true)
 	match str(plan.get("action", "wait")):
@@ -79,6 +86,18 @@ func update(delta: float) -> void:
 			_pursue_material(str(plan.get("material_id", "")))
 		_:
 			_enter_idle()
+
+
+func _has_active_community_development_goal() -> bool:
+	if world == null or profile == null or profile.community_id.is_empty():
+		return false
+	var community_manager: Node = world.get("community_manager") as Node
+	if community_manager == null or not community_manager.has_method("get_development_goals"):
+		return false
+	for goal in community_manager.call("get_development_goals", profile):
+		if str(goal.get("status", "")) == "active":
+			return true
+	return false
 
 
 ## Public read-only planner entry point, also used by headless tests.

@@ -2,6 +2,7 @@ extends Node
 
 ## World-owned community membership and the single authoritative ledger for collective goals.
 const GoalRecordScript = preload("res://scripts/characters/goal_record.gd")
+const CommunityCoordinatorScript = preload("res://scripts/characters/community_coordinator.gd")
 ## Groups are proximity-based. Collective goals use the shared GoalRecord schema;
 ## one custodian profile stores the canonical community-owned records for persistence.
 
@@ -15,6 +16,7 @@ const GOAL_SHARED_KNOWLEDGE := "exchange_shared_knowledge"
 var world: Node3D
 var update_clock := 0.0
 var communities: Dictionary = {}
+var coordinators: Dictionary = {}
 
 
 func configure(world_node: Node3D) -> void:
@@ -40,6 +42,7 @@ func _reconcile_communities() -> void:
 	for index in range(meeples.size()):
 		unvisited[index] = true
 	var next_communities: Dictionary = {}
+	var next_coordinators: Dictionary = {}
 	while not unvisited.is_empty():
 		var first_index := int(unvisited.keys()[0])
 		unvisited.erase(first_index)
@@ -73,6 +76,13 @@ func _reconcile_communities() -> void:
 		record["last_updated_unix"] = int(Time.get_unix_time_from_system())
 		record["collective_goals"] = _collect_canonical_community_goals(record, cluster, community_id)
 		_update_collective_goals(record, member_ids)
+		var coordinator: RefCounted = coordinators.get(community_id) as RefCounted
+		if coordinator == null:
+			coordinator = CommunityCoordinatorScript.new() as RefCounted
+			coordinator.call("configure", world, community_id)
+		coordinator.call("update", Array(member_ids))
+		record["society_state"] = coordinator.call("get_state")
+		next_coordinators[community_id] = coordinator
 		next_communities[community_id] = record
 		for member in cluster:
 			var member_profile := member.get("character_profile") as CharacterProfile
@@ -83,6 +93,7 @@ func _reconcile_communities() -> void:
 			member_profile.community_attachment[community_id] = clampf(attachment + ATTACHMENT_GAIN_PER_UPDATE, 0.0, 100.0)
 		_persist_community_goals(community_id, member_ids, record.get("collective_goals", []))
 	communities = next_communities
+	coordinators = next_coordinators
 
 
 func _create_community_record(community_id: String, member_ids: PackedStringArray) -> Dictionary:
@@ -169,6 +180,29 @@ func get_community_goals(profile: CharacterProfile) -> Array[Dictionary]:
 		if goal is Dictionary:
 			result.append((goal as Dictionary).duplicate(true))
 	return result
+
+
+## Returns the coordinator responsible for this profile's community.
+func get_community_coordinator(profile: CharacterProfile) -> RefCounted:
+	if profile == null or profile.community_id.is_empty():
+		return null
+	return coordinators.get(profile.community_id) as RefCounted
+
+
+## Returns a copy of the latest Society Tracker and Stage 1 coordinator state.
+func get_society_state(profile: CharacterProfile) -> Dictionary:
+	var coordinator := get_community_coordinator(profile)
+	if coordinator == null:
+		return {}
+	return coordinator.call("get_state")
+
+
+func get_development_goals(profile: CharacterProfile) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var coordinator := get_community_coordinator(profile)
+	if coordinator == null:
+		return result
+	return coordinator.call("get_goals")
 
 
 func get_diagnostics() -> Dictionary:

@@ -109,7 +109,7 @@ func _rebuild_one_dirty_chunk() -> void:
 			var neighbor_center: Vector2 = GRID.cell_center(neighbor)
 			var neighbor_height := float(height_sampler.call(neighbor_center.x, neighbor_center.y))
 			var neighbor_water: Dictionary = generator.call("sample_water", neighbor, neighbor_height)
-			if not neighbor_water.is_empty() and absf(float(neighbor_water["surface_y"]) - surface_y) < 0.001:
+			if discovered_cells.has(GRID.cell_id(neighbor)) and not neighbor_water.is_empty() and absf(float(neighbor_water["surface_y"]) - surface_y) < 0.001:
 				continue
 			var a: Vector2 = CORNERS[edge]
 			var b: Vector2 = CORNERS[(edge + 1) % 6]

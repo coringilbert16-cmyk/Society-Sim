@@ -276,6 +276,24 @@ func _run() -> void:
 	_check(shelter_project.is_empty(), "shelter project stops requesting construction when every member has a shelter", failures)
 	first_shelter.free()
 	second_shelter.free()
+	community_manager.development_goals = [{
+		"goal_key": "establish_water_source",
+		"title": "Establish reliable access to environmental water",
+		"status": "active"
+	}]
+	community_manager.society_state = {
+		"facts": {"population": 2, "usable_water_source_count": 0}
+	}
+	var water_project: Dictionary = controller.call("_get_best_community_development_candidate")
+	_check(str(water_project.get("objective", {}).get("action", "")) == "pursue_community_water_search", "missing environmental water creates a coordinator-directed exploration task", failures)
+	controller.call("_begin_objective", water_project)
+	_check(bool(meeple.is_pursuing_objective) and meeple.movement_enabled, "water search sends the Meeple toward unexplored surroundings", failures)
+	controller.call("_clear_objective")
+	community_manager.society_state = {
+		"facts": {"population": 2, "usable_water_source_count": 1}
+	}
+	water_project = controller.call("_get_best_community_development_candidate")
+	_check(water_project.is_empty(), "water search stops once a usable environmental source is recorded", failures)
 	community_manager.development_goals.clear()
 	world.community_manager = null
 	meeple.crafting_behavior_controller = null

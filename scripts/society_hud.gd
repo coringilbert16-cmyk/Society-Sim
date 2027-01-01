@@ -283,6 +283,19 @@ func _build_community_content() -> void:
 		progress.show_percentage = false
 		progress.value = float(goal.get("progress", 0.0))
 		popup_content.add_child(progress)
+		if str(goal.get("goal_key", "")) == "provide_shelter_for_every_member":
+			var shelter_work: Dictionary = facts.get("shelter_work", {})
+			_add_text("Shelters: %d / %d built · %d remaining" % [int(shelter_work.get("completed", goal.get("current_quantity", 0))), int(shelter_work.get("required", goal.get("required_quantity", 0))), int(shelter_work.get("remaining", 0))])
+			_add_text("Construction work", 14)
+			var assignments: Array = shelter_work.get("assignments", [])
+			if assignments.is_empty():
+				_add_text("No Meeples currently assigned to shelter construction.")
+			else:
+				for assignment in assignments:
+					_add_text("%s — %s: %s" % [str(assignment.get("display_name", assignment.get("meeple_id", "Meeple"))), str(assignment.get("stage", "Working")), str(assignment.get("detail", ""))])
+			var blockers: Array = shelter_work.get("blockers", [])
+			if not blockers.is_empty():
+				_add_text("Blockers: " + "; ".join(PackedStringArray(blockers)))
 
 
 func _build_health_content() -> void:

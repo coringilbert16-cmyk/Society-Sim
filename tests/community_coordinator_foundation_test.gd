@@ -36,14 +36,28 @@ func _run() -> void:
 	var second := TestMeeple.new()
 	second.character_profile = CharacterProfile.new()
 	second.character_profile.character_id = "coordinator_b"
-	second.position = Vector3(2.0, 0.0, 0.0)
+	second.position = Vector3(30.0, 0.0, 0.0)
 	second.add_to_group("meeple")
 	world.add_child(second)
 
 	manager._reconcile_communities()
 	var community_id := first.character_profile.community_id
+	var coordinator_before: RefCounted = manager.get_community_coordinator(first.character_profile)
 	var state: Dictionary = manager.get_society_state(first.character_profile)
 	_check(not community_id.is_empty(), "community membership is established before development coordination", failures)
+	_check(second.character_profile.community_id == community_id, "Meeples beyond the former radius join the same community", failures)
+	_check(int(state.get("facts", {}).get("population", 0)) == 2, "coordinator population includes every Meeple regardless of distance", failures)
+
+	# Separate the Meeples further and reconcile again. Their community and
+	# coordinator must remain unchanged rather than being recreated.
+	first.position = Vector3(-100.0, 0.0, 0.0)
+	second.position = Vector3(100.0, 0.0, 0.0)
+	manager._reconcile_communities()
+	var coordinator_after: RefCounted = manager.get_community_coordinator(second.character_profile)
+	state = manager.get_society_state(second.character_profile)
+	_check(first.character_profile.community_id == community_id and second.character_profile.community_id == community_id, "movement never splits the default community", failures)
+	_check(coordinator_after == coordinator_before, "coordinator instance persists when Meeples move apart", failures)
+	_check(int(state.get("facts", {}).get("population", 0)) == 2, "population remains complete after distant movement", failures)
 	_check(str(state.get("stage_id", "")) == "establish_settlement", "new community begins at Establish a Settlement", failures)
 	_check((state.get("goals", []) as Array).size() == 3, "Stage 1 creates exactly three foundational goals", failures)
 	_check(str(state.get("stage_status", "")) == "active", "unmet requirements keep Stage 1 active", failures)

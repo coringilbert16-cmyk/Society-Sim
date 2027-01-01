@@ -140,3 +140,4 @@ func communicate_concept(concept_id: String, recipient_profile: CharacterProfile
 	if community_manager != null:
 		community_manager.call("record_communication_contribution", character_profile, recipient_profile, concept_id)
 	return true
+

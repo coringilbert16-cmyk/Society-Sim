@@ -40,3 +40,4 @@ static func get_stage_ids() -> PackedStringArray:
 	for stage_id in STAGES:
 		result.append(str(stage_id))
 	return result
+

@@ -9,6 +9,11 @@ const CORNERS := [
 	Vector2(-0.5, 0.8660254037844386), Vector2(-1.0, 0.0),
 	Vector2(-0.5, -0.8660254037844386), Vector2(0.5, -0.8660254037844386)
 ]
+# Ordered to match the physical edges of CORNERS, not the axial identity order.
+const WATER_EDGE_NEIGHBORS := [
+	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1),
+	Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1)
+]
 
 var height_sampler: Callable
 var generator: RefCounted
@@ -43,7 +48,9 @@ void fragment() {
 	vec3 deep_blue = vec3(0.035, 0.34, 0.49);
 	vec3 shallow_teal = vec3(0.10, 0.61, 0.64);
 	ALBEDO = mix(deep_blue, shallow_teal, clamp(0.48 + ripple + fleck, 0.0, 1.0));
-	ROUGHNESS = 0.28;
+	ALPHA = 1.0;
+	ROUGHNESS = 0.55;
+	SPECULAR = 0.0;
 }
 """
 	material = ShaderMaterial.new()
@@ -105,7 +112,7 @@ func _rebuild_one_dirty_chunk() -> void:
 		# Shared edges between equal-level water cells are omitted, leaving a
 		# single connected top surface rather than internal blue partitions.
 		for edge in range(6):
-			var neighbor: Vector2i = cell + GRID.NEIGHBOR_OFFSETS[edge]
+			var neighbor: Vector2i = cell + WATER_EDGE_NEIGHBORS[edge]
 			var neighbor_center: Vector2 = GRID.cell_center(neighbor)
 			var neighbor_height := float(height_sampler.call(neighbor_center.x, neighbor_center.y))
 			var neighbor_water: Dictionary = generator.call("sample_water", neighbor, neighbor_height)

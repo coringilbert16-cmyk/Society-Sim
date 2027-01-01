@@ -8,6 +8,9 @@ class TestMeeple extends Node3D:
 class TestFireVisual extends Node:
 	var lit := true
 
+class TestShelter extends Node3D:
+	var output_id := "lean_to"
+
 class TestWaterSource extends Node3D:
 	func is_usable_by_meeples() -> bool:
 		return true
@@ -51,9 +54,8 @@ func _run() -> void:
 	visual.name = "CampfireVisual"
 	fire.add_child(visual)
 	world.add_child(fire)
-	var shelter := Node3D.new()
+	var shelter := TestShelter.new()
 	shelter.add_to_group("crafting_world_object")
-	shelter.set_meta("output_id", "lean_to")
 	world.add_child(shelter)
 	var water := TestWaterSource.new()
 	water.add_to_group("water_source")
@@ -74,9 +76,8 @@ func _run() -> void:
 	_check(fire_completed, "lit campfire satisfies the fire requirement", failures)
 	_check(water_completed, "usable environmental water satisfies the water requirement", failures)
 
-	var second_shelter := Node3D.new()
+	var second_shelter := TestShelter.new()
 	second_shelter.add_to_group("crafting_world_object")
-	second_shelter.set_meta("output_id", "lean_to")
 	world.add_child(second_shelter)
 	manager._reconcile_communities()
 	state = manager.get_society_state(first.character_profile)

@@ -99,10 +99,11 @@ func _set_selected_meeple(meeple: Node3D) -> void:
 	beam_material.emission_energy_multiplier = 0.7
 	selection_beam.material_override = beam_material
 	selected_meeple.add_child(selection_beam)
-	hud_panel.visible = true
-	_refresh_meeple_hud()
+	hud_panel.visible = false
 
 func _close_all_huds() -> void:
+	if society_hud != null and society_hud.has_method("close_popup"):
+		society_hud.call("close_popup")
 	for hud in get_tree().get_nodes_in_group("hud_overlay"):
 		if hud is CanvasLayer or hud is Control:
 			hud.visible = false

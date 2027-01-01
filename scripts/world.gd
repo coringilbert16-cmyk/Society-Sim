@@ -69,6 +69,8 @@ var environment_factory: RefCounted
 var environment_data_cache: RefCounted
 var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var environment_lifecycle: RefCounted
+var cached_water_source_discovery_count := -1
+var cached_usable_water_sources: Array[String] = []
 var cell_object_nodes: Dictionary:
 	get:
 		return environment_lifecycle.get("cell_object_nodes") if environment_lifecycle != null else {}
@@ -373,6 +375,8 @@ func get_usable_water_sources() -> Array[String]:
 	if water_renderer == null:
 		return result
 	var discovered: Dictionary = water_renderer.get("discovered_cells")
+	if cached_water_source_discovery_count == discovered.size():
+		return cached_usable_water_sources.duplicate()
 	var wet_cells: Dictionary = {}
 	var accessible_cells: Dictionary = {}
 	for cell_variant in discovered.values():
@@ -406,6 +410,8 @@ func get_usable_water_sources() -> Array[String]:
 			component_ids.sort()
 			result.append("water_body:" + component_ids[0])
 	result.sort()
+	cached_water_source_discovery_count = discovered.size()
+	cached_usable_water_sources = result.duplicate()
 	return result
 
 

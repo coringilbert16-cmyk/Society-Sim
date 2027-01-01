@@ -340,7 +340,7 @@ func _update_fire_rest(_delta: float) -> bool:
 		nearby_fire = true
 		break
 	var needs_warmth := character_state.cold_stress >= 10.0 or character_state.exposure >= 25.0
-	var needs_rest := character_state.fatigue > 0.5
+	var needs_rest := CharacterState.should_rest_by_fire(character_state.fatigue, resting_by_fire)
 	if nearby_fire and (needs_rest or needs_warmth):
 		stop_moving()
 		if needs_rest:

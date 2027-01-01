@@ -66,18 +66,26 @@ func _get_usable_water_sources() -> Array[String]:
 	else:
 		candidates = world.get_tree().get_nodes_in_group("water_source")
 	for candidate in candidates:
-		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
-			continue
-		var usable := true
-		if candidate.has_method("is_usable_by_meeples"):
-			usable = bool(candidate.call("is_usable_by_meeples"))
-		elif candidate.has_meta("usable_by_meeples"):
-			usable = bool(candidate.get_meta("usable_by_meeples"))
-		if not usable:
-			continue
-		var source_id := str(candidate.get_meta("water_source_id", candidate.name))
+		var source_id := ""
+		if candidate is String:
+			# Procedural water bodies are stable world-data identifiers, not
+			# scene nodes. Their usability was already checked by the world.
+			source_id = str(candidate)
+		else:
+			if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+				continue
+			var usable := true
+			if candidate.has_method("is_usable_by_meeples"):
+				usable = bool(candidate.call("is_usable_by_meeples"))
+			elif candidate.has_meta("usable_by_meeples"):
+				usable = bool(candidate.get_meta("usable_by_meeples"))
+			if not usable:
+				continue
+			source_id = str(candidate.get_meta("water_source_id", candidate.name))
+			if source_id.is_empty():
+				source_id = str(candidate.get_instance_id())
 		if source_id.is_empty():
-			source_id = str(candidate.get_instance_id())
+			continue
 		if not result.has(source_id):
 			result.append(source_id)
 	result.sort()

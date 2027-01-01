@@ -105,6 +105,19 @@ func _run() -> void:
 		_fail("The live terrain renderer did not create its shared shader material.")
 		return
 
+	var water_renderer := renderer.get_node_or_null("WaterSurfaceRenderer")
+	if water_renderer == null:
+		_fail("The live terrain renderer did not create its water surface renderer.")
+		return
+	var water_material := water_renderer.get("material") as ShaderMaterial
+	if water_material == null or water_material.shader == null:
+		_fail("The water surface renderer did not create its stylized water shader.")
+		return
+	var water_shader_source: String = water_material.shader.code
+	if not water_shader_source.contains("time_seconds") or not water_shader_source.contains("deep_blue") or not water_shader_source.contains("shallow_teal"):
+		_fail("Water must use the animated blue/teal visual treatment.")
+		return
+
 	var sources: Array[Dictionary] = world.call("get_terrain_illumination_sources")
 	if sources.size() != meeples.size() + 1 or str(sources[0].get("source_type", "")) != "ambient":
 		_fail("World bridge must return one ambient source plus one vision source per live Meeple.")

@@ -316,6 +316,99 @@ func get_terrain_height(x: float, z: float) -> float:
 	return float(terrain_generator.call("sample_height", x, z))
 
 
+## Samples the same deterministic water field used by the rendered surface.
+## Water remains environmental data, not a spawned world-object node.
+func sample_water_at_cell(cell: Vector2i) -> Dictionary:
+	if terrain_renderer == null:
+		return {}
+	var water_renderer := terrain_renderer.get("water_renderer") as Node
+	if water_renderer == null:
+		return {}
+	var generator := water_renderer.get("generator") as RefCounted
+	if generator == null:
+		return {}
+	var center: Vector2 = WorldHexGridScript.cell_center(cell)
+	var water: Dictionary = generator.call(
+		"sample_water", cell, get_terrain_height(center.x, center.y)
+	)
+	if water.is_empty():
+		return {}
+	water["cell"] = cell
+	water["source_id"] = str(water.get("kind", "water")) + ":" + WorldHexGridScript.cell_id(cell)
+	return water
+
+
+## Returns a dry shoreline hex where a Meeple can stand beside the water cell.
+## Only immediately adjacent dry hexes are considered, keeping access local
+## and avoiding pathing to arbitrary points across a lake or river.
+func get_water_access_position(cell: Vector2i, origin: Vector3) -> Dictionary:
+	if sample_water_at_cell(cell).is_empty():
+		return {}
+	var best_position := Vector3.ZERO
+	var best_cell := Vector2i.ZERO
+	var best_distance := INF
+	for neighbor in WorldHexGridScript.neighbors(cell):
+		if not sample_water_at_cell(neighbor).is_empty():
+			continue
+		var center: Vector2 = WorldHexGridScript.cell_center(neighbor)
+		var position := Vector3(center.x, get_terrain_height(center.x, center.y), center.y)
+		var distance := Vector2(origin.x, origin.z).distance_squared_to(Vector2(position.x, position.z))
+		if distance < best_distance:
+			best_distance = distance
+			best_position = position
+			best_cell = neighbor
+	if best_distance == INF:
+		return {}
+	return {"position": best_position, "cell": best_cell}
+
+
+## The Society Tracker counts connected discovered water bodies, not each wet
+## hex independently. A body is usable only when at least one discovered wet
+## cell has an adjacent dry shoreline hex.
+func get_usable_water_sources() -> Array[String]:
+	var result: Array[String] = []
+	if terrain_renderer == null:
+		return result
+	var water_renderer := terrain_renderer.get("water_renderer") as Node
+	if water_renderer == null:
+		return result
+	var discovered: Dictionary = water_renderer.get("discovered_cells")
+	var wet_cells: Dictionary = {}
+	var accessible_cells: Dictionary = {}
+	for cell_variant in discovered.values():
+		var cell: Vector2i = cell_variant
+		if sample_water_at_cell(cell).is_empty():
+			continue
+		var cell_id := WorldHexGridScript.cell_id(cell)
+		wet_cells[cell_id] = cell
+		if not get_water_access_position(cell, Vector3.ZERO).is_empty():
+			accessible_cells[cell_id] = true
+	var visited: Dictionary = {}
+	for cell_id in wet_cells:
+		if visited.has(cell_id):
+			continue
+		var queue: Array[Vector2i] = [wet_cells[cell_id]]
+		var component_ids: Array[String] = []
+		var component_is_accessible := false
+		while not queue.is_empty():
+			var current: Vector2i = queue.pop_back()
+			var current_id := WorldHexGridScript.cell_id(current)
+			if visited.has(current_id):
+				continue
+			visited[current_id] = true
+			component_ids.append(current_id)
+			component_is_accessible = component_is_accessible or accessible_cells.has(current_id)
+			for neighbor in WorldHexGridScript.neighbors(current):
+				var neighbor_id := WorldHexGridScript.cell_id(neighbor)
+				if wet_cells.has(neighbor_id) and not visited.has(neighbor_id):
+					queue.append(neighbor)
+		if component_is_accessible:
+			component_ids.sort()
+			result.append("water_body:" + component_ids[0])
+	result.sort()
+	return result
+
+
 func _setup_lighting() -> void:
 	world_environment = WorldEnvironment.new()
 	world_environment.name = "WorldEnvironment"

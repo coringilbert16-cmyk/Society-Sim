@@ -9,6 +9,7 @@ var hud_panel: PanelContainer
 var hud_title: Label
 var hud_content: Label
 var camera_controller: Node
+var society_hud: Node
 var active_hud_tab: String = "health"
 
 const TraitCatalogScript = preload("res://scripts/characters/trait_catalog.gd")
@@ -21,7 +22,9 @@ func setup(world_node: Node3D, camera: Camera3D) -> void:
 	world = world_node
 	world_camera = camera
 	camera_controller = world.get_node_or_null("WorldCameraController")
+	society_hud = world.get_node_or_null("SocietyHud")
 	_setup_selection_hud()
+	hud_layer.visible = false
 
 
 func _input(event: InputEvent) -> void:
@@ -31,7 +34,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT:
-			if hud_panel == null or not hud_panel.get_global_rect().has_point(mouse_button.position):
+			if society_hud != null and society_hud.has_method("is_pointer_over_hud") and bool(society_hud.call("is_pointer_over_hud", mouse_button.position)):
+				return
+			if hud_layer == null or not hud_layer.visible or hud_panel == null or not hud_panel.get_global_rect().has_point(mouse_button.position):
 				_select_meeple_at(mouse_button.position)
 
 func _process(_delta: float) -> void:
@@ -66,6 +71,8 @@ func _set_selected_meeple(meeple: Node3D) -> void:
 		selection_beam.queue_free()
 	selection_beam = null
 	selected_meeple = meeple
+	if society_hud != null and is_instance_valid(society_hud):
+		society_hud.call("set_selected_meeple", selected_meeple)
 	if selected_meeple == null:
 		hud_panel.visible = false
 		if camera_controller != null and camera_controller.has_method("clear_follow_target"):
@@ -73,7 +80,6 @@ func _set_selected_meeple(meeple: Node3D) -> void:
 		return
 	if camera_controller != null and camera_controller.has_method("follow_meeple"):
 		camera_controller.call("follow_meeple", selected_meeple)
-	hud_layer.visible = true
 	var beam_mesh := CylinderMesh.new()
 	beam_mesh.top_radius = 0.035
 	beam_mesh.bottom_radius = 0.72

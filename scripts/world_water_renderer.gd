@@ -89,16 +89,49 @@ func _rebuild_one_dirty_chunk() -> void:
 			continue
 		var radius := GRID.HEX_RADIUS_METRES - 0.002
 		var base := vertices.size()
-		var y := float(water["surface_y"])
-		vertices.append(Vector3(center.x, y, center.y))
+		var surface_y := float(water["surface_y"])
+		var bottom_y := float(water["bottom_y"])
+		vertices.append(Vector3(center.x, surface_y, center.y))
 		normals.append(Vector3.UP)
 		for corner in CORNERS:
-			vertices.append(Vector3(center.x + corner.x * radius, y, center.y + corner.y * radius))
+			vertices.append(Vector3(center.x + corner.x * radius, surface_y, center.y + corner.y * radius))
 			normals.append(Vector3.UP)
 		for edge in range(6):
 			indices.append(base)
 			indices.append(base + 1 + ((edge + 1) % 6))
 			indices.append(base + 1 + edge)
+
+		# Give each water cell block-like depth down to the terrain surface.
+		# Shared edges between equal-level water cells are omitted, leaving a
+		# single connected top surface rather than internal blue partitions.
+		for edge in range(6):
+			var neighbor: Vector2i = cell + GRID.NEIGHBOR_OFFSETS[edge]
+			var neighbor_center: Vector2 = GRID.cell_center(neighbor)
+			var neighbor_height := float(height_sampler.call(neighbor_center.x, neighbor_center.y))
+			var neighbor_water: Dictionary = generator.call("sample_water", neighbor, neighbor_height)
+			if not neighbor_water.is_empty() and absf(float(neighbor_water["surface_y"]) - surface_y) < 0.001:
+				continue
+			var a: Vector2 = CORNERS[edge]
+			var b: Vector2 = CORNERS[(edge + 1) % 6]
+			var ax := center.x + a.x * radius
+			var az := center.y + a.y * radius
+			var bx := center.x + b.x * radius
+			var bz := center.y + b.y * radius
+			var side_base := vertices.size()
+			var side_normal := Vector3(bz - az, 0.0, ax - bx).normalized()
+			vertices.append(Vector3(ax, bottom_y, az))
+			vertices.append(Vector3(ax, surface_y, az))
+			vertices.append(Vector3(bx, surface_y, bz))
+			vertices.append(Vector3(bx, bottom_y, bz))
+			for _vertex in range(4):
+				normals.append(side_normal)
+			indices.append(side_base)
+			indices.append(side_base + 1)
+			indices.append(side_base + 2)
+			indices.append(side_base)
+			indices.append(side_base + 2)
+			indices.append(side_base + 3)
+
 	var mesh := ArrayMesh.new()
 	if not vertices.is_empty():
 		var arrays := []

@@ -250,7 +250,8 @@ func _run() -> void:
 	world.water_sources[Vector2i.ZERO] = {"source_id": "lake:0,0", "kind": "lake"}
 	controller.call("_refresh_known_water_sources")
 	var water_knowledge: Dictionary = profile.knowledge.get("water_source", {})
-	_check((water_knowledge.get("observed_instances", []) as Array).has("lake:0,0"), "Meeple recognizes water in its own visual discovery footprint", failures)
+	var observed_water_ids: Array = water_knowledge.get("observed_instances", [])
+	_check(observed_water_ids.has("lake:0,0"), "Meeple recognizes water in its own visual discovery footprint", failures)
 	state.thirst = 50.0
 	var water_candidates: Array[Dictionary] = controller.call("generate_candidates")
 	var drink_candidate: Dictionary = {}

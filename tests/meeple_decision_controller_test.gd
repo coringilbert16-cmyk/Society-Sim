@@ -9,6 +9,7 @@ class FakeKnowledge:
 	extends Node
 
 	var eat_attempts := 0
+	var drink_attempts := 0
 
 	func attempt_eat(_profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
 		eat_attempts += 1
@@ -17,11 +18,17 @@ class FakeKnowledge:
 		object.queue_free()
 		return true
 
+	func attempt_drink_from_water(_profile: CharacterProfile, state: CharacterState, _cell: Vector2i, _position: Vector3) -> bool:
+		drink_attempts += 1
+		state.thirst = maxf(0.0, state.thirst - 65.0)
+		return true
+
 
 class FakeInterestController:
 	extends RefCounted
 
 	var discovered_cell_count := 0
+	var last_meeple_vision_footprints: Dictionary = {}
 
 	func get_discovered_cell_count() -> int:
 		return discovered_cell_count
@@ -70,9 +77,18 @@ class FakeWorld:
 	var world_knowledge: Node
 	var community_manager: Node
 	var shelter_protection_factor := 0.0
+	var water_sources: Dictionary = {}
 
 	func get_terrain_height(_x: float, _z: float) -> float:
 		return 5.0
+
+	func sample_water_at_cell(cell: Vector2i) -> Dictionary:
+		return water_sources.get(cell, {})
+
+	func get_water_access_position(cell: Vector2i, _origin: Vector3) -> Dictionary:
+		if not water_sources.has(cell):
+			return {}
+		return {"position": Vector3.ZERO, "cell": Vector2i(1, 0)}
 
 	func get_shelter_protection_factor(_position: Vector3) -> float:
 		return shelter_protection_factor
@@ -225,6 +241,31 @@ func _run() -> void:
 	meeple.global_position = Vector3(next_waypoint.x, 0.0, next_waypoint.z)
 	controller.call("_update_active_objective")
 	_check(is_equal_approx(float(profile.long_term_goals[0].get("progress", 0.0)), 25.0), "newly discovered land advances the exploration goal meter", failures)
+
+	# Water becomes personal knowledge only when a wet cell enters this
+	# Meeple's own visual-discovery footprint.
+	fake_interest.last_meeple_vision_footprints = {
+		"decision_test": {Vector2i.ZERO: Vector2i.ZERO}
+	}
+	world.water_sources[Vector2i.ZERO] = {"source_id": "lake:0,0", "kind": "lake"}
+	controller.call("_refresh_known_water_sources")
+	var water_knowledge: Dictionary = profile.knowledge.get("water_source", {})
+	_check((water_knowledge.get("observed_instances", []) as Array).has("lake:0,0"), "Meeple recognizes water in its own visual discovery footprint", failures)
+	state.thirst = 50.0
+	var water_candidates: Array[Dictionary] = controller.call("generate_candidates")
+	var drink_candidate: Dictionary = {}
+	for candidate in water_candidates:
+		if str(candidate.get("kind", "")) == "drink":
+			drink_candidate = candidate
+			break
+	_check(not drink_candidate.is_empty() and str(drink_candidate.get("objective", {}).get("action", "")) == "drink", "thirst selects a known reachable water source", failures)
+	controller.call("_begin_objective", drink_candidate)
+	_check(bool(meeple.is_pursuing_need) and meeple.wander_target == Vector3.ZERO, "drinking objective approaches the shoreline access point", failures)
+	meeple.global_position = Vector3.ZERO
+	controller.call("_update_active_objective")
+	_check(knowledge.drink_attempts == 1, "Meeple drinks through the world interaction API", failures)
+	_check(is_equal_approx(state.thirst, 0.0), "successful drinking reduces thirst", failures)
+	_check(not bool(controller.call("has_active_need_objective")), "drinking completes and releases the need objective", failures)
 
 
 	# Coordinator projects now supply deliberate work to the same decision loop.

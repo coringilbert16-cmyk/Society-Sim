@@ -3,18 +3,23 @@ extends SceneTree
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 const StateScript = preload("res://scripts/characters/character_state.gd")
 const WorldInteractionsScript = preload("res://scripts/characters/world_interactions.gd")
+const SocietyTrackerScript = preload("res://scripts/characters/society_tracker.gd")
 
 
 class FakeWorld extends Node3D:
 	var water_available := true
 	var source_kind := "lake"
 	var shoreline_position := Vector3.ZERO
+	var usable_water_sources: Array[String] = []
 
 	func sample_water_at_cell(_cell: Vector2i) -> Dictionary:
 		return {"kind": source_kind} if water_available else {}
 
 	func get_water_access_position(_cell: Vector2i, _origin: Vector3) -> Dictionary:
 		return {"position": shoreline_position} if water_available else {}
+
+	func get_usable_water_sources() -> Array[String]:
+		return usable_water_sources.duplicate()
 
 
 class FakeRegistry extends Node:
@@ -66,6 +71,15 @@ func _run() -> void:
 	))
 	_check(not drank, "a Meeple cannot drink from beyond shoreline interaction distance", failures)
 	_check(is_equal_approx(state.thirst, 90.0), "rejected interactions leave thirst unchanged", failures)
+
+	# The Society Tracker accepts stable IDs for procedural water bodies as
+	# well as legacy scene-node water sources.
+	world.usable_water_sources = ["water_body:0,0"]
+	var tracker: RefCounted = SocietyTrackerScript.new()
+	tracker.call("configure", world)
+	var society_state: Dictionary = tracker.call("capture", [])
+	_check(int(society_state.get("usable_water_source_count", 0)) == 1, "Society Tracker counts procedural water-body identifiers", failures)
+	_check((society_state.get("water_source_ids", []) as Array).has("water_body:0,0"), "Society Tracker preserves the procedural water-body identifier", failures)
 
 	if failures.is_empty():
 		print("WORLD_WATER_INTERACTION_TEST_PASS")

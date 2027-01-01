@@ -1,5 +1,5 @@
 extends Node3D
-## Chunk-batched, discovery-aware water surfaces with restrained animated styling.
+## Chunk-batched, discovery-aware continuous water surfaces.
 
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const GENERATOR = preload("res://scripts/world_water_generator.gd")
@@ -8,11 +8,6 @@ const CORNERS := [
 	Vector2(1.0, 0.0), Vector2(0.5, 0.8660254037844386),
 	Vector2(-0.5, 0.8660254037844386), Vector2(-1.0, 0.0),
 	Vector2(-0.5, -0.8660254037844386), Vector2(0.5, -0.8660254037844386)
-]
-# Ordered to match the physical edges of CORNERS, not the axial identity order.
-const WATER_EDGE_NEIGHBORS := [
-	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1),
-	Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1)
 ]
 
 var height_sampler: Callable
@@ -39,18 +34,21 @@ uniform float time_seconds = 0.0;
 varying vec3 world_position;
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float wave_a = sin(world_position.x * 1.7 + world_position.z * 1.1 + time_seconds * 0.85);
+	float wave_b = sin(world_position.z * 2.2 - world_position.x * 1.3 - time_seconds * 0.63);
+	VERTEX.y += (wave_a + wave_b) * 0.012;
 }
 void fragment() {
-	float ripple_a = sin(world_position.x * 8.0 + world_position.z * 3.0 + time_seconds * 0.75);
-	float ripple_b = sin(world_position.z * 7.0 - world_position.x * 2.0 - time_seconds * 0.52);
+	float ripple_a = sin(world_position.x * 5.0 + world_position.z * 2.3 + time_seconds * 0.9);
+	float ripple_b = sin(world_position.z * 4.2 - world_position.x * 1.8 - time_seconds * 0.67);
 	float ripple = (ripple_a + ripple_b) * 0.035;
-	float fleck = sin(world_position.x * 29.0 + world_position.z * 23.0) * 0.018;
-	vec3 deep_blue = vec3(0.035, 0.34, 0.49);
-	vec3 shallow_teal = vec3(0.10, 0.61, 0.64);
-	ALBEDO = mix(deep_blue, shallow_teal, clamp(0.48 + ripple + fleck, 0.0, 1.0));
+	float light_shift = sin(world_position.x * 1.4 + world_position.z * 1.7 + time_seconds * 0.28) * 0.025;
+	vec3 deep_water = vec3(0.025, 0.30, 0.43);
+	vec3 shallow_water = vec3(0.10, 0.57, 0.60);
+	ALBEDO = mix(deep_water, shallow_water, clamp(0.48 + ripple + light_shift, 0.0, 1.0));
 	ALPHA = 1.0;
-	ROUGHNESS = 0.55;
-	SPECULAR = 0.0;
+	ROUGHNESS = 0.28;
+	SPECULAR = 0.35;
 }
 """
 	material = ShaderMaterial.new()
@@ -94,10 +92,12 @@ func _rebuild_one_dirty_chunk() -> void:
 		var water: Dictionary = generator.call("sample_water", cell, terrain_height)
 		if water.is_empty():
 			continue
-		var radius := GRID.HEX_RADIUS_METRES - 0.002
-		var base := vertices.size()
+
+		# One shallow, continuous hex surface per wet cell. There are deliberately
+		# no vertical side faces: water reads as fluid, not as stacked terrain.
+		var radius := GRID.HEX_RADIUS_METRES + 0.006
 		var surface_y := float(water["surface_y"])
-		var bottom_y := float(water["bottom_y"])
+		var base := vertices.size()
 		vertices.append(Vector3(center.x, surface_y, center.y))
 		normals.append(Vector3.UP)
 		for corner in CORNERS:
@@ -107,37 +107,6 @@ func _rebuild_one_dirty_chunk() -> void:
 			indices.append(base)
 			indices.append(base + 1 + ((edge + 1) % 6))
 			indices.append(base + 1 + edge)
-
-		# Give each water cell block-like depth down to the terrain surface.
-		# Shared edges between equal-level water cells are omitted, leaving a
-		# single connected top surface rather than internal blue partitions.
-		for edge in range(6):
-			var neighbor: Vector2i = cell + WATER_EDGE_NEIGHBORS[edge]
-			var neighbor_center: Vector2 = GRID.cell_center(neighbor)
-			var neighbor_height := float(height_sampler.call(neighbor_center.x, neighbor_center.y))
-			var neighbor_water: Dictionary = generator.call("sample_water", neighbor, neighbor_height)
-			if discovered_cells.has(GRID.cell_id(neighbor)) and not neighbor_water.is_empty() and absf(float(neighbor_water["surface_y"]) - surface_y) < 0.001:
-				continue
-			var a: Vector2 = CORNERS[edge]
-			var b: Vector2 = CORNERS[(edge + 1) % 6]
-			var ax := center.x + a.x * radius
-			var az := center.y + a.y * radius
-			var bx := center.x + b.x * radius
-			var bz := center.y + b.y * radius
-			var side_base := vertices.size()
-			var side_normal := Vector3(bz - az, 0.0, ax - bx).normalized()
-			vertices.append(Vector3(ax, bottom_y, az))
-			vertices.append(Vector3(ax, surface_y, az))
-			vertices.append(Vector3(bx, surface_y, bz))
-			vertices.append(Vector3(bx, bottom_y, bz))
-			for _vertex in range(4):
-				normals.append(side_normal)
-			indices.append(side_base)
-			indices.append(side_base + 1)
-			indices.append(side_base + 2)
-			indices.append(side_base)
-			indices.append(side_base + 2)
-			indices.append(side_base + 3)
 
 	var mesh := ArrayMesh.new()
 	if not vertices.is_empty():
@@ -156,7 +125,6 @@ func _rebuild_one_dirty_chunk() -> void:
 		chunk_nodes[key] = instance
 	instance.mesh = mesh
 	instance.visible = not vertices.is_empty()
-
 
 
 func sync_loaded_chunks(wanted: Dictionary) -> void:

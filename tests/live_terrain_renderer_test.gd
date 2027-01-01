@@ -114,8 +114,8 @@ func _run() -> void:
 		_fail("The water surface renderer did not create its stylized water shader.")
 		return
 	var water_shader_source: String = water_material.shader.code
-	if not water_shader_source.contains("time_seconds") or not water_shader_source.contains("deep_blue") or not water_shader_source.contains("shallow_teal"):
-		_fail("Water must use the animated blue/teal visual treatment.")
+	if not water_shader_source.contains("time_seconds") or not water_shader_source.contains("deep_water") or not water_shader_source.contains("shallow_water") or not water_shader_source.contains("VERTEX.y +="):
+		_fail("Water must use an animated continuous blue/teal surface.")
 		return
 
 	var sources: Array[Dictionary] = world.call("get_terrain_illumination_sources")

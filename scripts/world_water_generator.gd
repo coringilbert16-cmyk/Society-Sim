@@ -1,10 +1,10 @@
 extends RefCounted
-## Deterministic regional surface-water distribution on the canonical hex grid.
-## Water is a generated environmental feature, not a physics simulation.
+## Deterministic, block-like water placement on the canonical hex grid.
+## Water only occupies low cells; it never floats over higher terrain.
 
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const REGION_SCALE := 0.0019
-const LAKE_SCALE := 0.010
+const LAKE_SCALE := 0.0045
 const STREAM_SCALE := 0.0065
 const LAYER_HEIGHT := 1.0 / 3.0
 
@@ -24,28 +24,31 @@ func sample_water(cell: Vector2i, terrain_height: float) -> Dictionary:
 		configure(481516)
 	var center: Vector2 = GRID.cell_center(cell)
 	var regional := _regional_noise.get_noise_2d(center.x, center.y)
-	# Smooth regional bands produce genuinely wet and dry stretches.
 	var wetness := clampf((regional + 1.0) * 0.5, 0.0, 1.0)
 	var lake_field := _lake_noise.get_noise_2d(center.x, center.y)
 	var stream_field := absf(_stream_noise.get_noise_2d(center.x, center.y))
-	var lake_threshold := lerpf(0.78, 0.43, wetness)
-	var stream_threshold := lerpf(0.105, 0.34, wetness)
-	var lake := wetness > 0.38 and lake_field > lake_threshold and terrain_height < lerpf(8.8, 14.0, wetness)
-	var stream := wetness > 0.48 and stream_field < stream_threshold
-	if not lake and not stream:
+
+	# Wet regions have a higher local water table; dry regions have a lower
+	# one. Quantizing to terrain layers keeps the water block-like.
+	var water_level := roundf(lerpf(4.0, 11.0, wetness) / LAYER_HEIGHT) * LAYER_HEIGHT
+	var lake_threshold := lerpf(0.76, 0.43, wetness)
+	var stream_threshold := lerpf(0.055, 0.15, wetness)
+	var lake_candidate := wetness > 0.42 and lake_field > lake_threshold
+	var stream_candidate := wetness > 0.58 and stream_field < stream_threshold
+	if not lake_candidate and not stream_candidate:
 		return {}
-	var kind := "lake" if lake else "stream"
-	# A small lift avoids z-fighting while keeping water seated against the
-	# existing stepped terrain. Lake surfaces are less varied than streams.
-	var surface_y := roundf(terrain_height / LAYER_HEIGHT) * LAYER_HEIGHT + 0.12
-	if kind == "lake":
-		# A shared regional water plane makes connected lake cells read as one
-		# calm surface instead of a collection of terrain-following puddles.
-		surface_y = roundf(lerpf(8.5, 13.5, wetness) / LAYER_HEIGHT) * LAYER_HEIGHT + 0.08
+
+	# Critical rule: only cells whose actual terrain top is below the water
+	# surface can contain water. Higher hexes remain untouched.
+	var terrain_top := maxf(LAYER_HEIGHT, roundf(terrain_height / LAYER_HEIGHT) * LAYER_HEIGHT)
+	if terrain_top >= water_level - 0.001:
+		return {}
+
 	return {
-		"kind": kind,
+		"kind": "lake" if lake_candidate else "stream",
 		"wetness": wetness,
-		"surface_y": surface_y
+		"surface_y": water_level,
+		"bottom_y": terrain_top
 	}
 
 

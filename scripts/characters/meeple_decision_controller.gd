@@ -72,7 +72,7 @@ func update(delta: float) -> void:
 		_update_rest(delta)
 		return
 	if not active_objective.is_empty():
-		_update_active_objective(delta)
+		_update_active_objective()
 		return
 	var mental_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple != null and meeple.has_method("get_fatigue_performance_multiplier") else 1.0
 	decision_clock -= delta * mental_performance
@@ -378,7 +378,7 @@ func _begin_objective(candidate: Dictionary) -> void:
 		"pursue_community_project_recipe":
 			active_objective = objective.duplicate(true)
 			active_objective["id"] = str(candidate.get("id", ""))
-			active_objective["retry_clock"] = 0.0
+			active_objective["retry_at_msec"] = 0
 			meeple.set("is_pursuing_objective", true)
 			meeple.set("is_pursuing_need", false)
 			var project_controller: Node = meeple.get("crafting_behavior_controller") as Node
@@ -399,7 +399,7 @@ func _begin_objective(candidate: Dictionary) -> void:
 				_clear_objective()
 
 
-func _update_active_objective(delta: float) -> void:
+func _update_active_objective() -> void:
 	var active_action := str(active_objective.get("action", ""))
 	if active_action == "pursue_community_project_recipe":
 		var goal_key := str(active_objective.get("goal_key", ""))
@@ -413,11 +413,10 @@ func _update_active_objective(delta: float) -> void:
 			_clear_objective()
 			meeple.call("resume_moving")
 			return
-		var retry_clock := float(active_objective.get("retry_clock", 0.0)) - delta
-		if retry_clock > 0.0:
-			active_objective["retry_clock"] = retry_clock
+		var now_msec := Time.get_ticks_msec()
+		if now_msec < int(active_objective.get("retry_at_msec", 0)):
 			return
-		active_objective["retry_clock"] = decision_interval_seconds
+		active_objective["retry_at_msec"] = now_msec + int(decision_interval_seconds * 1000.0)
 		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
 			_clear_objective()
 			meeple.call("resume_moving")

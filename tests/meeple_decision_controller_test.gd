@@ -250,10 +250,10 @@ func _run() -> void:
 	var project_competition: Array[Dictionary] = [routine_need, fire_project]
 	var project_selection: Dictionary = controller.call("select_candidate", project_competition)
 	_check(str(project_selection.get("kind", "")) == "community_development_project", "settlement work outranks routine personal needs", failures)
-	var critical_need: Dictionary = controller.call("_need_candidate", "hunger", 85.0, {"action": "eat"})
+	var critical_need: Dictionary = controller.call("_need_candidate", "eat", 85.0, {"action": "eat"})
 	project_competition = [fire_project, critical_need]
 	project_selection = controller.call("select_candidate", project_competition)
-	_check(str(project_selection.get("kind", "")) == "need", "critical personal needs interrupt community work", failures)
+	_check(str(project_selection.get("kind", "")) == "eat", "critical personal needs interrupt community work", failures)
 	controller.call("_begin_objective", fire_project)
 	_check(bool(meeple.is_pursuing_objective), "selected community project locks the Meeple into its current task", failures)
 	_check(project_crafting.requested_recipe_id == "primitive_campfire", "community project delegates execution to the existing crafting controller", failures)

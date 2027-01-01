@@ -33,6 +33,16 @@ func _run() -> void:
 	var initial_discovered := initial_discoveries.size()
 	if not _assert(initial_discovered > 0, "initial vision permanently discovers cells"):
 		return
+	if not _assert(
+		int(controller.call("get_meeple_discovered_cell_count", "vision_owner_a")) > 0,
+		"newly revealed cells are credited to the Meeple that first sees them"
+	):
+		return
+	if not _assert(
+		int(controller.call("get_meeple_discovered_cell_count", "vision_owner_b")) == 0,
+		"overlapping sight does not give duplicate discovery credit to another Meeple"
+	):
+		return
 	if not _assert(initial_discoveries.keys()[0] is Vector2i, "discovery lookups use allocation-free numeric hex keys"):
 		return
 	if not _assert(
@@ -60,6 +70,11 @@ func _run() -> void:
 	if not _assert(
 		int(controller.get("vision_discovered_cells").size()) > initial_discovered,
 		"movement reveals genuinely new cells"
+	):
+		return
+	if not _assert(
+		int(controller.call("get_meeple_discovered_cell_count", "vision_owner_a")) > int(initial_counts.get("newly_vision_discovered", 0)),
+		"movement credits newly revealed cells to the moving Meeple"
 	):
 		return
 

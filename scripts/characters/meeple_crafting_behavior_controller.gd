@@ -2,6 +2,8 @@ extends Node
 ## Chooses primitive crafting goals, resolves tool/material dependencies, and
 ## actively gathers nearby raw materials before requesting world-owned jobs.
 
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
+
 const GOAL_RECIPE_ORDER: Array[String] = [
 	"torch",
 	"woven_basket",
@@ -31,6 +33,9 @@ var decision_interval_seconds := 1.5
 var last_plan: Dictionary = {}
 var last_failure := ""
 var pursuing_material := false
+var community_project_goal_key := ""
+var community_project_title := ""
+var last_project_activity := ""
 var intentionally_idle := false
 var failed_source_attempts: Dictionary = {}
 
@@ -50,13 +55,55 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
 
 
+func set_community_project_context(goal_key: String, goal_title: String) -> void:
+	community_project_goal_key = goal_key
+	community_project_title = goal_title
+	last_project_activity = ""
+
+
+func clear_community_project_context() -> void:
+	community_project_goal_key = ""
+	community_project_title = ""
+	last_project_activity = ""
+
+
+func get_recipe_work_status(recipe_id: String) -> Dictionary:
+	if world == null or profile == null:
+		return {"stage": "blocked", "blocker": "Crafting services are unavailable."}
+	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+	if registry == null:
+		return {"stage": "blocked", "blocker": "Crafting recipes are unavailable."}
+	var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
+	if recipe == null:
+		return {"stage": "blocked", "blocker": "Missing recipe: " + recipe_id.replace("_", " ")}
+	if not _knows_recipe(recipe):
+		return {"stage": "blocked", "blocker": "Recipe knowledge is missing: " + recipe.display_name}
+	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	var action := str(plan.get("action", "wait"))
+	if action == "gather":
+		var material_id := str(plan.get("material_id", ""))
+		if has_material_source(material_id):
+			return {"stage": "gathering", "material_id": material_id, "detail": "Gather " + material_id.replace("_", " ")}
+		return {"stage": "blocked", "blocker": "No available source for " + material_id.replace("_", " ")}
+	if action == "craft":
+		return {"stage": "ready_to_craft", "recipe_id": str(plan.get("recipe_id", recipe_id)), "detail": "Materials ready for " + str(plan.get("recipe_id", recipe_id)).replace("_", " ")}
+	if action == "complete":
+		return {"stage": "complete", "detail": "Required item already available"}
+	var reason := str(plan.get("reason", "unavailable"))
+	if reason == "no_recipe_for_required_tool":
+		return {"stage": "blocked", "blocker": "Missing required tool: " + str(plan.get("tool_id", "tool")).replace("_", " ")}
+	if reason == "recipe_missing":
+		return {"stage": "blocked", "blocker": "Missing prerequisite recipe: " + str(plan.get("recipe_id", "unknown")).replace("_", " ")}
+	return {"stage": "blocked", "blocker": "Cannot currently prepare " + recipe.display_name}
+
+
 func update(delta: float) -> void:
 	var mental_performance := float(meeple.call("get_fatigue_performance_multiplier")) if meeple != null and meeple.has_method("get_fatigue_performance_multiplier") else 1.0
 	decision_clock -= delta * mental_performance
 	if decision_clock > 0.0 or meeple == null or world == null or profile == null:
 		return
 	decision_clock = decision_interval_seconds
-	if meeple.get("is_pursuing_need") == true:
+	if meeple.get("is_pursuing_need") == true or meeple.get("is_pursuing_objective") == true:
 		pursuing_material = false
 		return
 	if _is_busy():
@@ -65,6 +112,13 @@ func update(delta: float) -> void:
 		return
 	if _has_critical_need():
 		pursuing_material = false
+		return
+	# Crafting must execute work selected by the Meeple decision controller.
+	# While the coordinator has unmet settlement requirements, suppress this
+	# legacy autonomous recipe loop so it cannot divert effort into random tools.
+	if _has_active_community_development_goal():
+		pursuing_material = false
+		intentionally_idle = false
 		return
 	var plan := evaluate_next_action()
 	last_plan = plan.duplicate(true)
@@ -77,6 +131,18 @@ func update(delta: float) -> void:
 			_pursue_material(str(plan.get("material_id", "")))
 		_:
 			_enter_idle()
+
+
+func _has_active_community_development_goal() -> bool:
+	if world == null or profile == null or profile.community_id.is_empty():
+		return false
+	var community_manager: Node = world.get("community_manager") as Node
+	if community_manager == null or not community_manager.has_method("get_development_goals"):
+		return false
+	for goal in community_manager.call("get_development_goals", profile):
+		if str(goal.get("status", "")) == "active":
+			return true
+	return false
 
 
 ## Public read-only planner entry point, also used by headless tests.
@@ -159,6 +225,104 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inve
 		return {"action": "gather", "material_id": ingredient.material_id, "quantity": missing, "for_recipe_id": recipe_id}
 
 	return {"action": "craft", "recipe_id": recipe_id}
+
+
+## Objective execution hooks used by the higher-level goal planner. They
+## reuse the same recipe dependency resolver and material-gathering behavior
+## as autonomous crafting, rather than duplicating physical interaction rules.
+func has_material_source(material_id: String) -> bool:
+	return not material_id.is_empty() and _find_material_source(material_id) != null
+
+
+func pursue_material_for_objective(material_id: String) -> void:
+	if meeple == null or profile == null or material_id.is_empty():
+		return
+	_pursue_material(material_id)
+
+
+func recipe_output_available(recipe_id: String) -> bool:
+	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+	if registry == null:
+		return false
+	var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
+	return recipe != null and _output_already_exists(recipe, _get_individual_inventory())
+
+
+func can_pursue_recipe_for_objective(recipe_id: String) -> bool:
+	if recipe_id.is_empty() or _is_busy():
+		return false
+	if _has_joinable_cooperative_job(recipe_id):
+		return true
+	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	var action := str(plan.get("action", "wait"))
+	if action in ["craft", "complete"]:
+		return true
+	if action == "gather":
+		return has_material_source(str(plan.get("material_id", "")))
+	return false
+
+
+func pursue_recipe_for_objective(recipe_id: String) -> bool:
+	if recipe_id.is_empty() or _is_busy():
+		return false
+	if _try_join_cooperative_job(recipe_id):
+		return false
+	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	last_plan = plan.duplicate(true)
+	match str(plan.get("action", "wait")):
+		"complete":
+			return true
+		"gather":
+			_pursue_material(str(plan.get("material_id", "")))
+		"craft":
+			_start_crafting(str(plan.get("recipe_id", recipe_id)))
+	return false
+
+
+## Cooperative recipes pool materials across participants. A Meeple
+## joins a nearby waiting job before starting a duplicate job of its own.
+func _has_joinable_cooperative_job(recipe_id: String) -> bool:
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	if manager == null or get_tree() == null:
+		return false
+	for job_id in manager.call("get_active_job_ids"):
+		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+		if job == null or job.recipe_id != recipe_id or job.participation_mode != "cooperative":
+			continue
+		if job.state not in ["waiting_for_participants", "waiting_for_resources"]:
+			continue
+		if job.participant_ids.has(profile.character_id):
+			continue
+		var placement: Dictionary = job.output_context.get("placement", {})
+		var work_position: Vector3 = placement.get("position", meeple.global_position)
+		if meeple.global_position.distance_to(work_position) <= 8.0:
+			return true
+	return false
+
+
+func _try_join_cooperative_job(recipe_id: String) -> bool:
+	if not _has_joinable_cooperative_job(recipe_id):
+		return false
+	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+	for job_id in manager.call("get_active_job_ids"):
+		var job: CraftingJob = manager.call("get_job", str(job_id)) as CraftingJob
+		if job == null or job.recipe_id != recipe_id or job.participation_mode != "cooperative":
+			continue
+		if job.state not in ["waiting_for_participants", "waiting_for_resources"] or job.participant_ids.has(profile.character_id):
+			continue
+		var placement: Dictionary = job.output_context.get("placement", {})
+		var work_position: Vector3 = placement.get("position", meeple.global_position)
+		if meeple.global_position.distance_to(work_position) > 8.0:
+			continue
+		var context := job.output_context.duplicate(true)
+		var result: Dictionary = manager.call("join_job", job.job_id, profile, context)
+		if not bool(result.get("success", false)):
+			continue
+		meeple.set("active_crafting_job_id", job.job_id)
+		meeple.call("stop_moving")
+		meeple.call("_record_activity", "Joined shelter construction" if community_project_goal_key == "provide_shelter_for_every_member" and recipe_id == "lean_to" else "Joined cooperative " + recipe_id.replace("_", " "))
+		return true
+	return false
 
 
 func _find_recipe_for_output(output_id: String) -> CraftingRecipe:
@@ -246,7 +410,10 @@ func _start_crafting(recipe_id: String) -> void:
 		meeple.call("stop_moving")
 		var recipe: CraftingRecipe = (world.get("crafting_recipe_registry") as RefCounted).call("get_recipe", recipe_id) as CraftingRecipe
 		var label := recipe.display_name if recipe != null else recipe_id.replace("_", " ")
-		meeple.call("_record_activity", "Crafting " + label)
+		if community_project_goal_key == "provide_shelter_for_every_member":
+			_record_project_activity("Constructing a lean-to shelter" if recipe_id == "lean_to" else "Crafting " + label + " for shelter construction")
+		else:
+			meeple.call("_record_activity", "Crafting " + label)
 
 
 func _pursue_material(material_id: String) -> void:
@@ -260,6 +427,8 @@ func _pursue_material(material_id: String) -> void:
 	var distance := meeple.global_position.distance_to(target.global_position)
 	if distance > INTERACTION_DISTANCE_METRES:
 		pursuing_material = true
+		if community_project_goal_key == "provide_shelter_for_every_member":
+			_record_project_activity("Gathering " + material_id.replace("_", " ") + " for shelter construction")
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
 		meeple.set("wander_clock", decision_interval_seconds + 0.5)
@@ -281,14 +450,22 @@ func _pursue_material(material_id: String) -> void:
 		if success:
 			meeple.call("refresh_held_item")
 			meeple.call("play_action_animation", "gather")
-			meeple.call("_record_activity", "Gathered %d %s" % [gathered, material_id.replace("_", " ")])
+			var gathered_activity := "Collected %d %s for shelter construction" % [gathered, material_id.replace("_", " ")] if community_project_goal_key == "provide_shelter_for_every_member" else "Gathered %d %s" % [gathered, material_id.replace("_", " ")]
+			if community_project_goal_key == "provide_shelter_for_every_member":
+				_record_project_activity(gathered_activity)
+			else:
+				meeple.call("_record_activity", gathered_activity)
 	else:
 		knowledge.call("observe_object", profile, target)
 		var strength := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
 		success = bool(knowledge.call("attempt_break", profile, target, strength))
 		if success:
 			meeple.call("play_action_animation", "break")
-			meeple.call("_record_activity", "Gathered raw materials from the environment")
+			var gathered_activity := "Collected " + material_id.replace("_", " ") + " for shelter construction" if community_project_goal_key == "provide_shelter_for_every_member" else "Gathered raw materials from the environment"
+			if community_project_goal_key == "provide_shelter_for_every_member":
+				_record_project_activity(gathered_activity)
+			else:
+				meeple.call("_record_activity", gathered_activity)
 	if success:
 		var activity := "Gathered " + material_id.replace("_", " ")
 		var interest_tags: Array[String] = ["gathering"]
@@ -301,6 +478,13 @@ func _pursue_material(material_id: String) -> void:
 			"material_id": material_id
 		}
 	meeple.call("resume_moving")
+
+
+func _record_project_activity(activity: String) -> void:
+	if meeple == null or activity.is_empty() or last_project_activity == activity:
+		return
+	last_project_activity = activity
+	meeple.call("_record_activity", activity)
 
 
 func _source_attempt_key(source: Node3D, material_id: String) -> String:
@@ -317,7 +501,12 @@ func _find_material_source(material_id: String) -> Node3D:
 	for candidate in get_tree().get_nodes_in_group("resource_pickup"):
 		if not candidate is Node3D or not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
 			continue
-		if str(candidate.get_meta("resource_material_id", "")) != material_id:
+		var tagged_resources := WorldObjectTagCatalogScript.get_resources(candidate)
+		var pickup_material := str(candidate.get_meta("resource_material_id", ""))
+		if candidate.has_meta("world_tags"):
+			if not tagged_resources.has(material_id) or not WorldObjectTagCatalogScript.has_capability(candidate, "collect"):
+				continue
+		elif pickup_material != material_id:
 			continue
 		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue
@@ -335,13 +524,19 @@ func _find_material_source(material_id: String) -> Node3D:
 		var yields: Dictionary = candidate.get_meta("break_yields", {})
 		var type_id := str(candidate.get_meta("object_type_id", ""))
 		var is_knockdown_target := type_id == "tree" and str(candidate.get_meta("break_stage", "intact")) == "standing_tree"
-		if not is_knockdown_target and int(yields.get(material_id, 0)) <= 0:
+		var tagged_resources := WorldObjectTagCatalogScript.get_resources(candidate)
+		var can_yield_resource := int(yields.get(material_id, 0)) > 0 or is_knockdown_target
+		if not can_yield_resource:
 			continue
-		if material_id == "stone" and (type_id != "rock" or not bool(candidate.get_meta("inventory_eligible", false))):
+		# Tags classify candidate sources, while concrete yield metadata and the
+		# existing interaction API remain authoritative for actual eligibility.
+		if candidate.has_meta("world_tags"):
+			if not tagged_resources.has(material_id) or not WorldObjectTagCatalogScript.has_capability(candidate, "break_down"):
+				continue
+		if material_id == "stone" and not bool(candidate.get_meta("inventory_eligible", false)):
 			continue
-		if material_id in ["sticks", "plant_fiber"] and type_id != "berry_bush":
-			continue
-		if material_id not in ["stone", "sticks", "plant_fiber"]:
+		# Only materials with an implemented autonomous gathering path are eligible.
+		if material_id not in ["stone", "sticks", "plant_fiber", "wood"]:
 			continue
 		if failed_source_attempts.has(_source_attempt_key(candidate, material_id)):
 			continue

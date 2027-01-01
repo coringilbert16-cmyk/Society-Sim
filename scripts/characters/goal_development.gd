@@ -59,8 +59,11 @@ static func refresh_goals(
 			"priority": score,
 			"expected_benefit": opportunity_value,
 			"requirements": (opportunity.get("requirements", []) as Array).duplicate(true),
+			"world_tags": (opportunity.get("world_tags", {}) as Dictionary).duplicate(true),
+			"goal_reason": str(opportunity.get("reason", "")),
 			"stages": stages.duplicate(true),
 			"progress": 0.0,
+			"current_stage": 0,
 			"persistence": clampf(float(opportunity.get("persistence", 50.0)), 0.0, 100.0),
 			"status": "potential",
 			"created_at_unix": now,
@@ -118,6 +121,7 @@ static func advance_goal(goals: Array[Dictionary], goal_id: String, progress_del
 		if str(goal.get("id", "")) != goal_id or str(goal.get("status", "")) != "active":
 			continue
 		goal["progress"] = clampf(float(goal.get("progress", 0.0)) + progress_delta, 0.0, 100.0)
+		_update_goal_stage(goal)
 		goal["updated_at_unix"] = int(Time.get_unix_time_from_system())
 		if float(goal["progress"]) >= 100.0:
 			goal["status"] = "completed"
@@ -125,6 +129,40 @@ static func advance_goal(goals: Array[Dictionary], goal_id: String, progress_del
 		updated[i] = goal
 		break
 	return updated
+
+
+static func advance_category_goals(
+	goals: Array[Dictionary],
+	category: String,
+	progress_delta: float,
+	now_unix: int = 0
+) -> Array[Dictionary]:
+	if progress_delta <= 0.0:
+		return goals.duplicate(true)
+	var now := now_unix if now_unix > 0 else int(Time.get_unix_time_from_system())
+	var normalized_category := _normalize_category(category)
+	var updated := goals.duplicate(true)
+	for index in range(updated.size()):
+		var goal: Dictionary = updated[index]
+		if str(goal.get("category", "")) != normalized_category or str(goal.get("status", "")) != "active":
+			continue
+		goal["progress"] = clampf(float(goal.get("progress", 0.0)) + progress_delta, 0.0, 100.0)
+		_update_goal_stage(goal)
+		goal["updated_at_unix"] = now
+		if float(goal["progress"]) >= 100.0:
+			goal["status"] = "completed"
+			goal["terminal_at_unix"] = now
+		updated[index] = goal
+	return updated
+
+
+static func _update_goal_stage(goal: Dictionary) -> void:
+	var stages: Array = goal.get("stages", [])
+	if stages.is_empty():
+		goal["current_stage"] = 0
+		return
+	var progress := clampf(float(goal.get("progress", 0.0)), 0.0, 100.0)
+	goal["current_stage"] = mini(stages.size() - 1, int(floor(progress / 100.0 * float(stages.size()))))
 
 
 static func abandon_goal(goals: Array[Dictionary], goal_id: String, now_unix: int = 0) -> Array[Dictionary]:
@@ -164,8 +202,10 @@ static func _goal_type_for_category(category: String) -> String:
 
 static func _default_stages(category: String) -> Array:
 	match category:
-		"construction": return ["gather_materials", "transport_materials", "construct"]
+		"gathering": return ["identify_resource", "gather_resources", "use_or_store_resources"]
 		"crafting": return ["identify_recipe", "gather_materials", "craft"]
+		"construction": return ["gather_materials", "transport_materials", "construct"]
 		"agriculture": return ["prepare_site", "plant", "tend"]
+		"socializing": return ["find_companion", "communicate", "build_relationship"]
 		"community": return ["identify_shared_need", "coordinate", "contribute"]
 		_: return ["identify_opportunity", "pursue_opportunity"]

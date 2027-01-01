@@ -278,3 +278,29 @@ func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3
 	if not harvested_cluster:
 		object.queue_free()
 	return true
+
+## Drinks from a generated environmental water cell while standing on its dry
+## shoreline. The generator remains authoritative for whether the source exists.
+func attempt_drink_from_water(
+	profile: CharacterProfile,
+	state: CharacterState,
+	cell: Vector2i,
+	meeple_position: Vector3
+) -> bool:
+	if profile == null or state == null or knowledge_registry == null:
+		return false
+	var world := knowledge_registry.get_parent()
+	if world == null or not world.has_method("sample_water_at_cell") or not world.has_method("get_water_access_position"):
+		return false
+	var source: Dictionary = world.call("sample_water_at_cell", cell)
+	if source.is_empty() or str(source.get("kind", "")) not in ["lake", "stream"]:
+		return false
+	var access: Dictionary = world.call("get_water_access_position", cell, meeple_position)
+	if access.is_empty():
+		return false
+	var access_position: Vector3 = access.get("position", Vector3.ZERO)
+	if Vector2(meeple_position.x, meeple_position.z).distance_to(Vector2(access_position.x, access_position.z)) > 0.8:
+		return false
+	state.thirst = maxf(0.0, state.thirst - 65.0)
+	return true
+

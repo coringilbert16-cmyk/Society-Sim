@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Goals = preload("res://scripts/characters/goal_development.gd")
+const CharacterProfileScript = preload("res://scripts/characters/character_profile.gd")
+const MeepleScript = preload("res://scripts/meeple.gd")
 
 
 func _initialize() -> void:
@@ -41,6 +43,49 @@ func _run() -> void:
 	_check(str(_find_goal_by_id(refreshed, abandoned_id).get("status", "")) == "abandoned", "goals can be deliberately abandoned", failures)
 	var stale := Goals.refresh_goals(refreshed, drives, interests, [], 2_000_200 + 15 * 86400)
 	_check(str(_find_goal_by_id(stale, abandoned_id).get("status", "")) == "abandoned", "abandoned goals remain terminal when opportunities disappear", failures)
+
+	var activity_goals := Goals.refresh_goals(
+		[], {"acquisition": 80.0}, {"gathering": {"strength": 50.0}},
+		[{"category": "gathering", "target_id": "personal:gathering", "value": 60.0}], 3_000_000
+	)
+	var gathering_goal := _find_goal(activity_goals, "gathering:personal:gathering")
+	_check(not gathering_goal.is_empty(), "intrinsic activity opportunities create personal goals", failures)
+	_check(gathering_goal.get("stages", []).size() == 3, "gathering goal has meaningful action stages", failures)
+	activity_goals = Goals.advance_category_goals(activity_goals, "gathering", 40.0, 3_000_100)
+	gathering_goal = _find_goal(activity_goals, "gathering:personal:gathering")
+	_check(float(gathering_goal.get("progress", 0.0)) == 40.0, "successful activity advances matching category goals", failures)
+	_check(int(gathering_goal.get("current_stage", 0)) == 1, "goal stage advances with real activity progress", failures)
+	activity_goals = Goals.advance_category_goals(activity_goals, "gathering", 60.0, 3_000_200)
+	gathering_goal = _find_goal(activity_goals, "gathering:personal:gathering")
+	_check(str(gathering_goal.get("status", "")) == "completed", "activity goals complete after sufficient progress", failures)
+
+	var experience_profile: CharacterProfile = CharacterProfileScript.new()
+	experience_profile.character_id = "goal_experience_test"
+	experience_profile.long_term_goals = Goals.refresh_goals(
+		[], {"acquisition": 80.0, "creativity": 80.0},
+		{"gathering": {"strength": 20.0}, "crafting": {"strength": 20.0}},
+		[
+			{"category": "gathering", "target_id": "personal:gathering", "value": 60.0},
+			{"category": "crafting", "target_id": "personal:crafting", "value": 60.0}
+		], 4_000_000
+	)
+	var experience_meeple: Node3D = MeepleScript.new()
+	experience_meeple.set("character_profile", experience_profile)
+	var experience_recorded := bool(experience_meeple.call(
+		"_record_experience", "Gathered sticks", ["gathering"],
+		CharacterExperience.OutcomeType.SUCCESSFUL, ["sticks"]
+	))
+	_check(experience_recorded, "successful Meeple activity records experience", failures)
+	var experience_goal := _find_goal(experience_profile.long_term_goals, "gathering:personal:gathering")
+	_check(float(experience_goal.get("progress", 0.0)) == 8.0, "successful gathering experience advances the personal gathering goal", failures)
+	var crafting_experience := CharacterExperience.new()
+	crafting_experience.activity_description = "Crafted a stone knife"
+	crafting_experience.interest_tags = ["crafting"]
+	crafting_experience.outcome_type = CharacterExperience.OutcomeType.SUCCESSFUL
+	_check(experience_profile.add_experience_record(crafting_experience), "successful crafting experience is recorded", failures)
+	var crafting_goal := _find_goal(experience_profile.long_term_goals, "crafting:personal:crafting")
+	_check(float(crafting_goal.get("progress", 0.0)) == 12.0, "crafting experience advances the personal crafting goal", failures)
+	experience_meeple.free()
 
 	if failures.is_empty():
 		print("DYNAMIC GOAL DEVELOPMENT TEST PASS")

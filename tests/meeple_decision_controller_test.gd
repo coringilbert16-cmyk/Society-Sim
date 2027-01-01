@@ -9,6 +9,7 @@ class FakeKnowledge:
 	extends Node
 
 	var eat_attempts := 0
+	var drink_attempts := 0
 
 	func attempt_eat(_profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
 		eat_attempts += 1
@@ -17,12 +18,78 @@ class FakeKnowledge:
 		object.queue_free()
 		return true
 
+	func attempt_drink_from_water(_profile: CharacterProfile, state: CharacterState, _cell: Vector2i, _position: Vector3) -> bool:
+		drink_attempts += 1
+		state.thirst = maxf(0.0, state.thirst - 65.0)
+		return true
+
+
+class FakeInterestController:
+	extends RefCounted
+
+	var discovered_cell_count := 0
+	var last_meeple_vision_footprints: Dictionary = {}
+	var last_meeple_signatures: Dictionary = {}
+
+	func get_discovered_cell_count() -> int:
+		return discovered_cell_count
+
+	func get_meeple_discovered_cell_count(_meeple_id: String) -> int:
+		return discovered_cell_count
+
+
+
+class FakeCommunityManager:
+	extends Node
+
+	var development_goals: Array[Dictionary] = []
+	var society_state: Dictionary = {}
+
+	func get_development_goals(_profile: CharacterProfile) -> Array[Dictionary]:
+		return development_goals.duplicate(true)
+
+	func get_society_state(_profile: CharacterProfile) -> Dictionary:
+		return society_state.duplicate(true)
+
+
+class FakeProjectCraftingController:
+	extends Node
+
+	var can_pursue := true
+	var requested_recipe_id := ""
+
+	func can_pursue_recipe_for_objective(_recipe_id: String) -> bool:
+		return can_pursue
+
+	func pursue_recipe_for_objective(recipe_id: String) -> bool:
+		requested_recipe_id = recipe_id
+		return false
+
+
+class FakeShelter:
+	extends Node3D
+
+	var output_id := "lean_to"
 
 class FakeWorld:
 	extends Node3D
 
+	var interest_controller: RefCounted
 	var world_knowledge: Node
+	var community_manager: Node
 	var shelter_protection_factor := 0.0
+	var water_sources: Dictionary = {}
+
+	func get_terrain_height(_x: float, _z: float) -> float:
+		return 5.0
+
+	func sample_water_at_cell(cell: Vector2i) -> Dictionary:
+		return water_sources.get(cell, {})
+
+	func get_water_access_position(cell: Vector2i, _origin: Vector3) -> Dictionary:
+		if not water_sources.has(cell):
+			return {}
+		return {"position": Vector3.ZERO, "cell": Vector2i(1, 0)}
 
 	func get_shelter_protection_factor(_position: Vector3) -> float:
 		return shelter_protection_factor
@@ -32,6 +99,10 @@ class FakeVision:
 	extends Node3D
 
 	var visible_objects: Array[Node3D] = []
+	var vision_range := 18.0
+
+	func get_effective_vision_range() -> float:
+		return vision_range
 
 	func get_visible_objects() -> Array[Node3D]:
 		return visible_objects.duplicate()
@@ -42,11 +113,13 @@ class FakeMeeple:
 
 	var active_crafting_job_id := ""
 	var is_pursuing_need := false
+	var is_pursuing_objective := false
 	var wander_target := Vector3.ZERO
 	var wander_clock := 0.0
 	var movement_enabled := true
 	var activities: Array[String] = []
 	var sleeping := false
+	var crafting_behavior_controller: Node
 
 	func set_movement_enabled(enabled: bool) -> void:
 		movement_enabled = enabled
@@ -124,6 +197,151 @@ func _run() -> void:
 	_check(knowledge.eat_attempts == 1, "food is consumed through the existing world interaction API", failures)
 	_check(is_equal_approx(state.hunger, 35.0), "successful eating reduces hunger by the authored nutrition value", failures)
 	_check(not bool(meeple.is_pursuing_need) and meeple.movement_enabled, "Meeple resumes ordinary movement after completing the food objective", failures)
+
+	# Exploration must create a waypoint beyond current sight, lock that
+	# waypoint against ambient wandering, and compare arrival on the ground plane.
+	var exploration_goal := {"id": "exploration:personal", "progress": 0.0}
+	var exploration_waypoint: Vector3 = controller.call("_get_exploration_waypoint", exploration_goal)
+	var waypoint_distance := Vector2(exploration_waypoint.x - meeple.global_position.x, exploration_waypoint.z - meeple.global_position.z).length()
+	_check(waypoint_distance > vision.vision_range, "exploration waypoint lies beyond current vision range", failures)
+	_check(is_equal_approx(exploration_waypoint.y, 5.0), "exploration waypoint uses destination terrain height", failures)
+	meeple.global_position = Vector3(exploration_waypoint.x, 0.0, exploration_waypoint.z)
+	_check(bool(controller.call("_has_reached_exploration_waypoint", exploration_waypoint)), "exploration arrival uses horizontal distance rather than terrain elevation", failures)
+	meeple.global_position = Vector3.ZERO
+	controller.call("_begin_objective", {
+		"id": "exploration_test",
+		"objective": {"action": "pursue_exploration", "target_position": exploration_waypoint}
+	})
+	_check(bool(meeple.is_pursuing_objective), "active exploration locks its waypoint against ordinary wandering", failures)
+	controller.call("_clear_objective")
+	_check(not bool(meeple.is_pursuing_objective), "completed or cancelled exploration releases the waypoint lock", failures)
+
+	var fake_interest := FakeInterestController.new()
+	world.interest_controller = fake_interest
+	profile.long_term_goals = [{
+		"id": "exploration:personal:exploration",
+		"category": "exploration",
+		"status": "active",
+		"progress": 0.0
+	}]
+	var exploration_candidate := {
+		"id": "exploration_test",
+		"objective": {
+			"action": "pursue_exploration",
+			"target_position": exploration_waypoint,
+			"goal_id": "exploration:personal:exploration"
+		}
+	}
+	controller.call("_begin_objective", exploration_candidate)
+	meeple.global_position = Vector3(exploration_waypoint.x, 0.0, exploration_waypoint.z)
+	controller.call("_update_active_objective")
+	_check(not controller.get("active_objective").is_empty(), "reaching already-known land selects another exploration waypoint", failures)
+	_check(is_equal_approx(float(profile.long_term_goals[0].get("progress", 0.0)), 0.0), "exploration does not progress without revealing new cells", failures)
+	fake_interest.discovered_cell_count = 1
+	var next_waypoint: Vector3 = controller.get("active_objective").get("target_position")
+	meeple.global_position = Vector3(next_waypoint.x, 0.0, next_waypoint.z)
+	controller.call("_update_active_objective")
+	_check(is_equal_approx(float(profile.long_term_goals[0].get("progress", 0.0)), 25.0), "newly discovered land advances the exploration goal meter", failures)
+
+	# Water becomes personal knowledge only when a wet cell enters this
+	# Meeple's own visual-discovery footprint.
+	fake_interest.last_meeple_vision_footprints = {
+		"decision_test": {Vector2i.ZERO: Vector2i.ZERO}
+	}
+	fake_interest.last_meeple_signatures = {"decision_test": "water-test-vision"}
+	world.water_sources[Vector2i.ZERO] = {"source_id": "lake:0,0", "kind": "lake"}
+	controller.call("_refresh_known_water_sources")
+	var water_knowledge: Dictionary = profile.knowledge.get("water_source", {})
+	var observed_water_ids: Array = water_knowledge.get("observed_instances", [])
+	_check(observed_water_ids.has("lake:0,0"), "Meeple recognizes water in its own visual discovery footprint", failures)
+	state.thirst = 50.0
+	var water_candidates: Array[Dictionary] = controller.call("generate_candidates")
+	var drink_candidate: Dictionary = {}
+	for candidate in water_candidates:
+		if str(candidate.get("kind", "")) == "drink":
+			drink_candidate = candidate
+			break
+	_check(not drink_candidate.is_empty() and str(drink_candidate.get("objective", {}).get("action", "")) == "drink", "thirst selects a known reachable water source", failures)
+	controller.call("_begin_objective", drink_candidate)
+	_check(bool(meeple.is_pursuing_need) and meeple.wander_target == Vector3.ZERO, "drinking objective approaches the shoreline access point", failures)
+	meeple.global_position = Vector3.ZERO
+	controller.call("_update_active_objective")
+	_check(knowledge.drink_attempts == 1, "Meeple drinks through the world interaction API", failures)
+	_check(is_equal_approx(state.thirst, 0.0), "successful drinking reduces thirst", failures)
+	_check(not bool(controller.call("has_active_need_objective")), "drinking completes and releases the need objective", failures)
+
+
+	# Coordinator projects now supply deliberate work to the same decision loop.
+	# They outrank personal ambitions and routine needs, but not critical needs.
+	profile.community_id = "community_decision_test"
+	var community_manager := FakeCommunityManager.new()
+	world.community_manager = community_manager
+	world.add_child(community_manager)
+	var project_crafting := FakeProjectCraftingController.new()
+	meeple.crafting_behavior_controller = project_crafting
+	community_manager.development_goals = [{
+		"goal_key": "establish_fire",
+		"title": "Establish a dependable communal fire",
+		"status": "active"
+	}]
+	community_manager.society_state = {
+		"facts": {"population": 2, "lit_fire_count": 0, "shelter_count": 0}
+	}
+	var fire_project: Dictionary = controller.call("_get_best_community_development_candidate")
+	_check(str(fire_project.get("kind", "")) == "community_development_project", "active coordinator fire requirement creates a community work candidate", failures)
+	_check(str(fire_project.get("objective", {}).get("recipe_id", "")) == "primitive_campfire", "fire requirement resolves to the existing campfire recipe", failures)
+	var routine_need: Dictionary = controller.call("_need_candidate", "fatigue", 75.0, {"action": "rest"})
+	var project_competition: Array[Dictionary] = [routine_need, fire_project]
+	var project_selection: Dictionary = controller.call("select_candidate", project_competition)
+	_check(str(project_selection.get("kind", "")) == "community_development_project", "settlement work outranks routine personal needs", failures)
+	var critical_need: Dictionary = controller.call("_need_candidate", "eat", 85.0, {"action": "eat"})
+	project_competition = [fire_project, critical_need]
+	project_selection = controller.call("select_candidate", project_competition)
+	_check(str(project_selection.get("kind", "")) == "eat", "critical personal needs interrupt community work", failures)
+	controller.call("_begin_objective", fire_project)
+	_check(bool(meeple.is_pursuing_objective), "selected community project locks the Meeple into its current task", failures)
+	_check(project_crafting.requested_recipe_id == "primitive_campfire", "community project delegates execution to the existing crafting controller", failures)
+	controller.call("_clear_objective")
+
+	community_manager.development_goals = [{
+		"goal_key": "provide_shelter_for_every_member",
+		"title": "Provide shelter for every community member",
+		"status": "active"
+	}]
+	var shelter_project: Dictionary = controller.call("_get_best_community_development_candidate")
+	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "lean_to", "shelter requirement resolves to the existing lean-to recipe", failures)
+	var first_shelter := FakeShelter.new()
+	first_shelter.add_to_group("crafting_world_object")
+	root.add_child(first_shelter)
+	var second_shelter := FakeShelter.new()
+	second_shelter.add_to_group("crafting_world_object")
+	root.add_child(second_shelter)
+	shelter_project = controller.call("_get_best_community_development_candidate")
+	_check(shelter_project.is_empty(), "shelter project stops requesting construction when every member has a shelter", failures)
+	first_shelter.free()
+	second_shelter.free()
+	community_manager.development_goals = [{
+		"goal_key": "establish_water_source",
+		"title": "Establish reliable access to environmental water",
+		"status": "active"
+	}]
+	community_manager.society_state = {
+		"facts": {"population": 2, "usable_water_source_count": 0}
+	}
+	var water_project: Dictionary = controller.call("_get_best_community_development_candidate")
+	_check(str(water_project.get("objective", {}).get("action", "")) == "pursue_community_water_search", "missing environmental water creates a coordinator-directed exploration task", failures)
+	controller.call("_begin_objective", water_project)
+	_check(bool(meeple.is_pursuing_objective) and meeple.movement_enabled, "water search sends the Meeple toward unexplored surroundings", failures)
+	controller.call("_clear_objective")
+	community_manager.society_state = {
+		"facts": {"population": 2, "usable_water_source_count": 1}
+	}
+	water_project = controller.call("_get_best_community_development_candidate")
+	_check(water_project.is_empty(), "water search stops once a usable environmental source is recorded", failures)
+	community_manager.development_goals.clear()
+	world.community_manager = null
+	meeple.crafting_behavior_controller = null
+	community_manager.free()
 
 	var second_berry := Node3D.new()
 	second_berry.set_meta("object_type_id", "berry")

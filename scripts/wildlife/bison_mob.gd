@@ -3,6 +3,7 @@ class_name BisonMob
 ## World-resident bison. Visual visibility follows the terrain cell beneath each animal.
 
 const MODEL_PATH := "res://blender/bison.glb"
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
 const PACK_SIZE := 5
 const PACK_SPAWN_RADIUS_METRES := 3.0
 const BODY_RADIUS_METRES := 0.78
@@ -61,6 +62,9 @@ func configure(world_node: Node3D, spawn_position: Vector3, home_position: Vecto
 	add_to_group("wildlife")
 	add_to_group("bison")
 	add_to_group("terrain_discovered_wildlife")
+	set_meta("object_type_id", "bison")
+	set_meta("discovery_instance_id", name)
+	WorldObjectTagCatalogScript.apply(self, "bison")
 	if not pack_group_name.is_empty():
 		add_to_group(pack_group_name)
 	_create_body_collision()

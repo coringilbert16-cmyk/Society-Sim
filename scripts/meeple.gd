@@ -12,6 +12,8 @@ const MeepleCraftingBehaviorControllerScript = preload("res://scripts/characters
 const MeepleDecisionControllerScript = preload("res://scripts/characters/meeple_decision_controller.gd")
 const MotivationEvaluatorScript = preload("res://scripts/characters/motivation_evaluator.gd")
 const MeepleThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
+const MeepleLanguageControllerScript = preload("res://scripts/characters/meeple_language_controller.gd")
+const WorldObjectTagCatalogScript = preload("res://scripts/world_object_tag_catalog.gd")
 const STRENGTH_SCALE_TO_PROTOTYPE_FORCE := 25.0
 
 var vision: Node3D
@@ -35,7 +37,9 @@ var handheld_item_sync_clock := 0.0
 var crafting_behavior_controller: Node
 var decision_controller: Node
 var thermal_controller: Node
+var language_controller: Node
 var is_pursuing_need := false
+var is_pursuing_objective := false
 var active_crafting_job_id := ""
 var crafting_decision_clock := 0.0
 var resting_by_fire := false
@@ -80,6 +84,8 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	thermal_controller.call("configure", world, character_state, character_profile)
 	set_meta("object_type_id", "meeple")
 	set_meta("discovery_instance_id", character_profile.character_id)
+	set_meta("goal_value", 55.0)
+	WorldObjectTagCatalogScript.apply(self, "meeple")
 	set_meta("observation_data", {"visible_form": "A living individual"})
 	_create_appearance()
 	# Resolve the spawn position immediately so newly created Meeples cannot
@@ -104,6 +110,10 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 	interaction_controller.name = "MeepleInteractionController"
 	add_child(interaction_controller)
 	interaction_controller.call("setup", self, vision, world, character_profile, character_state)
+	language_controller = MeepleLanguageControllerScript.new()
+	language_controller.name = "MeepleLanguageController"
+	add_child(language_controller)
+	language_controller.call("setup", self, character_profile)
 	decision_controller = MeepleDecisionControllerScript.new()
 	decision_controller.name = "MeepleDecisionController"
 	add_child(decision_controller)
@@ -126,7 +136,7 @@ func _process(delta: float) -> void:
 			decision_controller.call("update", delta)
 		var pursuing_material := crafting_behavior_controller != null and bool(crafting_behavior_controller.get("pursuing_material"))
 		wander_clock -= delta
-		if not pursuing_material and not is_pursuing_need and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
+		if not pursuing_material and not is_pursuing_need and not is_pursuing_objective and (wander_clock <= 0.0 or Vector2(position.x, position.z).distance_to(Vector2(wander_target.x, wander_target.z)) < 1.5):
 			_choose_new_target()
 		if movement_controller != null:
 			movement_controller.call("update_hopping_movement", delta, wander_target)
@@ -291,6 +301,13 @@ func _sync_active_crafting_job() -> bool:
 		var current_job: CraftingJob = manager.call("get_job", active_crafting_job_id) as CraftingJob
 		if current_job != null and current_job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
 			return true
+		if current_job != null and current_job.state == "completed":
+			var completed_registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+			var completed_recipe: CraftingRecipe
+			if completed_registry != null:
+				completed_recipe = completed_registry.call("get_recipe", current_job.recipe_id) as CraftingRecipe
+			var completed_label := completed_recipe.display_name if completed_recipe != null else current_job.recipe_id.replace("_", " ")
+			_record_activity("Completed crafting " + completed_label)
 		active_crafting_job_id = ""
 		set_movement_enabled(true)
 	for job_id in manager.call("get_active_job_ids"):
@@ -323,7 +340,7 @@ func _update_fire_rest(_delta: float) -> bool:
 		nearby_fire = true
 		break
 	var needs_warmth := character_state.cold_stress >= 10.0 or character_state.exposure >= 25.0
-	var needs_rest := character_state.fatigue > 0.5
+	var needs_rest := CharacterState.should_rest_by_fire(character_state.fatigue, resting_by_fire)
 	if nearby_fire and (needs_rest or needs_warmth):
 		stop_moving()
 		if needs_rest:

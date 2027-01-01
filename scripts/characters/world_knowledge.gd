@@ -217,3 +217,14 @@ func attempt_pickup(profile: CharacterProfile, object: Node3D, maximum_items: in
 
 func attempt_eat(profile: CharacterProfile, state: CharacterState, object: Node3D) -> bool:
 	return bool(_ensure_world_interactions().call("attempt_eat", profile, state, object))
+
+func attempt_drink_from_water(
+	profile: CharacterProfile,
+	state: CharacterState,
+	cell: Vector2i,
+	meeple_position: Vector3
+) -> bool:
+	return bool(_ensure_world_interactions().call(
+		"attempt_drink_from_water", profile, state, cell, meeple_position
+	))
+

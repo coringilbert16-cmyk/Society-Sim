@@ -586,7 +586,6 @@ func _begin_objective(candidate: Dictionary) -> void:
 			active_objective["retry_at_msec"] = 0
 			meeple.set("is_pursuing_objective", true)
 			meeple.set("is_pursuing_need", false)
-			var project_controller: Node = meeple.get("crafting_behavior_controller") as Node
 			if project_controller == null or not bool(project_controller.call("can_pursue_recipe_for_objective", str(objective.get("recipe_id", "")))):
 				_clear_objective()
 				return

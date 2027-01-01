@@ -42,6 +42,7 @@ func capture(member_ids: Array) -> Dictionary:
 			shelter_count += 1
 
 	var water_sources := _get_usable_water_sources()
+	var shelter_work := _get_shelter_work_status(members, shelter_count)
 	return {
 		"community_id": "",
 		"population": members.size(),
@@ -49,9 +50,60 @@ func capture(member_ids: Array) -> Dictionary:
 		"fire_count": fire_count,
 		"lit_fire_count": lit_fire_count,
 		"shelter_count": shelter_count,
+		"shelter_work": shelter_work,
 		"usable_water_source_count": water_sources.size(),
 		"water_source_ids": water_sources
 	}
+
+
+func _get_shelter_work_status(members: Array[Node3D], shelter_count: int) -> Dictionary:
+	var assignments: Array[Dictionary] = []
+	var blockers: Array[String] = []
+	for member in members:
+		var profile: CharacterProfile = member.get("character_profile") as CharacterProfile
+		var decision: Node = member.get("decision_controller") as Node
+		var objective: Dictionary = {}
+		if decision != null:
+			var objective_value: Variant = decision.get("active_objective")
+			if objective_value is Dictionary:
+				objective = objective_value
+		var is_shelter_assignment := str(objective.get("action", "")) == "pursue_community_project_recipe" and str(objective.get("goal_key", "")) == "provide_shelter_for_every_member"
+		var crafting: Node = member.get("crafting_behavior_controller") as Node
+		if is_shelter_assignment:
+			var stage := "Preparing"
+			var detail := "Preparing materials for a lean-to"
+			var job_id := str(member.get("active_crafting_job_id"))
+			var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+			var job: CraftingJob = manager.call("get_job", job_id) as CraftingJob if manager != null and not job_id.is_empty() else null
+			if job != null:
+				if job.recipe_id == "lean_to":
+					stage = "Constructing"
+					detail = "Building a lean-to shelter"
+				elif job.state in ["waiting_for_participants", "waiting_for_resources"]:
+					stage = "Waiting"
+					detail = "Waiting to craft " + job.recipe_id.replace("_", " ")
+				else:
+					stage = "Crafting materials"
+					detail = "Making " + job.recipe_id.replace("_", " ") + " for the shelter"
+			elif crafting != null and bool(crafting.get("pursuing_material")):
+				var plan_value: Variant = crafting.get("last_plan")
+				var plan: Dictionary = plan_value if plan_value is Dictionary else {}
+				var material := str(plan.get("material_id", "materials")).replace("_", " ")
+				stage = "Gathering"
+				detail = "Collecting " + material + " for the shelter"
+			elif crafting != null and crafting.has_method("get_recipe_work_status"):
+				var work: Dictionary = crafting.call("get_recipe_work_status", "lean_to")
+				stage = str(work.get("stage", "Preparing")).replace("_", " ").capitalize()
+				detail = str(work.get("detail", work.get("blocker", "Preparing a lean-to")))
+			assignments.append({"meeple_id": profile.character_id if profile != null else member.name, "display_name": profile.display_name if profile != null else member.name, "stage": stage, "detail": detail})
+		elif crafting != null and crafting.has_method("get_recipe_work_status"):
+			var work: Dictionary = crafting.call("get_recipe_work_status", "lean_to")
+			if str(work.get("stage", "")) == "blocked":
+				var blocker := str(work.get("blocker", "A shelter prerequisite is unavailable."))
+				if not blockers.has(blocker):
+					blockers.append(blocker)
+	blockers.sort()
+	return {"required": members.size(), "completed": shelter_count, "remaining": maxi(0, members.size() - shelter_count), "assignments": assignments, "blockers": blockers}
 
 
 func _get_usable_water_sources() -> Array[String]:

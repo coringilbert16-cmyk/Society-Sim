@@ -10,6 +10,8 @@ const MIN_DECISION_INTERVAL_SECONDS := 1.5
 const MAX_DECISION_INTERVAL_SECONDS := 2.5
 const FOOD_SEEK_THRESHOLD := 30.0
 const FOOD_INTERACTION_DISTANCE := 1.5
+const WATER_SEEK_THRESHOLD := 30.0
+const WATER_INTERACTION_DISTANCE := 0.55
 const REST_START_THRESHOLD := 65.0
 const REST_FINISH_THRESHOLD := 10.0
 const WARMTH_SEEK_COLD_STRESS_THRESHOLD := 10.0
@@ -115,6 +117,22 @@ func generate_candidates() -> Array[Dictionary]:
 			candidates.append(_need_candidate(
 				"eat", state.hunger, {"action": "eat", "target": food}
 			))
+	if state.thirst >= WATER_SEEK_THRESHOLD:
+		_refresh_known_water_sources()
+		var water_target := _find_known_water_target()
+		if water_target.is_empty():
+			candidates.append(_need_candidate(
+				"drink", state.thirst, {"action": "search_water"}
+			))
+		else:
+			candidates.append(_need_candidate(
+				"drink", state.thirst, {
+					"action": "drink",
+					"cell": water_target.get("cell", Vector2i.ZERO),
+					"source_id": str(water_target.get("source_id", "")),
+					"target_position": water_target.get("position", meeple.global_position)
+				}
+			))
 	# Coordinator projects outrank personal ambitions, while urgent needs interrupt.
 	var development_candidate := _get_best_community_development_candidate()
 	if not development_candidate.is_empty():
@@ -193,6 +211,163 @@ func _find_known_food_target() -> Node3D:
 			nearest = candidate
 			nearest_distance = distance
 	return nearest
+
+
+## Water is remembered per Meeple only after the cell enters that individual's
+## visual discovery cone. The shared world renderer does not grant knowledge.
+func _refresh_known_water_sources() -> void:
+	if world == null or profile == null or not world.has_method("sample_water_at_cell"):
+		return
+	var interest: RefCounted = world.get("interest_controller") as RefCounted
+	if interest == null:
+		return
+	var all_footprints: Dictionary = interest.get("last_meeple_vision_footprints")
+	var owner_footprint: Dictionary = all_footprints.get(profile.character_id, {})
+	if owner_footprint.is_empty():
+		return
+	var record: Dictionary = profile.knowledge.get("water_source", {
+		"object_type_id": "water_source",
+		"known_name": "Water",
+		"observed_instances": [],
+		"observations": [],
+		"evidence": []
+	})
+	var observed: Array = record.get("observed_instances", [])
+	var observations: Array = record.get("observations", [])
+	for cell_variant in owner_footprint.values():
+		var cell: Vector2i = cell_variant
+		var source: Dictionary = world.call("sample_water_at_cell", cell)
+		if source.is_empty():
+			continue
+		var source_id := str(source.get("source_id", ""))
+		if source_id.is_empty() or observed.has(source_id):
+			continue
+		observed.append(source_id)
+		observations.append({
+			"source_id": source_id,
+			"cell": cell,
+			"kind": str(source.get("kind", "water")),
+			"observed_at_unix": int(Time.get_unix_time_from_system())
+		})
+	record["observed_instances"] = observed
+	record["observations"] = observations
+	profile.knowledge["water_source"] = record
+
+
+func _find_known_water_target() -> Dictionary:
+	if world == null or profile == null or not world.has_method("sample_water_at_cell") or not world.has_method("get_water_access_position"):
+		return {}
+	var record: Dictionary = profile.knowledge.get("water_source", {})
+	var observations: Array = record.get("observations", [])
+	var nearest: Dictionary = {}
+	var nearest_distance := INF
+	for observation_variant in observations:
+		var observation: Dictionary = observation_variant
+		var cell_value: Variant = observation.get("cell")
+		if not cell_value is Vector2i:
+			continue
+		var cell: Vector2i = cell_value
+		var source: Dictionary = world.call("sample_water_at_cell", cell)
+		if source.is_empty():
+			continue
+		var access: Dictionary = world.call("get_water_access_position", cell, meeple.global_position)
+		if access.is_empty():
+			continue
+		var position: Vector3 = access.get("position", Vector3.ZERO)
+		var distance := Vector2(meeple.global_position.x, meeple.global_position.z).distance_to(Vector2(position.x, position.z))
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = {
+				"cell": cell,
+				"source_id": str(source.get("source_id", observation.get("source_id", ""))),
+				"kind": str(source.get("kind", observation.get("kind", "water"))),
+				"position": position
+			}
+	return nearest
+
+
+func _begin_water_drink_objective(water_target: Dictionary) -> void:
+	active_objective = {
+		"id": "need_drink",
+		"action": "drink",
+		"cell": water_target.get("cell", Vector2i.ZERO),
+		"source_id": str(water_target.get("source_id", "")),
+		"target_position": water_target.get("position", meeple.global_position)
+	}
+	meeple.set("is_pursuing_need", true)
+	meeple.set("is_pursuing_objective", false)
+	meeple.set_movement_enabled(true)
+	meeple.set("wander_target", active_objective["target_position"])
+	meeple.set("wander_clock", decision_interval_seconds + 0.5)
+	meeple.call("_record_activity", "Seeking water")
+
+
+func _begin_water_search_objective() -> void:
+	var waypoint := _get_exploration_waypoint({"id": "need_water_search", "progress": 0.0})
+	active_objective = {
+		"id": "need_drink",
+		"action": "search_water",
+		"target_position": waypoint
+	}
+	meeple.set("is_pursuing_need", true)
+	meeple.set("is_pursuing_objective", false)
+	meeple.set_movement_enabled(true)
+	meeple.set("wander_target", waypoint)
+	meeple.set("wander_clock", decision_interval_seconds + 0.5)
+	meeple.call("_record_activity", "Searching the surroundings for water")
+
+
+func _update_water_search_objective() -> void:
+	_refresh_known_water_sources()
+	var water_target := _find_known_water_target()
+	if not water_target.is_empty():
+		_begin_water_drink_objective(water_target)
+		return
+	var destination: Vector3 = active_objective.get("target_position", meeple.global_position)
+	if _has_reached_exploration_waypoint(destination):
+		destination = _get_exploration_waypoint({
+			"id": "need_water_search",
+			"progress": float(_get_discovered_cell_count()),
+			"position": meeple.global_position.round()
+		})
+		active_objective["target_position"] = destination
+	meeple.set_movement_enabled(true)
+	meeple.set("wander_target", destination)
+	meeple.set("wander_clock", decision_interval_seconds + 0.5)
+
+
+func _update_water_drink_objective() -> void:
+	var cell_value: Variant = active_objective.get("cell", Vector2i.ZERO)
+	if not cell_value is Vector2i or not world.has_method("sample_water_at_cell") or not world.has_method("get_water_access_position"):
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
+	var cell: Vector2i = cell_value
+	var source: Dictionary = world.call("sample_water_at_cell", cell)
+	var access: Dictionary = world.call("get_water_access_position", cell, meeple.global_position) if not source.is_empty() else {}
+	if source.is_empty() or access.is_empty():
+		_clear_objective()
+		meeple.call("resume_moving")
+		return
+	var destination: Vector3 = access.get("position", Vector3.ZERO)
+	active_objective["target_position"] = destination
+	if Vector2(meeple.global_position.x, meeple.global_position.z).distance_to(Vector2(destination.x, destination.z)) > WATER_INTERACTION_DISTANCE:
+		meeple.set_movement_enabled(true)
+		meeple.set("wander_target", destination)
+		meeple.set("wander_clock", decision_interval_seconds + 0.5)
+		return
+	meeple.call("stop_moving")
+	var knowledge: Node = world.get("world_knowledge") as Node
+	var drank := false
+	if knowledge != null and knowledge.has_method("attempt_drink_from_water"):
+		drank = bool(knowledge.call("attempt_drink_from_water", profile, state, cell, meeple.global_position))
+	if drank:
+		meeple.call("play_action_animation", "drink")
+		meeple.call("_record_activity", "Drank from a natural water source")
+	else:
+		meeple.call("_record_activity", "Could not drink from that water source")
+	_clear_objective()
+	meeple.call("resume_moving")
 
 
 func _find_nearest_lit_fire() -> Node3D:
@@ -280,6 +455,10 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_target", target.global_position)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Pursuing " + str(objective_id).replace("_"," "))
+		"drink":
+			_begin_water_drink_objective(objective)
+		"search_water":
+			_begin_water_search_objective()
 		"eat":
 			var target_value: Variant = objective.get("target")
 			if not is_instance_valid(target_value):
@@ -415,7 +594,19 @@ func _begin_objective(candidate: Dictionary) -> void:
 
 func _update_active_objective() -> void:
 	var active_action := str(active_objective.get("action", ""))
+	if active_action == "search_water":
+		_update_water_search_objective()
+		return
+	if active_action == "drink":
+		_update_water_drink_objective()
+		return
 	if active_action == "pursue_community_water_search":
+		_refresh_known_water_sources()
+		if state.thirst >= WATER_SEEK_THRESHOLD:
+			var discovered_water := _find_known_water_target()
+			if not discovered_water.is_empty():
+				_begin_water_drink_objective(discovered_water)
+				return
 		var water_goal_key := str(active_objective.get("goal_key", "establish_water_source"))
 		if _is_community_project_satisfied(water_goal_key):
 			_clear_objective()

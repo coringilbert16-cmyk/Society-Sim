@@ -222,3 +222,4 @@ func _copy_goals(source: Array) -> Array[Dictionary]:
 		if item is Dictionary:
 			result.append((item as Dictionary).duplicate(true))
 	return result
+

@@ -3,13 +3,13 @@ extends Node
 ## World-owned community membership and the single authoritative ledger for collective goals.
 const GoalRecordScript = preload("res://scripts/characters/goal_record.gd")
 const CommunityCoordinatorScript = preload("res://scripts/characters/community_coordinator.gd")
-## Groups are proximity-based. Collective goals use the shared GoalRecord schema;
-## one custodian profile stores the canonical community-owned records for persistence.
+## Every active Meeple belongs to the world's single default community.
+## Collective goals use the shared GoalRecord schema; one custodian profile
+## stores the canonical community-owned records for persistence.
 
-const COMMUNITY_RANGE := 14.0
 const UPDATE_INTERVAL := 5.0
 const ATTACHMENT_GAIN_PER_UPDATE := 0.5
-const MINIMUM_COMMUNITY_SIZE := 2
+const DEFAULT_COMMUNITY_ID := "community_world"
 const GOAL_BONDING := "strengthen_community_bonds"
 const GOAL_SHARED_KNOWLEDGE := "exchange_shared_knowledge"
 
@@ -34,67 +34,106 @@ func update(delta: float) -> void:
 func _reconcile_communities() -> void:
 	if world == null or not world.is_inside_tree():
 		return
-	var meeples: Array[Node3D] = []
-	for candidate in world.get_tree().get_nodes_in_group("meeple"):
-		if candidate is Node3D and is_instance_valid(candidate):
-			meeples.append(candidate as Node3D)
-	var unvisited: Dictionary = {}
-	for index in range(meeples.size()):
-		unvisited[index] = true
-	var next_communities: Dictionary = {}
-	var next_coordinators: Dictionary = {}
-	while not unvisited.is_empty():
-		var first_index := int(unvisited.keys()[0])
-		unvisited.erase(first_index)
-		var cluster: Array[Node3D] = [meeples[first_index]]
-		var frontier: Array[int] = [first_index]
-		while not frontier.is_empty():
-			var current_index: int = frontier.pop_front()
-			for other_index in unvisited.keys():
-				var candidate_index := int(other_index)
-				if meeples[current_index].global_position.distance_to(meeples[candidate_index].global_position) <= COMMUNITY_RANGE:
-					unvisited.erase(candidate_index)
-					cluster.append(meeples[candidate_index])
-					frontier.append(candidate_index)
-		if cluster.size() < MINIMUM_COMMUNITY_SIZE:
-			var singleton_profile := cluster[0].get("character_profile") as CharacterProfile
-			if singleton_profile != null:
-				singleton_profile.community_id = ""
-				singleton_profile.community_goals.clear()
-			continue
-		var member_ids := PackedStringArray()
-		for member in cluster:
-			var member_profile := member.get("character_profile") as CharacterProfile
-			if member_profile != null:
-				member_ids.append(member_profile.character_id)
-		member_ids.sort()
-		var community_id := "community_" + member_ids[0]
-		var record: Dictionary = communities.get(community_id, {})
-		if record.is_empty():
-			record = _create_community_record(community_id, member_ids)
-		record["member_ids"] = Array(member_ids)
-		record["last_updated_unix"] = int(Time.get_unix_time_from_system())
-		record["collective_goals"] = _collect_canonical_community_goals(record, cluster, community_id)
-		_update_collective_goals(record, member_ids)
-		var coordinator: RefCounted = coordinators.get(community_id) as RefCounted
-		if coordinator == null:
-			coordinator = CommunityCoordinatorScript.new() as RefCounted
-			coordinator.call("configure", world, community_id)
-		coordinator.call("update", Array(member_ids))
-		record["society_state"] = coordinator.call("get_state")
-		next_coordinators[community_id] = coordinator
-		next_communities[community_id] = record
-		for member in cluster:
-			var member_profile := member.get("character_profile") as CharacterProfile
-			if member_profile == null:
-				continue
-			member_profile.community_id = community_id
-			var attachment := float(member_profile.community_attachment.get(community_id, 0.0))
-			member_profile.community_attachment[community_id] = clampf(attachment + ATTACHMENT_GAIN_PER_UPDATE, 0.0, 100.0)
-		_persist_community_goals(community_id, member_ids, record.get("collective_goals", []))
-	communities = next_communities
-	coordinators = next_coordinators
 
+	var meeples: Array[Node3D] = []
+	var member_ids := PackedStringArray()
+	for candidate in world.get_tree().get_nodes_in_group("meeple"):
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		var member := candidate as Node3D
+		var profile := member.get("character_profile") as CharacterProfile
+		if profile == null or profile.character_id.is_empty():
+			continue
+		meeples.append(member)
+		if not member_ids.has(profile.character_id):
+			member_ids.append(profile.character_id)
+	member_ids.sort()
+
+	# Retain a previously established community ID where possible. This keeps
+	# existing saved affiliations stable while consolidating any old proximity
+	# clusters into one world community.
+	var community_id := _get_default_community_id(member_ids)
+	if community_id.is_empty():
+		return
+
+	var record: Dictionary = communities.get(community_id, {})
+	if record.is_empty():
+		record = _create_community_record(community_id, member_ids)
+
+	# Preserve canonical collective goals from any former proximity clusters.
+	var combined_goals: Array = record.get("collective_goals", []).duplicate(true)
+	for old_community_id in communities:
+		if str(old_community_id) == community_id:
+			continue
+		var old_record: Dictionary = communities[old_community_id]
+		for old_goal in old_record.get("collective_goals", []):
+			if old_goal is Dictionary:
+				combined_goals.append(old_goal.duplicate(true))
+	record["collective_goals"] = combined_goals
+
+	# Membership is global by default: distance never splits or excludes Meeples.
+	for member in meeples:
+		var profile := member.get("character_profile") as CharacterProfile
+		if profile != null:
+			profile.community_id = community_id
+
+	record["member_ids"] = Array(member_ids)
+	record["last_updated_unix"] = int(Time.get_unix_time_from_system())
+	record["collective_goals"] = _collect_canonical_community_goals(record, meeples, community_id)
+	_update_collective_goals(record, member_ids)
+
+	# Reuse an existing coordinator when consolidating old proximity groups.
+	# Reconfiguration updates its owner ID without resetting its development stage.
+	var coordinator: RefCounted = coordinators.get(community_id) as RefCounted
+	if coordinator == null:
+		var previous_ids: Array = coordinators.keys()
+		previous_ids.sort()
+		for previous_id in previous_ids:
+			coordinator = coordinators.get(previous_id) as RefCounted
+			if coordinator != null:
+				break
+	if coordinator == null:
+		coordinator = CommunityCoordinatorScript.new() as RefCounted
+	coordinator.call("configure", world, community_id)
+	coordinator.call("update", Array(member_ids))
+	record["society_state"] = coordinator.call("get_state")
+
+	for member in meeples:
+		var profile := member.get("character_profile") as CharacterProfile
+		if profile == null:
+			continue
+		var attachment := float(profile.community_attachment.get(community_id, 0.0))
+		profile.community_attachment[community_id] = clampf(attachment + ATTACHMENT_GAIN_PER_UPDATE, 0.0, 100.0)
+
+	_persist_community_goals(community_id, member_ids, record.get("collective_goals", []))
+	communities = {community_id: record}
+	coordinators = {community_id: coordinator}
+
+
+func _get_default_community_id(member_ids: PackedStringArray) -> String:
+	# Keep the canonical ID stable across movement, membership changes, and
+	# temporary population gaps. Prefer an existing record, then saved profile
+	# affiliation, and only generate an ID for a genuinely new community.
+	var existing_ids: Array = communities.keys()
+	existing_ids.sort()
+	if not existing_ids.is_empty():
+		return str(existing_ids[0])
+
+	var saved_ids := PackedStringArray()
+	if world != null and world.is_inside_tree():
+		for candidate in world.get_tree().get_nodes_in_group("meeple"):
+			if not is_instance_valid(candidate):
+				continue
+			var profile := candidate.get("character_profile") as CharacterProfile
+			if profile != null and not profile.community_id.is_empty() and not saved_ids.has(profile.community_id):
+				saved_ids.append(profile.community_id)
+	saved_ids.sort()
+	if not saved_ids.is_empty():
+		return saved_ids[0]
+
+	if member_ids.is_empty():
+		return ""
+	return DEFAULT_COMMUNITY_ID
 
 func _create_community_record(community_id: String, member_ids: PackedStringArray) -> Dictionary:
 	var now := int(Time.get_unix_time_from_system())

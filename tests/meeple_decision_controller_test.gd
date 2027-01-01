@@ -30,11 +30,45 @@ class FakeInterestController:
 		return discovered_cell_count
 
 
+
+class FakeCommunityManager:
+	extends Node
+
+	var development_goals: Array[Dictionary] = []
+	var society_state: Dictionary = {}
+
+	func get_development_goals(_profile: CharacterProfile) -> Array[Dictionary]:
+		return development_goals.duplicate(true)
+
+	func get_society_state(_profile: CharacterProfile) -> Dictionary:
+		return society_state.duplicate(true)
+
+
+class FakeProjectCraftingController:
+	extends Node
+
+	var can_pursue := true
+	var requested_recipe_id := ""
+
+	func can_pursue_recipe_for_objective(_recipe_id: String) -> bool:
+		return can_pursue
+
+	func pursue_recipe_for_objective(recipe_id: String) -> bool:
+		requested_recipe_id = recipe_id
+		return false
+
+
+class FakeShelter:
+	extends Node3D
+
+	var output_id := "lean_to"
+
 class FakeWorld:
 	extends Node3D
 
 	var interest_controller: RefCounted
 	var world_knowledge: Node
+	var community_manager: Node
 	var shelter_protection_factor := 0.0
 
 	func get_terrain_height(_x: float, _z: float) -> float:
@@ -68,6 +102,7 @@ class FakeMeeple:
 	var movement_enabled := true
 	var activities: Array[String] = []
 	var sleeping := false
+	var crafting_behavior_controller: Node
 
 	func set_movement_enabled(enabled: bool) -> void:
 		movement_enabled = enabled
@@ -190,6 +225,61 @@ func _run() -> void:
 	meeple.global_position = Vector3(next_waypoint.x, 0.0, next_waypoint.z)
 	controller.call("_update_active_objective")
 	_check(is_equal_approx(float(profile.long_term_goals[0].get("progress", 0.0)), 25.0), "newly discovered land advances the exploration goal meter", failures)
+
+
+	# Coordinator projects now supply deliberate work to the same decision loop.
+	# They outrank personal ambitions and routine needs, but not critical needs.
+	profile.community_id = "community_decision_test"
+	var community_manager := FakeCommunityManager.new()
+	world.community_manager = community_manager
+	world.add_child(community_manager)
+	var project_crafting := FakeProjectCraftingController.new()
+	meeple.crafting_behavior_controller = project_crafting
+	community_manager.development_goals = [{
+		"goal_key": "establish_fire",
+		"title": "Establish a dependable communal fire",
+		"status": "active"
+	}]
+	community_manager.society_state = {
+		"facts": {"population": 2, "lit_fire_count": 0, "shelter_count": 0}
+	}
+	var fire_project: Dictionary = controller.call("_get_best_community_development_candidate")
+	_check(str(fire_project.get("kind", "")) == "community_development_project", "active coordinator fire requirement creates a community work candidate", failures)
+	_check(str(fire_project.get("objective", {}).get("recipe_id", "")) == "primitive_campfire", "fire requirement resolves to the existing campfire recipe", failures)
+	var routine_need: Dictionary = controller.call("_need_candidate", "fatigue", 75.0, {"action": "rest"})
+	var project_competition: Array[Dictionary] = [routine_need, fire_project]
+	var project_selection: Dictionary = controller.call("select_candidate", project_competition)
+	_check(str(project_selection.get("kind", "")) == "community_development_project", "settlement work outranks routine personal needs", failures)
+	var critical_need: Dictionary = controller.call("_need_candidate", "hunger", 85.0, {"action": "eat"})
+	project_competition = [fire_project, critical_need]
+	project_selection = controller.call("select_candidate", project_competition)
+	_check(str(project_selection.get("kind", "")) == "need", "critical personal needs interrupt community work", failures)
+	controller.call("_begin_objective", fire_project)
+	_check(bool(meeple.is_pursuing_objective), "selected community project locks the Meeple into its current task", failures)
+	_check(project_crafting.requested_recipe_id == "primitive_campfire", "community project delegates execution to the existing crafting controller", failures)
+	controller.call("_clear_objective")
+
+	community_manager.development_goals = [{
+		"goal_key": "provide_shelter_for_every_member",
+		"title": "Provide shelter for every community member",
+		"status": "active"
+	}]
+	var shelter_project: Dictionary = controller.call("_get_best_community_development_candidate")
+	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "lean_to", "shelter requirement resolves to the existing lean-to recipe", failures)
+	var first_shelter := FakeShelter.new()
+	first_shelter.add_to_group("crafting_world_object")
+	root.add_child(first_shelter)
+	var second_shelter := FakeShelter.new()
+	second_shelter.add_to_group("crafting_world_object")
+	root.add_child(second_shelter)
+	shelter_project = controller.call("_get_best_community_development_candidate")
+	_check(shelter_project.is_empty(), "shelter project stops requesting construction when every member has a shelter", failures)
+	first_shelter.free()
+	second_shelter.free()
+	community_manager.development_goals.clear()
+	world.community_manager = null
+	meeple.crafting_behavior_controller = null
+	community_manager.free()
 
 	var second_berry := Node3D.new()
 	second_berry.set_meta("object_type_id", "berry")

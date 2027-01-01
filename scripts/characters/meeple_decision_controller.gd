@@ -590,8 +590,8 @@ func _begin_objective(candidate: Dictionary) -> void:
 			if project_controller == null or not bool(project_controller.call("can_pursue_recipe_for_objective", str(objective.get("recipe_id", "")))):
 				_clear_objective()
 				return
-			project_controller.call("pursue_recipe_for_objective", str(objective.get("recipe_id", "")))
 			meeple.call("_record_activity", "Preparing materials for shelter construction" if str(objective.get("goal_key", "")) == "provide_shelter_for_every_member" else "Working on community project: " + str(objective.get("goal_title", "settlement")))
+			project_controller.call("pursue_recipe_for_objective", str(objective.get("recipe_id", "")))
 		"craft_fire":
 			var result: Dictionary = meeple.call("request_crafting_job", "primitive_campfire")
 			if bool(result.get("success", false)):

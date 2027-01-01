@@ -92,9 +92,13 @@ func _reconcile_communities() -> void:
 			coordinator = coordinators.get(previous_id) as RefCounted
 			if coordinator != null:
 				break
+	var configure_coordinator := coordinator == null
 	if coordinator == null:
 		coordinator = CommunityCoordinatorScript.new() as RefCounted
-	coordinator.call("configure", world, community_id)
+	elif str(coordinator.get("community_id")) != community_id:
+		configure_coordinator = true
+	if configure_coordinator:
+		coordinator.call("configure", world, community_id)
 	coordinator.call("update", Array(member_ids))
 	record["society_state"] = coordinator.call("get_state")
 

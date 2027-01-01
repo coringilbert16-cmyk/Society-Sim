@@ -375,6 +375,20 @@ func _begin_objective(candidate: Dictionary) -> void:
 			meeple.set("wander_target", target.global_position)
 			meeple.set("wander_clock", decision_interval_seconds + 0.5)
 			meeple.call("_record_activity", "Pursuing a personal goal")
+		"pursue_community_water_search":
+			var water_waypoint := _get_exploration_waypoint({"id": "community_water_search", "progress": 0.0})
+			active_objective = {
+				"id": str(candidate.get("id", "")),
+				"action": "pursue_community_water_search",
+				"goal_key": str(objective.get("goal_key", "establish_water_source")),
+				"target_position": water_waypoint
+			}
+			meeple.set("is_pursuing_objective", true)
+			meeple.set("is_pursuing_need", false)
+			meeple.set_movement_enabled(true)
+			meeple.set("wander_target", water_waypoint)
+			meeple.set("wander_clock", decision_interval_seconds + 0.5)
+			meeple.call("_record_activity", "Searching the surroundings for usable water")
 		"pursue_community_project_recipe":
 			active_objective = objective.duplicate(true)
 			active_objective["id"] = str(candidate.get("id", ""))
@@ -401,6 +415,24 @@ func _begin_objective(candidate: Dictionary) -> void:
 
 func _update_active_objective() -> void:
 	var active_action := str(active_objective.get("action", ""))
+	if active_action == "pursue_community_water_search":
+		var water_goal_key := str(active_objective.get("goal_key", "establish_water_source"))
+		if _is_community_project_satisfied(water_goal_key):
+			_clear_objective()
+			meeple.call("resume_moving")
+			return
+		var water_destination: Vector3 = active_objective.get("target_position", meeple.global_position)
+		if _has_reached_exploration_waypoint(water_destination):
+			water_destination = _get_exploration_waypoint({
+				"id": "community_water_search",
+				"progress": float(_get_discovered_cell_count()),
+				"position": meeple.global_position.round()
+			})
+			active_objective["target_position"] = water_destination
+		meeple.set_movement_enabled(true)
+		meeple.set("wander_target", water_destination)
+		meeple.set("wander_clock", decision_interval_seconds + 0.5)
+		return
 	if active_action == "pursue_community_project_recipe":
 		var goal_key := str(active_objective.get("goal_key", ""))
 		if _is_community_project_satisfied(goal_key):
@@ -792,8 +824,6 @@ func _get_best_community_development_candidate() -> Dictionary:
 	if population <= 0:
 		return {}
 	var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
-	if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
-		return {}
 	var shelter_count := _get_community_shelter_count()
 	var lit_fire_count := int(facts.get("lit_fire_count", 0))
 	for goal in community_manager.call("get_development_goals", profile):
@@ -801,6 +831,21 @@ func _get_best_community_development_candidate() -> Dictionary:
 			continue
 		var goal_key := str(goal.get("goal_key", ""))
 		var recipe_id := ""
+		if goal_key == "establish_water_source":
+			if int(facts.get("usable_water_source_count", 0)) > 0:
+				continue
+			return {
+				"id": "community_project_" + goal_key,
+				"kind": "community_development_project",
+				"tier": 1,
+				"score": COMMUNITY_PROJECT_PRIORITY,
+				"feasible": true,
+				"objective": {
+					"action": "pursue_community_water_search",
+					"goal_key": goal_key,
+					"goal_title": str(goal.get("title", "Search for a water source"))
+				}
+			}
 		match goal_key:
 			"establish_fire":
 				if lit_fire_count > 0 or not get_tree().get_nodes_in_group("campfire").is_empty():
@@ -812,6 +857,8 @@ func _get_best_community_development_candidate() -> Dictionary:
 				recipe_id = "lean_to"
 			_:
 				continue
+		if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
+			continue
 		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
 			continue
 		return {

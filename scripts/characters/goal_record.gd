@@ -71,3 +71,4 @@ static func _normalize_status(status: String) -> String:
 	if normalized in ["potential", "pending", "active", "suspended", "paused", "completed", "abandoned"]:
 		return normalized
 	return "active"
+

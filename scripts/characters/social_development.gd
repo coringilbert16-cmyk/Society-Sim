@@ -51,3 +51,4 @@ static func _relationship_stage(familiarity: float, affinity: float) -> String:
 	if familiarity >= 20.0:
 		return "acquaintance"
 	return "stranger"
+

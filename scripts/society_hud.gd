@@ -184,9 +184,14 @@ func _select_tab(tab_id: String) -> void:
 	_update_popup()
 
 
-func _toggle_popup() -> void:
+func close_popup() -> void:
 	is_open = false
-	popup.visible = false
+	if popup != null:
+		popup.visible = false
+
+
+func _toggle_popup() -> void:
+	close_popup()
 
 
 func _update_popup() -> void:

@@ -36,6 +36,7 @@ var interest_decay_clock := INTEREST_DECAY_INTERVAL_SECONDS
 var goal_refresh_clock := 0.0
 var active_objective: Dictionary = {}
 var failed_food_targets: Dictionary = {}
+var last_water_scan_signature := ""
 var resting := false
 
 
@@ -225,6 +226,13 @@ func _refresh_known_water_sources() -> void:
 	var owner_footprint: Dictionary = all_footprints.get(profile.character_id, {})
 	if owner_footprint.is_empty():
 		return
+	var all_signatures: Dictionary = interest.get("last_meeple_signatures")
+	var owner_signature := str(all_signatures.get(profile.character_id, ""))
+	if owner_signature.is_empty():
+		owner_signature = str(owner_footprint.hash())
+	if owner_signature == last_water_scan_signature:
+		return
+	last_water_scan_signature = owner_signature
 	var record: Dictionary = profile.knowledge.get("water_source", {
 		"object_type_id": "water_source",
 		"known_name": "Water",

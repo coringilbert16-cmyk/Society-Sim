@@ -33,6 +33,9 @@ var decision_interval_seconds := 1.5
 var last_plan: Dictionary = {}
 var last_failure := ""
 var pursuing_material := false
+var community_project_goal_key := ""
+var community_project_title := ""
+var last_project_activity := ""
 var intentionally_idle := false
 var failed_source_attempts: Dictionary = {}
 
@@ -50,6 +53,48 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 		MIN_DECISION_INTERVAL_SECONDS, MAX_DECISION_INTERVAL_SECONDS
 	)
 	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
+
+
+func set_community_project_context(goal_key: String, goal_title: String) -> void:
+	community_project_goal_key = goal_key
+	community_project_title = goal_title
+	last_project_activity = ""
+
+
+func clear_community_project_context() -> void:
+	community_project_goal_key = ""
+	community_project_title = ""
+	last_project_activity = ""
+
+
+func get_recipe_work_status(recipe_id: String) -> Dictionary:
+	if world == null or profile == null:
+		return {"stage": "blocked", "blocker": "Crafting services are unavailable."}
+	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
+	if registry == null:
+		return {"stage": "blocked", "blocker": "Crafting recipes are unavailable."}
+	var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
+	if recipe == null:
+		return {"stage": "blocked", "blocker": "Missing recipe: " + recipe_id.replace("_", " ")}
+	if not _knows_recipe(recipe):
+		return {"stage": "blocked", "blocker": "Recipe knowledge is missing: " + recipe.display_name}
+	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	var action := str(plan.get("action", "wait"))
+	if action == "gather":
+		var material_id := str(plan.get("material_id", ""))
+		if has_material_source(material_id):
+			return {"stage": "gathering", "material_id": material_id, "detail": "Gather " + material_id.replace("_", " ")}
+		return {"stage": "blocked", "blocker": "No available source for " + material_id.replace("_", " ")}
+	if action == "craft":
+		return {"stage": "ready_to_craft", "recipe_id": str(plan.get("recipe_id", recipe_id)), "detail": "Materials ready for " + str(plan.get("recipe_id", recipe_id)).replace("_", " ")}
+	if action == "complete":
+		return {"stage": "complete", "detail": "Required item already available"}
+	var reason := str(plan.get("reason", "unavailable"))
+	if reason == "no_recipe_for_required_tool":
+		return {"stage": "blocked", "blocker": "Missing required tool: " + str(plan.get("tool_id", "tool")).replace("_", " ")}
+	if reason == "recipe_missing":
+		return {"stage": "blocked", "blocker": "Missing prerequisite recipe: " + str(plan.get("recipe_id", "unknown")).replace("_", " ")}
+	return {"stage": "blocked", "blocker": "Cannot currently prepare " + recipe.display_name}
 
 
 func update(delta: float) -> void:
@@ -223,6 +268,7 @@ func pursue_recipe_for_objective(recipe_id: String) -> bool:
 	if _try_join_cooperative_job(recipe_id):
 		return false
 	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	last_plan = plan.duplicate(true)
 	match str(plan.get("action", "wait")):
 		"complete":
 			return true
@@ -274,7 +320,7 @@ func _try_join_cooperative_job(recipe_id: String) -> bool:
 			continue
 		meeple.set("active_crafting_job_id", job.job_id)
 		meeple.call("stop_moving")
-		meeple.call("_record_activity", "Joined cooperative " + recipe_id.replace("_", " "))
+		meeple.call("_record_activity", "Joined shelter construction" if community_project_goal_key == "provide_shelter_for_every_member" and recipe_id == "lean_to" else "Joined cooperative " + recipe_id.replace("_", " "))
 		return true
 	return false
 
@@ -364,7 +410,10 @@ func _start_crafting(recipe_id: String) -> void:
 		meeple.call("stop_moving")
 		var recipe: CraftingRecipe = (world.get("crafting_recipe_registry") as RefCounted).call("get_recipe", recipe_id) as CraftingRecipe
 		var label := recipe.display_name if recipe != null else recipe_id.replace("_", " ")
-		meeple.call("_record_activity", "Crafting " + label)
+		if community_project_goal_key == "provide_shelter_for_every_member":
+			_record_project_activity("Constructing a lean-to shelter" if recipe_id == "lean_to" else "Crafting " + label + " for shelter construction")
+		else:
+			meeple.call("_record_activity", "Crafting " + label)
 
 
 func _pursue_material(material_id: String) -> void:
@@ -378,6 +427,8 @@ func _pursue_material(material_id: String) -> void:
 	var distance := meeple.global_position.distance_to(target.global_position)
 	if distance > INTERACTION_DISTANCE_METRES:
 		pursuing_material = true
+		if community_project_goal_key == "provide_shelter_for_every_member":
+			_record_project_activity("Gathering " + material_id.replace("_", " ") + " for shelter construction")
 		meeple.set_movement_enabled(true)
 		meeple.set("wander_target", target.global_position)
 		meeple.set("wander_clock", decision_interval_seconds + 0.5)
@@ -399,14 +450,22 @@ func _pursue_material(material_id: String) -> void:
 		if success:
 			meeple.call("refresh_held_item")
 			meeple.call("play_action_animation", "gather")
-			meeple.call("_record_activity", "Gathered %d %s" % [gathered, material_id.replace("_", " ")])
+			var gathered_activity := "Collected %d %s for shelter construction" % [gathered, material_id.replace("_", " ")] if community_project_goal_key == "provide_shelter_for_every_member" else "Gathered %d %s" % [gathered, material_id.replace("_", " ")]
+			if community_project_goal_key == "provide_shelter_for_every_member":
+				_record_project_activity(gathered_activity)
+			else:
+				meeple.call("_record_activity", gathered_activity)
 	else:
 		knowledge.call("observe_object", profile, target)
 		var strength := float(meeple.call("_get_physical_strength")) if meeple.has_method("_get_physical_strength") else 1.0
 		success = bool(knowledge.call("attempt_break", profile, target, strength))
 		if success:
 			meeple.call("play_action_animation", "break")
-			meeple.call("_record_activity", "Gathered raw materials from the environment")
+			var gathered_activity := "Collected " + material_id.replace("_", " ") + " for shelter construction" if community_project_goal_key == "provide_shelter_for_every_member" else "Gathered raw materials from the environment"
+			if community_project_goal_key == "provide_shelter_for_every_member":
+				_record_project_activity(gathered_activity)
+			else:
+				meeple.call("_record_activity", gathered_activity)
 	if success:
 		var activity := "Gathered " + material_id.replace("_", " ")
 		var interest_tags: Array[String] = ["gathering"]
@@ -419,6 +478,13 @@ func _pursue_material(material_id: String) -> void:
 			"material_id": material_id
 		}
 	meeple.call("resume_moving")
+
+
+func _record_project_activity(activity: String) -> void:
+	if meeple == null or activity.is_empty() or last_project_activity == activity:
+		return
+	last_project_activity = activity
+	meeple.call("_record_activity", activity)
 
 
 func _source_attempt_key(source: Node3D, material_id: String) -> String:

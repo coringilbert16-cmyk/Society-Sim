@@ -849,18 +849,16 @@ func _get_community_shelter_count() -> int:
 func _is_community_project_satisfied(goal_key: String) -> bool:
 	if goal_key == "establish_fire":
 		return _find_nearest_lit_fire() != null
+	var community_manager: Node = world.get("community_manager") as Node if world != null else null
+	if community_manager == null:
+		return false
 	if goal_key == "provide_shelter_for_every_member":
-		var community_manager: Node = world.get("community_manager") as Node if world != null else null
-		if community_manager == null:
-			return false
 		var society_state: Dictionary = community_manager.call("get_society_state", profile)
 		var population := int(society_state.get("facts", {}).get("population", 0))
 		return population > 0 and _get_community_shelter_count() >= population
-	var community_manager: Node = world.get("community_manager") as Node if world != null else null
-	if community_manager != null:
-		for goal in community_manager.call("get_development_goals", profile):
-			if str(goal.get("goal_key", "")) == goal_key:
-				return str(goal.get("status", "")) == "completed"
+	for goal in community_manager.call("get_development_goals", profile):
+		if str(goal.get("goal_key", "")) == goal_key:
+			return str(goal.get("status", "")) == "completed"
 	return false
 
 

@@ -87,7 +87,7 @@ func _rebuild_one_dirty_chunk() -> void:
 		var water: Dictionary = generator.call("sample_water", cell, terrain_height)
 		if water.is_empty():
 			continue
-		var radius := GRID.HEX_RADIUS_METRES * 0.985
+		var radius := GRID.HEX_RADIUS_METRES - 0.002
 		var base := vertices.size()
 		var y := float(water["surface_y"])
 		vertices.append(Vector3(center.x, y, center.y))

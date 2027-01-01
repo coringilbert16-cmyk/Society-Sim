@@ -68,6 +68,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/community_goal_ownership_test.gd
       - name: Run Community Coordinator foundation tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/community_coordinator_foundation_test.gd
+      - name: Run Community Coordinator HUD tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/community_coordinator_hud_test.gd
       - name: Run world object tag catalog tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_object_tag_catalog_test.gd
       - name: Run Meeple language tests

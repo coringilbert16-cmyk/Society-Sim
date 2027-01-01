@@ -73,8 +73,11 @@ func _get_shelter_work_status(members: Array[Node3D], shelter_count: int) -> Dic
 			var stage := "Preparing"
 			var detail := "Preparing materials for a lean-to"
 			var job_id := str(member.get("active_crafting_job_id"))
-			var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
-			var job: CraftingJob = manager.call("get_job", job_id) as CraftingJob if manager != null and not job_id.is_empty() else null
+			var job: CraftingJob = null
+			if not job_id.is_empty():
+				var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+				if manager != null:
+					job = manager.call("get_job", job_id) as CraftingJob
 			if job != null:
 				if job.recipe_id == "lean_to":
 					stage = "Constructing"

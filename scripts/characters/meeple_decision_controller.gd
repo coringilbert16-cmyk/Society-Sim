@@ -300,7 +300,7 @@ func _begin_water_drink_objective(water_target: Dictionary) -> void:
 		"action": "drink",
 		"cell": water_target.get("cell", Vector2i.ZERO),
 		"source_id": str(water_target.get("source_id", "")),
-		"target_position": water_target.get("position", meeple.global_position)
+		"target_position": water_target.get("position", water_target.get("target_position", meeple.global_position))
 	}
 	meeple.set("is_pursuing_need", true)
 	meeple.set("is_pursuing_objective", false)

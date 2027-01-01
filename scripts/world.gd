@@ -14,6 +14,7 @@ const WorldEnvironmentFactoryScript = preload("res://scripts/world_environment_f
 const WorldClockScript = preload("res://scripts/world_clock.gd")
 const EnvironmentTemperatureScript = preload("res://scripts/environment_temperature.gd")
 const WorldClockHudScript = preload("res://scripts/world_clock_hud.gd")
+const SocietyHudScript = preload("res://scripts/society_hud.gd")
 const WorldEnvironmentLifecycleScript = preload("res://scripts/world_environment_lifecycle.gd")
 const WorldEnvironmentDataCacheScript = preload("res://scripts/world_environment_data_cache.gd")
 const WorldGenerationScript = preload("res://scripts/world_generation.gd")
@@ -617,6 +618,11 @@ func _setup_camera() -> void:
 		0.0
 	)
 	world_camera = camera_controller.call("get_camera") as Camera3D
+	var society_hud := Node.new()
+	society_hud.set_script(SocietyHudScript)
+	society_hud.name = "SocietyHud"
+	society_hud.call("configure", self)
+	add_child(society_hud)
 	var selection_controller := Node.new()
 	selection_controller.set_script(load("res://scripts/meeple_selection_controller.gd"))
 	selection_controller.name = "MeepleSelectionController"

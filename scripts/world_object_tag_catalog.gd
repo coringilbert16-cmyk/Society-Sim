@@ -94,3 +94,4 @@ static func get_resources(object: Node) -> Array:
 	if not tags is Dictionary:
 		return []
 	return (tags.get("resources", []) as Array).duplicate()
+

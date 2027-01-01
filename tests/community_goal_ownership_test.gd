@@ -92,3 +92,4 @@ func _run() -> void:
 func _check(condition: bool, description: String, failures: Array[String]) -> void:
 	if not condition:
 		failures.append(description)
+

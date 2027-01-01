@@ -351,3 +351,4 @@ func _persist_community_goals(community_id: String, member_ids: PackedStringArra
 	for goal in goals:
 		if goal is Dictionary:
 			custodian_profile.upsert_unified_goal(goal)
+

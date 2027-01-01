@@ -87,3 +87,4 @@ func get_goals() -> Array[Dictionary]:
 	for goal in latest_state.get("goals", []):
 		result.append((goal as Dictionary).duplicate(true))
 	return result
+

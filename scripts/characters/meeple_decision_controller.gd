@@ -130,7 +130,7 @@ func generate_candidates() -> Array[Dictionary]:
 					"action": "drink",
 					"cell": water_target.get("cell", Vector2i.ZERO),
 					"source_id": str(water_target.get("source_id", "")),
-					"target_position": water_target.get("position", meeple.global_position)
+					"target_position": water_target.get("position", water_target.get("target_position", meeple.global_position))
 				}
 			))
 	# Coordinator projects outrank personal ambitions, while urgent needs interrupt.

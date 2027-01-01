@@ -80,6 +80,8 @@ jobs:
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/motivation_evaluator_test.gd
       - name: Run Meeple decision controller tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/meeple_decision_controller_test.gd
+      - name: Run environmental water interaction tests
+        run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/world_water_interaction_test.gd
       - name: Run continuous fatigue system tests
         run: timeout --signal=TERM --kill-after=5s 60s godot --headless --path . --script res://tests/fatigue_system_test.gd
       - name: Run world clock and temperature tests

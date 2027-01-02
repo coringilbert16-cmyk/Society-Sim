@@ -20,6 +20,14 @@ class FakeTemperatureWorld:
 		return shelter_factor
 
 
+class ProcessCounter:
+	extends Node
+	var process_count := 0
+
+	func _process(_delta: float) -> void:
+		process_count += 1
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -47,10 +55,13 @@ func _run() -> void:
 	_check(bool(clock.call("set_speed", 3.0)) and is_equal_approx(Engine.time_scale, 3.0), "3x speed changes the engine-wide simulation time scale", failures)
 	_check(not bool(clock.call("set_speed", 4.0)), "unsupported simulation speeds are rejected", failures)
 	clock.set("elapsed_simulated_seconds", 0.0)
+	var paused_counter := ProcessCounter.new()
+	root.add_child(paused_counter)
 	clock.call("set_paused", true)
 	_check(bool(clock.call("get_is_paused")) and paused, "pausing pauses the SceneTree", failures)
 	_check(is_equal_approx(Engine.time_scale, 3.0), "pausing preserves the selected engine time scale", failures)
-	clock.call("_process", 30.0)
+	await process_frame
+	_check(paused_counter.process_count == 0, "simulation nodes stop processing while paused", failures)
 	_check(is_zero_approx(float(clock.get("elapsed_simulated_seconds"))), "world time does not advance while paused", failures)
 	clock.call("set_speed", 2.0)
 	_check(paused and is_equal_approx(Engine.time_scale, 2.0), "changing speed while paused keeps the tree paused and updates the selected speed", failures)
@@ -66,6 +77,8 @@ func _run() -> void:
 	hud.call("_toggle_pause")
 	_check(not paused and not bool(clock.call("get_is_paused")), "Resume control unpauses the SceneTree", failures)
 	_check(is_equal_approx(Engine.time_scale, 2.0), "resuming restores the selected simulation speed", failures)
+	await process_frame
+	_check(paused_counter.process_count > 0, "simulation nodes resume processing after unpausing", failures)
 	hud.call("_select_speed", 1.0)
 	_check(is_equal_approx(Engine.time_scale, 1.0), "speed controls remain functional after resuming", failures)
 

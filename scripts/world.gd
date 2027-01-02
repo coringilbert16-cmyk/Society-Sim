@@ -71,7 +71,6 @@ var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var environment_lifecycle: RefCounted
 var cached_water_source_discovery_count := -1
 var cached_usable_water_sources: Array[String] = []
-var water_processed_discovery_cells: Dictionary = {}
 var water_component_parent: Dictionary = {}
 var water_component_size: Dictionary = {}
 var water_component_min_cell_id: Dictionary = {}
@@ -384,7 +383,6 @@ func get_usable_water_sources() -> Array[String]:
 	var water_renderer := terrain_renderer.get("water_renderer") as Node
 	if water_renderer == null:
 		return result
-	var discovered: Dictionary = water_renderer.get("discovered_cells")
 	var discovery_order: Array = water_renderer.get("discovery_order")
 	if cached_water_source_discovery_count == discovery_order.size():
 		return cached_usable_water_sources.duplicate()
@@ -393,7 +391,6 @@ func get_usable_water_sources() -> Array[String]:
 	# union them with already-known adjacent wet cells instead of rebuilding
 	# every connected water body from scratch on every discovery update.
 	if discovery_order.size() < cached_water_source_discovery_count:
-		water_processed_discovery_cells.clear()
 		water_component_parent.clear()
 		water_component_size.clear()
 		water_component_min_cell_id.clear()
@@ -402,7 +399,6 @@ func get_usable_water_sources() -> Array[String]:
 	for index in range(cached_water_source_discovery_count, discovery_order.size()):
 		var cell: Vector2i = discovery_order[index]
 		var cell_id := WorldHexGridScript.cell_id(cell)
-		water_processed_discovery_cells[cell_id] = true
 		if sample_water_at_cell(cell).is_empty():
 			continue
 		water_component_parent[cell_id] = cell_id

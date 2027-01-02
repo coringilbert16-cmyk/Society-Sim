@@ -239,6 +239,38 @@ func _run() -> void:
 	var shared_tool_plan: Dictionary = controller.call("_resolve_recipe", "stone_knife", 1, shared_tool_pool, 0)
 	_check(shared_tool_plan.get("action", "") == "craft" and shared_tool_plan.get("recipe_id", "") == "stone_knife", "planner uses only its individual inventory for tool checks", failures)
 
+	# A requested quantity larger than the current stack must remain craftable.
+	var multiple_rope_inventory := {"rope": 1, "plant_fiber": 5}
+	var second_rope_plan: Dictionary = controller.call("_resolve_recipe", "rope", 2, multiple_rope_inventory, 0)
+	_check(
+		second_rope_plan.get("action", "") == "craft" and second_rope_plan.get("recipe_id", "") == "rope",
+		"recipe dependency resolver continues crafting until the requested inventory quantity is met",
+		failures
+	)
+	multiple_rope_inventory["rope"] = 2
+	var satisfied_rope_plan: Dictionary = controller.call("_resolve_recipe", "rope", 2, multiple_rope_inventory, 0)
+	_check(satisfied_rope_plan.get("action", "") == "complete", "quantity-aware inventory goal completes only after the requested stack size is reached", failures)
+
+	var lean_to_recipe: CraftingRecipe = world.crafting_recipe_registry.call("get_recipe", "lean_to") as CraftingRecipe
+	var first_lean_to := Node3D.new()
+	first_lean_to.set_meta("crafting_output_id", "lean_to")
+	first_lean_to.add_to_group("crafting_world_object")
+	world.add_child(first_lean_to)
+	_check(
+		not controller.call("_output_already_exists", lean_to_recipe, {}, 2),
+		"one existing world structure does not satisfy a multi-structure target",
+		failures
+	)
+	var second_lean_to := Node3D.new()
+	second_lean_to.set_meta("crafting_output_id", "lean_to")
+	second_lean_to.add_to_group("crafting_world_object")
+	world.add_child(second_lean_to)
+	_check(
+		controller.call("_output_already_exists", lean_to_recipe, {}, 2),
+		"world structure target completes when the requested number exists",
+		failures
+	)
+
 	world.queue_free()
 	await process_frame
 	if failures.is_empty():

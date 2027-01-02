@@ -11,6 +11,14 @@ func _initialize() -> void:
 	_check(is_equal_approx(GRID.HEX_WIDTH_METRES, 1.0 / 3.0), "hex width is one-third metre")
 	_check(is_equal_approx(GRID.HEX_Z_STEP_METRES, 1.0 / 3.0), "axial Z step is one-third metre")
 	_check(is_equal_approx(GRID.HEX_X_STEP_METRES, 1.0 / (2.0 * sqrt(3.0))), "flat-top X step preserves canonical mapping")
+	var discovered_chunk_keys := RENDERER._get_discovered_chunk_keys({
+		Vector2i.ZERO: true,
+		Vector2i(120, -85): true,
+		Vector2i(-240, 310): true
+	})
+	_check(discovered_chunk_keys.size() == 3, "renderer retains every discovered chunk regardless of camera distance")
+	_check(discovered_chunk_keys.has(Vector2i(120, -85)) and discovered_chunk_keys.has(Vector2i(-240, 310)), "distant discovered chunks remain in the render workload")
+	_check(discovered_chunk_keys[0] == Vector2i(-240, 310), "discovered chunk keys are sorted deterministically")
 	var cell := Vector2i(-13, 27)
 	var center: Vector2 = GRID.cell_center(cell)
 	_check(GRID.world_to_hex(Vector3(center.x, 0.0, center.y)) == cell, "signed cell centers round-trip")

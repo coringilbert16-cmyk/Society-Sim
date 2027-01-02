@@ -224,8 +224,8 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inve
 		recipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
 	if recipe == null:
 		return {"action": "wait", "reason": "recipe_missing", "recipe_id": recipe_id}
-	if recipe.output != null and recipe.output.output_type == "inventory_item":
-		if int(individual_inventory.get(recipe.output.output_id, 0)) >= requested_quantity:
+	if recipe.output != null:
+		if _output_already_exists(recipe, individual_inventory, requested_quantity):
 			return {"action": "complete", "recipe_id": recipe_id}
 
 	for requirement in recipe.requirements:
@@ -274,20 +274,20 @@ func pursue_material_for_objective(material_id: String) -> void:
 	_pursue_material(material_id)
 
 
-func recipe_output_available(recipe_id: String) -> bool:
+func recipe_output_available(recipe_id: String, requested_quantity: int = 1) -> bool:
 	var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
 	if registry == null:
 		return false
 	var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
-	return recipe != null and _output_already_exists(recipe, _get_individual_inventory())
+	return recipe != null and _output_already_exists(recipe, _get_individual_inventory(), requested_quantity)
 
 
-func can_pursue_recipe_for_objective(recipe_id: String) -> bool:
+func can_pursue_recipe_for_objective(recipe_id: String, requested_quantity: int = 1) -> bool:
 	if recipe_id.is_empty() or _is_busy():
 		return false
 	if _has_joinable_cooperative_job(recipe_id):
 		return true
-	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	var plan := _resolve_recipe(recipe_id, maxi(1, requested_quantity), _get_individual_inventory(), 0)
 	var action := str(plan.get("action", "wait"))
 	if action in ["craft", "complete"]:
 		return true
@@ -296,12 +296,12 @@ func can_pursue_recipe_for_objective(recipe_id: String) -> bool:
 	return false
 
 
-func pursue_recipe_for_objective(recipe_id: String) -> bool:
+func pursue_recipe_for_objective(recipe_id: String, requested_quantity: int = 1) -> bool:
 	if recipe_id.is_empty() or _is_busy():
 		return false
 	if _try_join_cooperative_job(recipe_id):
 		return false
-	var plan := _resolve_recipe(recipe_id, 1, _get_individual_inventory(), 0)
+	var plan := _resolve_recipe(recipe_id, maxi(1, requested_quantity), _get_individual_inventory(), 0)
 	last_plan = plan.duplicate(true)
 	match str(plan.get("action", "wait")):
 		"complete":
@@ -385,17 +385,32 @@ func _get_individual_inventory() -> Dictionary:
 			available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))
 	return available
 
-func _output_already_exists(recipe: CraftingRecipe, individual_inventory: Dictionary) -> bool:
+func _output_already_exists(
+	recipe: CraftingRecipe,
+	individual_inventory: Dictionary,
+	requested_quantity: int = 1
+) -> bool:
 	if recipe.output == null:
 		return false
+	var target_quantity := maxi(1, requested_quantity)
 	if recipe.output.output_type == "inventory_item":
-		return int(individual_inventory.get(recipe.output.output_id, 0)) >= recipe.output.quantity
+		return int(individual_inventory.get(recipe.output.output_id, 0)) >= target_quantity
 	if recipe.output.output_type == "world_object":
-		if recipe.output.output_id == "campfire" and not get_tree().get_nodes_in_group("campfire").is_empty():
-			return true
-		for candidate in get_tree().get_nodes_in_group("crafting_world_object"):
-			if is_instance_valid(candidate) and str(candidate.get_meta("crafting_output_id", "")) == recipe.output.output_id:
-				return true
+		var existing_count := 0
+		if recipe.output.output_id == "campfire":
+			for candidate in get_tree().get_nodes_in_group("campfire"):
+				if is_instance_valid(candidate) and not candidate.is_queued_for_deletion():
+					existing_count += 1
+		else:
+			for candidate in get_tree().get_nodes_in_group("crafting_world_object"):
+				if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+					continue
+				var output_id := str(candidate.get("output_id"))
+				if output_id.is_empty():
+					output_id = str(candidate.get_meta("crafting_output_id", ""))
+				if output_id == recipe.output.output_id:
+					existing_count += 1
+		return existing_count >= target_quantity
 	return false
 
 

@@ -12,8 +12,6 @@ const FOOD_SEEK_THRESHOLD := 30.0
 const FOOD_INTERACTION_DISTANCE := 1.5
 const WATER_SEEK_THRESHOLD := 30.0
 const WATER_INTERACTION_DISTANCE := 0.55
-const REST_START_THRESHOLD := CharacterState.FATIGUE_REST_START_THRESHOLD
-const REST_FINISH_THRESHOLD := CharacterState.FATIGUE_REST_FINISH_THRESHOLD
 const WARMTH_SEEK_COLD_STRESS_THRESHOLD := 10.0
 const WARMTH_SEEK_EXPOSURE_THRESHOLD := 25.0
 const FIRE_INTERACTION_DISTANCE := 4.5
@@ -102,7 +100,10 @@ func generate_candidates() -> Array[Dictionary]:
 		candidates.append(_need_candidate(
 			"sleep", maxf(80.0, state.fatigue), {"action": "sleep"}
 		))
-	elif state.fatigue >= REST_START_THRESHOLD:
+	# Rest remains an ordinary candidate at every nonzero fatigue level.
+	# Its score falls with fatigue, allowing more valuable objectives to win
+	# without a fixed start threshold or a hard stop threshold.
+	elif state.fatigue > 0.01:
 		candidates.append(_need_candidate(
 			"rest", state.fatigue, {"action": "rest"}
 		))
@@ -918,17 +919,18 @@ func _update_active_objective() -> void:
 
 
 func _update_rest(_delta: float) -> void:
-	# Rest cannot finish below the sleep-deprivation fatigue floor. Escalate
-	# directly to sleep once the biological sleep deadline or critical fatigue
-	# threshold is reached, rather than leaving the Meeple lying down forever.
+	# Sleep remains a distinct recovery state for biological sleep debt or
+	# critical fatigue. Ordinary rest is not locked: compare its current need
+	# priority with all other feasible objectives each update.
 	if state.waking_hours_since_sleep >= 16.0 or state.fatigue >= CRITICAL_NEED_THRESHOLD:
 		resting = false
 		active_objective = {"id": "need_sleep", "action": "sleep"}
 		meeple.set("is_pursuing_need", true)
 		meeple.call("start_sleeping")
 		return
-	# CharacterState.advance_fatigue is the single source of recovery.
-	if state.fatigue > REST_FINISH_THRESHOLD:
+	var selected := select_candidate(generate_candidates())
+	var selected_action := str(selected.get("objective", {}).get("action", ""))
+	if selected_action == "rest":
 		return
 	resting = false
 	_clear_objective()

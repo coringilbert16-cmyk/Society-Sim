@@ -1166,6 +1166,22 @@ func _print_performance_diagnostics() -> void:
 		int(terrain.get("loaded_chunks", 0)),
 		int(terrain.get("active_chunk_cell_count", 0))
 	])
+	print("TERRAIN queue_wait_ms=%.2f (max %.2f) chunks_per_second=%.2f pending=%d (max %d) builder_ms=[height %.2f, geometry %.2f, mesh_create %.2f, upload %.2f, total %.2f] wildlife_ms=[last %.2f, max %.2f, avg %.2f] environment_gate_ms=%s" % [
+		float(terrain.get("last_chunk_queue_wait_ms", 0.0)),
+		float(terrain.get("max_chunk_queue_wait_ms", 0.0)),
+		float(terrain.get("chunks_completed_per_second", 0.0)),
+		int(terrain.get("pending_chunks", 0)),
+		int(terrain.get("max_pending_chunks", 0)),
+		float(terrain.get("builder_height_sampling_ms", 0.0)),
+		float(terrain.get("builder_geometry_buffer_ms", 0.0)),
+		float(terrain.get("builder_mesh_creation_ms", 0.0)),
+		float(terrain.get("builder_mesh_upload_ms", 0.0)),
+		float(terrain.get("builder_total_build_ms", 0.0)),
+		float(terrain.get("wildlife_illumination_last_ms", 0.0)),
+		float(terrain.get("wildlife_illumination_max_ms", 0.0)),
+		float(terrain.get("wildlife_illumination_average_ms", 0.0)),
+		_format_performance_metric(timings, "terrain_environment_visibility_gate")
+	])
 
 
 func _format_performance_metric(timings: Dictionary, metric_name: String) -> String:

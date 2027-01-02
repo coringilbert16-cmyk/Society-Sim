@@ -71,6 +71,7 @@ var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var environment_lifecycle: RefCounted
 var cached_water_source_discovery_count := -1
 var cached_usable_water_sources: Array[String] = []
+var water_processed_discovery_cells: Dictionary = {}
 var water_component_parent: Dictionary = {}
 var water_component_size: Dictionary = {}
 var water_component_min_cell_id: Dictionary = {}
@@ -391,6 +392,7 @@ func get_usable_water_sources() -> Array[String]:
 	# union them with already-known adjacent wet cells instead of rebuilding
 	# every connected water body from scratch on every discovery update.
 	if discovered.size() < cached_water_source_discovery_count:
+		water_processed_discovery_cells.clear()
 		water_component_parent.clear()
 		water_component_size.clear()
 		water_component_min_cell_id.clear()
@@ -399,8 +401,9 @@ func get_usable_water_sources() -> Array[String]:
 	for cell_variant in discovered.values():
 		var cell: Vector2i = cell_variant
 		var cell_id := WorldHexGridScript.cell_id(cell)
-		if water_component_parent.has(cell_id):
+		if water_processed_discovery_cells.has(cell_id):
 			continue
+		water_processed_discovery_cells[cell_id] = true
 		if sample_water_at_cell(cell).is_empty():
 			continue
 		water_component_parent[cell_id] = cell_id
@@ -445,7 +448,9 @@ func _union_water_components(first_id: String, second_id: String) -> void:
 		second_root = swap_root
 	water_component_parent[second_root] = first_root
 	water_component_size[first_root] = int(water_component_size.get(first_root, 1)) + int(water_component_size.get(second_root, 1))
-	water_component_min_cell_id[first_root] = min(str(water_component_min_cell_id.get(first_root, first_root)), str(water_component_min_cell_id.get(second_root, second_root)))
+	var first_min_id := str(water_component_min_cell_id.get(first_root, first_root))
+	var second_min_id := str(water_component_min_cell_id.get(second_root, second_root))
+	water_component_min_cell_id[first_root] = first_min_id if first_min_id < second_min_id else second_min_id
 	water_component_accessible[first_root] = bool(water_component_accessible.get(first_root, false)) or bool(water_component_accessible.get(second_root, false))
 	water_component_size.erase(second_root)
 	water_component_min_cell_id.erase(second_root)

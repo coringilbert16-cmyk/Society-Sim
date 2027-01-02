@@ -377,6 +377,9 @@ func _get_profile_id(profile: CharacterProfile) -> String:
 
 func _get_unreserved_inventory(profile: CharacterProfile) -> Dictionary:
 	var available: Dictionary = profile.inventory.duplicate(true)
+	# Deployed sleeping pads are world props, not carried ingredients.
+	if profile.is_item_equipped("sleeping_pad"):
+		available["sleeping_pad"] = 0
 	var reserved: Dictionary = _reservations_by_profile.get(_get_profile_id(profile), {})
 	for material_id in reserved:
 		available[material_id] = maxi(0, int(available.get(material_id, 0)) - int(reserved[material_id]))

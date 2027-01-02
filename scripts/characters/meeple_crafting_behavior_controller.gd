@@ -55,13 +55,37 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
 
 
+func prepare_sleeping_pad_for_shelter() -> bool:
+	if profile == null:
+		return false
+	if not profile.is_item_equipped("sleeping_pad"):
+		return true
+	var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+	return handheld != null and handheld.has_method("pick_up_sleeping_pad") and bool(handheld.call("pick_up_sleeping_pad"))
+
+
 func set_community_project_context(goal_key: String, goal_title: String) -> void:
 	community_project_goal_key = goal_key
 	community_project_title = goal_title
 	last_project_activity = ""
+	if goal_key == "provide_shelter_for_every_member" and profile != null:
+		profile.reserve_inventory_item("sleeping_pad", 1, "community_shelter")
+		# A placed portable pad must be picked up before it can become a
+		# consumed construction component. Candidate generation verifies it
+		# is not currently claimed by another Meeple.
+		var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+		if profile.is_item_equipped("sleeping_pad") and handheld != null and handheld.has_method("pick_up_sleeping_pad"):
+			handheld.call("pick_up_sleeping_pad")
+		if handheld != null and handheld.has_method("sync_inventory"):
+			handheld.call("sync_inventory", true)
 
 
 func clear_community_project_context() -> void:
+	if community_project_goal_key == "provide_shelter_for_every_member" and profile != null:
+		profile.release_inventory_item("sleeping_pad", "community_shelter")
+		var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+		if handheld != null and handheld.has_method("sync_inventory"):
+			handheld.call("sync_inventory", true)
 	community_project_goal_key = ""
 	community_project_title = ""
 	last_project_activity = ""
@@ -82,11 +106,21 @@ func get_recipe_work_status(recipe_id: String) -> Dictionary:
 	var action := str(plan.get("action", "wait"))
 	if action == "gather":
 		var material_id := str(plan.get("material_id", ""))
+		var material_name := material_id.replace("_", " ")
+		var target_recipe_id := str(plan.get("for_recipe_id", recipe_id))
+		var detail := "Gather " + material_name
+		if recipe_id == "lean_to" and target_recipe_id == "sleeping_pad":
+			detail = "Gather " + material_name + " to craft the required Sleeping Pad"
 		if has_material_source(material_id):
-			return {"stage": "gathering", "material_id": material_id, "detail": "Gather " + material_id.replace("_", " ")}
-		return {"stage": "blocked", "blocker": "No available source for " + material_id.replace("_", " ")}
+			return {"stage": "gathering", "recipe_id": target_recipe_id, "material_id": material_id, "detail": detail}
+		return {"stage": "blocked", "blocker": "No available source for " + material_name}
 	if action == "craft":
-		return {"stage": "ready_to_craft", "recipe_id": str(plan.get("recipe_id", recipe_id)), "detail": "Materials ready for " + str(plan.get("recipe_id", recipe_id)).replace("_", " ")}
+		var planned_recipe_id := str(plan.get("recipe_id", recipe_id))
+		var planned_name := planned_recipe_id.replace("_", " ")
+		var detail := "Materials ready for " + planned_name
+		if recipe_id == "lean_to" and planned_recipe_id == "sleeping_pad":
+			detail = "Sleeping Pad materials are ready; craft the pad before the lean-to"
+		return {"stage": "ready_to_craft", "recipe_id": planned_recipe_id, "detail": detail}
 	if action == "complete":
 		return {"stage": "complete", "detail": "Required item already available"}
 	var reason := str(plan.get("reason", "unavailable"))
@@ -340,6 +374,10 @@ func _get_individual_inventory() -> Dictionary:
 	if profile == null:
 		return {}
 	var available: Dictionary = profile.inventory.duplicate(true)
+	# A deployed pad is physically away from inventory and cannot be consumed
+	# as a shelter ingredient until the Meeple packs it up.
+	if profile.is_item_equipped("sleeping_pad"):
+		available["sleeping_pad"] = 0
 	var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
 	if manager != null:
 		var reserved: Dictionary = manager.call("get_reserved_materials", profile)

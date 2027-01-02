@@ -638,12 +638,20 @@ func _update_active_objective() -> void:
 		return
 	if active_action == "pursue_community_project_recipe":
 		var goal_key := str(active_objective.get("goal_key", ""))
+		var recipe_id := str(active_objective.get("recipe_id", ""))
+		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
+		# The Coordinator assigns the pad as its own first project step. Once
+		# that output exists, advance the same persistent assignment to the
+		# Lean-to recipe instead of asking the pad to be crafted again.
+		if goal_key == "provide_shelter_for_every_member" and recipe_id == "sleeping_pad":
+			if crafting_controller != null and crafting_controller.has_method("recipe_output_available") and bool(crafting_controller.call("recipe_output_available", "sleeping_pad")):
+				active_objective["recipe_id"] = "lean_to"
+				recipe_id = "lean_to"
+				meeple.call("_record_activity", "Sleeping Pad ready; preparing lean-to construction")
 		if _is_community_project_satisfied(goal_key):
 			_clear_objective()
 			meeple.call("resume_moving")
 			return
-		var recipe_id := str(active_objective.get("recipe_id", ""))
-		var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
 		if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
 			_clear_objective()
 			meeple.call("resume_moving")
@@ -1057,7 +1065,10 @@ func _get_best_community_development_candidate() -> Dictionary:
 			"provide_shelter_for_every_member":
 				if shelter_count >= population:
 					continue
-				recipe_id = "lean_to"
+				if crafting_controller != null and crafting_controller.has_method("prepare_sleeping_pad_for_shelter") and not bool(crafting_controller.call("prepare_sleeping_pad_for_shelter")):
+					continue
+				var sleeping_pad_available := crafting_controller != null and crafting_controller.has_method("recipe_output_available") and bool(crafting_controller.call("recipe_output_available", "sleeping_pad"))
+				recipe_id = "lean_to" if sleeping_pad_available else "sleeping_pad"
 			_:
 				continue
 		if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):

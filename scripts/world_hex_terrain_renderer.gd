@@ -49,6 +49,8 @@ var last_chunk_step_usec := 0
 var last_chunk_finalize_usec := 0
 var max_chunk_finalize_usec := 0
 var active_chunk_cell_count := 0
+var last_chunk_cell_count := 0
+var total_cells_built := 0
 var active_chunk_requested_at_usec := 0
 var chunk_requested_at_usec: Dictionary = {}
 var last_chunk_queue_wait_usec := 0
@@ -538,6 +540,8 @@ func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
 	completed_chunk_queue_wait_samples += 1
 	chunk_requested_at_usec.erase(key)
 	active_chunk_requested_at_usec = 0
+	last_chunk_cell_count = active_chunk_cell_count
+	total_cells_built += active_chunk_cell_count
 	total_chunks_built += 1
 	chunks_completed_since_report += 1
 	var now_usec := Time.get_ticks_usec()
@@ -582,6 +586,8 @@ func get_diagnostics() -> Dictionary:
 		"last_chunk_finalize_ms": float(last_chunk_finalize_usec) / 1000.0,
 		"max_chunk_finalize_ms": float(max_chunk_finalize_usec) / 1000.0,
 		"active_chunk_cell_count": active_chunk_cell_count,
+		"last_chunk_cell_count": last_chunk_cell_count,
+		"total_cells_built": total_cells_built,
 		"last_chunk_queue_wait_ms": float(last_chunk_queue_wait_usec) / 1000.0,
 		"max_chunk_queue_wait_ms": float(max_chunk_queue_wait_usec) / 1000.0,
 		"average_chunk_queue_wait_ms": float(total_chunk_queue_wait_usec) / 1000.0 / float(maxi(1, completed_chunk_queue_wait_samples)),

@@ -49,6 +49,7 @@ var last_chunk_step_usec := 0
 var last_chunk_finalize_usec := 0
 var max_chunk_finalize_usec := 0
 var active_chunk_cell_count := 0
+var active_chunk_requested_at_usec := 0
 var chunk_requested_at_usec: Dictionary = {}
 var last_chunk_queue_wait_usec := 0
 var max_chunk_queue_wait_usec := 0
@@ -505,12 +506,7 @@ func _start_chunk_build(key: Vector2i) -> void:
 	var cells := _get_discovered_cells_for_chunk(key)
 	active_chunk_cell_count = cells.size()
 	active_chunk_key = key
-	var queued_at := int(chunk_requested_at_usec.get(key, Time.get_ticks_usec()))
-	last_chunk_queue_wait_usec = maxi(0, Time.get_ticks_usec() - queued_at)
-	max_chunk_queue_wait_usec = maxi(max_chunk_queue_wait_usec, last_chunk_queue_wait_usec)
-	total_chunk_queue_wait_usec += last_chunk_queue_wait_usec
-	completed_chunk_queue_wait_samples += 1
-	chunk_requested_at_usec.erase(key)
+	active_chunk_requested_at_usec = int(chunk_requested_at_usec.get(key, Time.get_ticks_usec()))
 	active_chunk_lod_step = 1
 	active_chunk_version = int(chunk_versions.get(key, 0))
 	chunk_build_active = true
@@ -536,6 +532,12 @@ func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
 	chunk_payload_bytes[key] = payload
 	total_mesh_payload_bytes += payload
 	peak_mesh_payload_bytes = maxi(peak_mesh_payload_bytes, total_mesh_payload_bytes)
+	last_chunk_queue_wait_usec = maxi(0, Time.get_ticks_usec() - active_chunk_requested_at_usec) if active_chunk_requested_at_usec > 0 else 0
+	max_chunk_queue_wait_usec = maxi(max_chunk_queue_wait_usec, last_chunk_queue_wait_usec)
+	total_chunk_queue_wait_usec += last_chunk_queue_wait_usec
+	completed_chunk_queue_wait_samples += 1
+	chunk_requested_at_usec.erase(key)
+	active_chunk_requested_at_usec = 0
 	total_chunks_built += 1
 	chunks_completed_since_report += 1
 	var now_usec := Time.get_ticks_usec()
@@ -547,8 +549,11 @@ func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
 
 
 func is_cell_rendered(cell: Vector2i) -> bool:
+	var cell_id := GRID.cell_id(cell)
+	if not cell_states.has(cell_id):
+		return false
 	var key := _cell_chunk_key(cell)
-	return loaded_chunks.has(key) and is_instance_valid(loaded_chunks[key])
+	return loaded_chunks.has(key) and is_instance_valid(loaded_chunks[key]) and not dirty_chunks.has(key)
 
 
 func get_batch_count() -> int:

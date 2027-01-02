@@ -18,10 +18,11 @@ func _run() -> void:
 	for _second in range(720):
 		idle_day.advance_fatigue(1.0, "idle", 50)
 	_check(absf(idle_day.fatigue - 40.0) < 0.15, "standing idle for 24 simulated hours accumulates approximately 40 fatigue", failures)
-	_check(StateScript.should_rest_by_fire(64.9, false), "fire-side rest is eligible below the former start threshold", failures)
-	_check(StateScript.should_rest_by_fire(10.1, true), "fire-side rest remains eligible at low nonzero fatigue", failures)
-	_check(not StateScript.should_rest_by_fire(0.0, true), "fire-side rest naturally ends when fatigue reaches zero", failures)
-	_check(StateScript.should_rest_by_fire(0.5, false), "fire-side rest eligibility has no hard fatigue start threshold", failures)
+	_check(not StateScript.should_rest_by_fire(64.9, false), "fire-side rest does not begin before its stable start threshold", failures)
+	_check(StateScript.should_rest_by_fire(65.0, false), "fire-side rest begins at its stable start threshold", failures)
+	_check(StateScript.should_rest_by_fire(10.1, true), "fire-side rest continues through its recovery band", failures)
+	_check(not StateScript.should_rest_by_fire(10.0, true), "fire-side rest finishes at its lower hysteresis threshold", failures)
+	_check(not StateScript.should_rest_by_fire(40.0, false), "a Meeple does not re-enter fire rest from small fatigue changes", failures)
 
 	var idle := StateScript.new()
 	idle.advance_fatigue(0.001, "idle", 50)

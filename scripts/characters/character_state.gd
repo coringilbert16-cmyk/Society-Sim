@@ -6,6 +6,8 @@ extends Resource
 ## Health falls from 100 toward 0.
 
 const FATIGUE_BASE_ACCUMULATION_PER_SECOND := 0.15679146679
+const FATIGUE_REST_START_THRESHOLD := 65.0
+const FATIGUE_REST_FINISH_THRESHOLD := 10.0
 const FATIGUE_MAX_INTEGRATION_STEP_SECONDS := 0.1
 const FATIGUE_SIGMOID_MIDPOINT := 72.5
 const FATIGUE_SIGMOID_STEEPNESS := 7.0
@@ -94,10 +96,12 @@ static func get_activity_fatigue_multiplier(activity: String) -> float:
 	return float(FATIGUE_ACTIVITY_MULTIPLIERS.get(activity, FATIGUE_ACTIVITY_MULTIPLIERS["idle"]))
 
 
-## Fire-side rest follows current fatigue continuously; the decision controller
-## compares its falling need priority with other feasible objectives.
-static func should_rest_by_fire(current_fatigue: float, _already_resting: bool) -> bool:
-	return current_fatigue > 0.01
+## Fire-side rest keeps hysteresis to prevent pose toggling near the finish point.
+## This stabilizes the fire-rest animation independently of dynamic objective priority.
+static func should_rest_by_fire(current_fatigue: float, already_resting: bool) -> bool:
+	if already_resting:
+		return current_fatigue > FATIGUE_REST_FINISH_THRESHOLD
+	return current_fatigue >= FATIGUE_REST_START_THRESHOLD
 
 
 ## Smoothly reduces both physical and cognitive output as fatigue rises.

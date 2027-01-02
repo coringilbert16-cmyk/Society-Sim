@@ -22,6 +22,8 @@ const GOAL_INTERACTION_DISTANCE := 1.5
 const EXPLORATION_DISTANCE_BEYOND_VISION := 8.0
 const EXPLORATION_WAYPOINT_EXTRA_RANGE := 10.0
 const COMMUNITY_PROJECT_PRIORITY := 72.0
+const SURVIVAL_OVERRIDE_INTERVAL_SECONDS := 0.5
+const ORDINARY_REST_INTERRUPT_FATIGUE := 65.0
 
 var meeple: Node3D
 var world: Node3D
@@ -36,6 +38,8 @@ var active_objective: Dictionary = {}
 var failed_food_targets: Dictionary = {}
 var last_water_scan_signature := ""
 var resting := false
+var survival_override_clock := 0.0
+var suspended_objective: Dictionary = {}
 
 
 func setup(meeple_node: Node3D, world_node: Node3D, vision_node: Node3D,
@@ -87,26 +91,77 @@ func update(delta: float) -> void:
 	var candidates := generate_candidates()
 	var selected := select_candidate(candidates)
 	if selected.is_empty():
-		# No feasible need objective: the existing low-priority exploration
-		# movement remains available instead of freezing the individual.
 		return
 	_begin_objective(selected)
 
 
+## Called before the Meeple synchronizes active crafting jobs, so urgent needs
+## can interrupt work instead of being blocked by the crafting state.
+func update_survival_override(delta: float) -> void:
+	if meeple == null or world == null or profile == null or state == null:
+		return
+	survival_override_clock -= delta
+	if survival_override_clock > 0.0:
+		return
+	survival_override_clock = SURVIVAL_OVERRIDE_INTERVAL_SECONDS
+	var has_crafting_job := not str(meeple.get("active_crafting_job_id")).is_empty()
+	if not has_crafting_job and active_objective.is_empty() and not resting:
+		return
+	var selected := select_candidate(generate_survival_candidates())
+	if selected.is_empty():
+		return
+	var objective: Dictionary = selected.get("objective", {})
+	var selected_action := str(objective.get("action", ""))
+	var current_action := str(active_objective.get("action", ""))
+	if selected_action.is_empty() or selected_action == current_action:
+		return
+	# Ordinary rest is a low-priority, continuously scored need. It only
+	# interrupts ongoing work once fatigue is substantial; sleep remains critical.
+	if selected_action == "rest" and state.fatigue < ORDINARY_REST_INTERRUPT_FATIGUE:
+		return
+	_suspend_work_for_survival_need(selected_action)
+	_begin_objective(selected)
+
+
+func _suspend_work_for_survival_need(reason: String) -> void:
+	var current_action := str(active_objective.get("action", ""))
+	if not _is_survival_action(current_action) and not active_objective.is_empty():
+		suspended_objective = active_objective.duplicate(true)
+	# Keep the Coordinator's project context and its reserved Sleeping Pad while
+	# the survival need temporarily takes control.
+	active_objective.clear()
+	meeple.set("is_pursuing_need", false)
+	meeple.set("is_pursuing_objective", false)
+	if not str(meeple.get("active_crafting_job_id")).is_empty():
+		var manager: RefCounted = world.get("crafting_job_manager") as RefCounted
+		if manager != null and manager.has_method("interrupt_participant"):
+			manager.call("interrupt_participant", str(meeple.get("active_crafting_job_id")), profile.character_id, "Interrupted for survival need: " + reason)
+	meeple.set_movement_enabled(true)
+
+
+func _is_survival_action(action: String) -> bool:
+	return action in ["rest", "sleep", "seek_fire", "craft_fire", "eat", "drink", "search_water"]
+
+
 ## Candidate generation never executes an action or changes the selected goal.
 func generate_candidates() -> Array[Dictionary]:
+	var candidates := generate_survival_candidates()
+	# Coordinator projects outrank personal ambitions, while urgent needs interrupt.
+	var development_candidate := _get_best_community_development_candidate()
+	if not development_candidate.is_empty():
+		candidates.append(development_candidate)
+	var goal_candidate := _get_best_goal_candidate()
+	if not goal_candidate.is_empty():
+		candidates.append(goal_candidate)
+	return candidates
+
+
+func generate_survival_candidates() -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	if state.waking_hours_since_sleep >= 16.0 or state.fatigue >= CRITICAL_NEED_THRESHOLD:
-		candidates.append(_need_candidate(
-			"sleep", maxf(80.0, state.fatigue), {"action": "sleep"}
-		))
-	# Rest remains an ordinary candidate at every nonzero fatigue level.
-	# Its score falls with fatigue, allowing more valuable objectives to win
-	# without a fixed start threshold or a hard stop threshold.
+		candidates.append(_need_candidate("sleep", maxf(80.0, state.fatigue), {"action": "sleep"}))
 	elif state.fatigue > 0.01:
-		candidates.append(_need_candidate(
-			"rest", state.fatigue, {"action": "rest"}
-		))
+		candidates.append(_need_candidate("rest", state.fatigue, {"action": "rest"}))
 	if state.cold_stress >= WARMTH_SEEK_COLD_STRESS_THRESHOLD or state.exposure >= WARMTH_SEEK_EXPOSURE_THRESHOLD:
 		var fire := _find_nearest_lit_fire()
 		if fire != null:
@@ -116,32 +171,19 @@ func generate_candidates() -> Array[Dictionary]:
 	if state.hunger >= FOOD_SEEK_THRESHOLD:
 		var food := _find_known_food_target()
 		if food != null:
-			candidates.append(_need_candidate(
-				"eat", state.hunger, {"action": "eat", "target": food}
-			))
+			candidates.append(_need_candidate("eat", state.hunger, {"action": "eat", "target": food}))
 	if state.thirst >= WATER_SEEK_THRESHOLD:
 		_refresh_known_water_sources()
 		var water_target := _find_known_water_target()
 		if water_target.is_empty():
-			candidates.append(_need_candidate(
-				"drink", state.thirst, {"action": "search_water"}
-			))
+			candidates.append(_need_candidate("drink", state.thirst, {"action": "search_water"}))
 		else:
-			candidates.append(_need_candidate(
-				"drink", state.thirst, {
-					"action": "drink",
-					"cell": water_target.get("cell", Vector2i.ZERO),
-					"source_id": str(water_target.get("source_id", "")),
-					"target_position": water_target.get("position", water_target.get("target_position", meeple.global_position))
-				}
-			))
-	# Coordinator projects outrank personal ambitions, while urgent needs interrupt.
-	var development_candidate := _get_best_community_development_candidate()
-	if not development_candidate.is_empty():
-		candidates.append(development_candidate)
-	var goal_candidate := _get_best_goal_candidate()
-	if not goal_candidate.is_empty():
-		candidates.append(goal_candidate)
+			candidates.append(_need_candidate("drink", state.thirst, {
+				"action": "drink",
+				"cell": water_target.get("cell", Vector2i.ZERO),
+				"source_id": str(water_target.get("source_id", "")),
+				"target_position": water_target.get("position", water_target.get("target_position", meeple.global_position))
+			}))
 	return candidates
 
 
@@ -176,7 +218,7 @@ func _need_candidate(kind: String, severity: float, objective: Dictionary) -> Di
 	return {
 		"id": "need_" + kind,
 		"kind": kind,
-		"tier": 2 if severity >= CRITICAL_NEED_THRESHOLD else 1,
+		"tier": 2 if severity >= CRITICAL_NEED_THRESHOLD else (0 if kind == "rest" else 1),
 		"score": score,
 		"severity": severity,
 		"feasible": true,
@@ -1384,3 +1426,8 @@ func _clear_objective() -> void:
 	if meeple != null:
 		meeple.set("is_pursuing_need", false)
 		meeple.set("is_pursuing_objective", false)
+	if _is_survival_action(previous_action) and not suspended_objective.is_empty():
+		active_objective = suspended_objective.duplicate(true)
+		suspended_objective.clear()
+		if meeple != null:
+			meeple.set("is_pursuing_objective", true)

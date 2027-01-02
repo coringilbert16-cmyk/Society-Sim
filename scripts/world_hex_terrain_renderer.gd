@@ -9,8 +9,6 @@ const ROCK_TEXTURE_PATH := "res://assets/terrain/rock.svg"
 const SNOW_TEXTURE_PATH := "res://assets/terrain/snow.svg"
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const CELLS_PER_CHUNK := 48
-const LOAD_RADIUS_METRES := 110.0
-const RETAIN_RADIUS_METRES := 136.0
 const MID_LOD_START_METRES := 32.0
 const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
@@ -432,43 +430,14 @@ func _chunk_center(key: Vector2i) -> Vector2:
 func _refresh_streaming() -> void:
 	var camera_position := world_camera.global_position
 	var camera_ground := Vector2(camera_position.x, camera_position.z)
-	var center_cell: Vector2i = GRID.world_to_hex(camera_position)
-	var chunk_radius := int(ceil(LOAD_RADIUS_METRES / (GRID.HEX_X_STEP_METRES * CELLS_PER_CHUNK))) + 2
+	# Discovery, not camera distance, defines the renderer's complete workload.
+	# Every discovered chunk remains eligible after it leaves all Meeples' active areas.
 	var wanted: Dictionary = {}
-	for q_offset in range(-chunk_radius, chunk_radius + 1):
-		for r_offset in range(-chunk_radius, chunk_radius + 1):
-			var key := Vector2i(
-				floori(float(center_cell.x + q_offset * CELLS_PER_CHUNK) / CELLS_PER_CHUNK),
-				floori(float(center_cell.y + r_offset * CELLS_PER_CHUNK) / CELLS_PER_CHUNK)
-			)
-			if _chunk_center(key).distance_to(camera_ground) <= LOAD_RADIUS_METRES + 14.0:
-				wanted[key] = true
-
-	for key_variant in loaded_chunks.keys():
-		var key: Vector2i = key_variant
-		if _chunk_center(key).distance_to(camera_ground) > RETAIN_RADIUS_METRES + 14.0:
-			var old_node: Node = loaded_chunks[key]
-			if is_instance_valid(old_node):
-				old_node.queue_free()
-			total_mesh_payload_bytes -= int(chunk_payload_bytes.get(key, 0))
-			chunk_payload_bytes.erase(key)
-			loaded_chunks.erase(key)
-			chunk_lod_steps.erase(key)
-			total_chunks_released += 1
+	for key in cells_by_chunk.keys():
+		wanted[key] = true
 
 	if water_renderer != null:
 		water_renderer.call("sync_loaded_chunks", wanted)
-
-	# A partially built chunk outside the current camera load radius cannot
-	# become visible in this streaming window. Stop spending the frame budget
-	# on it and let the newly ranked wanted set take over.
-	if chunk_build_active and not wanted.has(active_chunk_key):
-		builder.cancel_chunk()
-		chunk_requested_at_usec.erase(active_chunk_key)
-		active_chunk_requested_at_usec = 0
-		active_chunk_cell_count = 0
-		chunk_build_active = false
-		total_chunk_builds_cancelled += 1
 
 	var candidates: Array[Vector2i] = []
 	for key_variant in wanted.keys():
@@ -479,9 +448,8 @@ func _refresh_streaming() -> void:
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return _chunk_center(a).distance_squared_to(camera_ground) < _chunk_center(b).distance_squared_to(camera_ground)
 	)
-	# A still-wanted active build can become badly out of date after camera
-	# movement. Yield only when a queued chunk is materially closer, preserving
-	# the active chunk's original request timestamp for its eventual rebuild.
+	# A still-discovered active build can yield to a nearer discovered chunk,
+	# but it is never cancelled merely because the camera moved away.
 	if chunk_build_active and not candidates.is_empty():
 		var active_distance := _chunk_center(active_chunk_key).distance_to(camera_ground)
 		var nearest_distance := _chunk_center(candidates[0]).distance_to(camera_ground)
@@ -506,6 +474,15 @@ func _refresh_streaming() -> void:
 		if not wanted.has(tracked_key) and not (chunk_build_active and tracked_key == active_chunk_key):
 			chunk_requested_at_usec.erase(tracked_key)
 
+
+static func _get_discovered_chunk_keys(indexed_chunks: Dictionary) -> Array[Vector2i]:
+	var keys: Array[Vector2i] = []
+	for key_variant in indexed_chunks.keys():
+		keys.append(key_variant as Vector2i)
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.x < b.x or (a.x == b.x and a.y < b.y)
+	)
+	return keys
 
 
 static func _should_preempt_active_chunk(active_distance: float, nearest_distance: float) -> bool:
@@ -602,8 +579,9 @@ func get_batch_count() -> int:
 
 func get_diagnostics() -> Dictionary:
 	return {
-		"renderer": "live_camera_centered_hex_chunks",
+		"renderer": "persistent_discovered_hex_chunks",
 		"loaded_chunks": loaded_chunks.size(),
+		"discovered_chunk_count": cells_by_chunk.size(),
 		"discovered_render_cells": cell_states.size(),
 		"indexed_discovery_chunks": cells_by_chunk.size(),
 		"dirty_discovery_chunks": dirty_chunks.size(),

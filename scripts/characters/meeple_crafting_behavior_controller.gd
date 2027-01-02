@@ -73,9 +73,9 @@ func set_community_project_context(goal_key: String, goal_title: String) -> void
 		# A placed portable pad must be picked up before it can become a
 		# consumed construction component. Candidate generation verifies it
 		# is not currently claimed by another Meeple.
-		if profile.is_item_equipped("sleeping_pad") and meeple != null and meeple.has_method("pick_up_sleeping_pad"):
-			meeple.call("pick_up_sleeping_pad")
 		var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+		if profile.is_item_equipped("sleeping_pad") and handheld != null and handheld.has_method("pick_up_sleeping_pad"):
+			handheld.call("pick_up_sleeping_pad")
 		if handheld != null and handheld.has_method("sync_inventory"):
 			handheld.call("sync_inventory", true)
 

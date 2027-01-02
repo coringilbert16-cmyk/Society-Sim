@@ -309,7 +309,8 @@ func _run() -> void:
 	_check(recipient_profile.inventory_item_metadata.has("rope"), "transferred item retains its visual metadata", failures)
 	_check(not bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "rope")), "Meeple does not transfer another copy when recipient already owns one", failures)
 	profile.inventory["stone_knife"] = 1
-	_check(not bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "stone_knife")), "Meeple does not give away the only copy of a craftable item", failures)
+	_check(bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "stone_knife")), "Meeple can give away the last copy of a craftable item", failures)
+	_check(int(profile.inventory.get("stone_knife", 0)) == 0 and int(recipient_profile.inventory.get("stone_knife", 0)) == 1, "giving away the last copy removes it from the giver and adds it to the recipient", failures)
 	sharing_controller.queue_free()
 
 	world.queue_free()

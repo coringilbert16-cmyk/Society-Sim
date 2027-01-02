@@ -18,11 +18,11 @@ func _run() -> void:
 	for _second in range(720):
 		idle_day.advance_fatigue(1.0, "idle", 50)
 	_check(absf(idle_day.fatigue - 40.0) < 0.15, "standing idle for 24 simulated hours accumulates approximately 40 fatigue", failures)
-	_check(not StateScript.should_rest_by_fire(64.9, false), "fire-side rest does not begin before the ordinary fatigue threshold", failures)
-	_check(StateScript.should_rest_by_fire(65.0, false), "fire-side rest begins at the shared rest threshold", failures)
-	_check(StateScript.should_rest_by_fire(10.1, true), "fire-side rest continues through the recovery band", failures)
-	_check(not StateScript.should_rest_by_fire(10.0, true), "fire-side rest finishes at the lower recovery threshold", failures)
-	_check(not StateScript.should_rest_by_fire(40.0, false), "a rested Meeple does not re-enter fire rest from small fatigue changes", failures)
+	_check(not StateScript.should_rest_by_fire(64.9, false), "fire-side rest does not begin before its stable start threshold", failures)
+	_check(StateScript.should_rest_by_fire(65.0, false), "fire-side rest begins at its stable start threshold", failures)
+	_check(StateScript.should_rest_by_fire(10.1, true), "fire-side rest continues through its recovery band", failures)
+	_check(not StateScript.should_rest_by_fire(10.0, true), "fire-side rest finishes at its lower hysteresis threshold", failures)
+	_check(not StateScript.should_rest_by_fire(40.0, false), "a Meeple does not re-enter fire rest from small fatigue changes", failures)
 
 	var idle := StateScript.new()
 	idle.advance_fatigue(0.001, "idle", 50)
@@ -124,7 +124,7 @@ func _run() -> void:
 	incomplete_recovery.fatigue = 85.0
 	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples remain asleep after minimum sleep if fatigue is still critical", failures)
 	incomplete_recovery.fatigue = 65.0
-	_check(not incomplete_recovery.can_wake_from_sleep(), "Meeples do not wake while fatigue is still high enough to trigger ordinary rest", failures)
+	_check(not incomplete_recovery.can_wake_from_sleep(), "sleep remains active until its separate wake condition is met", failures)
 	incomplete_recovery.fatigue = 59.9
 	_check(incomplete_recovery.can_wake_from_sleep(), "Meeples wake only after fatigue falls below the ordinary-rest threshold", failures)
 

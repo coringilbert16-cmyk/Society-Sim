@@ -96,7 +96,8 @@ static func get_activity_fatigue_multiplier(activity: String) -> float:
 	return float(FATIGUE_ACTIVITY_MULTIPLIERS.get(activity, FATIGUE_ACTIVITY_MULTIPLIERS["idle"]))
 
 
-## Fire-side rest uses hysteresis to prevent pose toggling near the finish point.
+## Fire-side rest keeps hysteresis to prevent pose toggling near the finish point.
+## This stabilizes the fire-rest animation independently of dynamic objective priority.
 static func should_rest_by_fire(current_fatigue: float, already_resting: bool) -> bool:
 	if already_resting:
 		return current_fatigue > FATIGUE_REST_FINISH_THRESHOLD

@@ -646,6 +646,11 @@ func _update_active_objective() -> void:
 		if goal_key == "provide_shelter_for_every_member" and recipe_id == "sleeping_pad":
 			if crafting_controller != null and crafting_controller.has_method("recipe_output_available") and bool(crafting_controller.call("recipe_output_available", "sleeping_pad")):
 				active_objective["recipe_id"] = "lean_to"
+				var community_manager: Node = world.get("community_manager") as Node
+				if community_manager != null:
+					var society_state: Dictionary = community_manager.call("get_society_state", profile)
+					var population := int(society_state.get("facts", {}).get("population", 1))
+					active_objective["requested_quantity"] = maxi(1, population)
 				recipe_id = "lean_to"
 				meeple.call("_record_activity", "Sleeping Pad ready; preparing lean-to construction")
 		if _is_community_project_satisfied(goal_key):

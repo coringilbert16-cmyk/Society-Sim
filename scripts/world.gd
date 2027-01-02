@@ -40,7 +40,7 @@ var world_sky_material: ProceduralSkyMaterial
 var sun_light: DirectionalLight3D
 
 ## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
-@export_range(1, 100, 1) var initial_meeple_count: int = 5
+@export_range(1, 100, 1) var initial_meeple_count: int = 10
 @export var meeple_trait_profiles: Array[Dictionary] = []
 ## Optional per-meeple innate drive overrides, indexed by spawn order.
 @export var meeple_drive_profiles: Array[Dictionary] = []
@@ -71,6 +71,11 @@ var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var environment_lifecycle: RefCounted
 var cached_water_source_discovery_count := -1
 var cached_usable_water_sources: Array[String] = []
+var water_component_parent: Dictionary = {}
+var water_component_roots: Dictionary = {}
+var water_component_size: Dictionary = {}
+var water_component_min_cell_id: Dictionary = {}
+var water_component_accessible: Dictionary = {}
 var cell_object_nodes: Dictionary:
 	get:
 		return environment_lifecycle.get("cell_object_nodes") if environment_lifecycle != null else {}
@@ -84,6 +89,11 @@ var persistent_rock_nodes_by_id: Dictionary:
 	get:
 		return environment_lifecycle.get("persistent_rock_nodes_by_id") if environment_lifecycle != null else {}
 var performance_metrics: Dictionary = {}
+
+@export_group("Performance Diagnostics")
+@export var performance_diagnostics_enabled: bool = true
+@export_range(1.0, 30.0, 1.0) var performance_diagnostics_interval_seconds: float = 5.0
+var performance_diagnostics_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -374,45 +384,72 @@ func get_usable_water_sources() -> Array[String]:
 	var water_renderer := terrain_renderer.get("water_renderer") as Node
 	if water_renderer == null:
 		return result
-	var discovered: Dictionary = water_renderer.get("discovered_cells")
-	if cached_water_source_discovery_count == discovered.size():
+	var discovery_order: Array = water_renderer.get("discovery_order")
+	if cached_water_source_discovery_count == discovery_order.size():
 		return cached_usable_water_sources.duplicate()
-	var wet_cells: Dictionary = {}
-	var accessible_cells: Dictionary = {}
-	for cell_variant in discovered.values():
-		var cell: Vector2i = cell_variant
+
+	# Discovery only adds cells. Process only newly discovered wet cells and
+	# union them with already-known adjacent wet cells instead of rebuilding
+	# every connected water body from scratch on every discovery update.
+	if discovery_order.size() < cached_water_source_discovery_count:
+		water_component_parent.clear()
+		water_component_roots.clear()
+		water_component_size.clear()
+		water_component_min_cell_id.clear()
+		water_component_accessible.clear()
+		cached_water_source_discovery_count = 0
+	for index in range(cached_water_source_discovery_count, discovery_order.size()):
+		var cell: Vector2i = discovery_order[index]
+		var cell_id := WorldHexGridScript.cell_id(cell)
 		if sample_water_at_cell(cell).is_empty():
 			continue
-		var cell_id := WorldHexGridScript.cell_id(cell)
-		wet_cells[cell_id] = cell
-		if not get_water_access_position(cell, Vector3.ZERO).is_empty():
-			accessible_cells[cell_id] = true
-	var visited: Dictionary = {}
-	for cell_id in wet_cells:
-		if visited.has(cell_id):
-			continue
-		var queue: Array[Vector2i] = [wet_cells[cell_id]]
-		var component_ids: Array[String] = []
-		var component_is_accessible := false
-		while not queue.is_empty():
-			var current: Vector2i = queue.pop_back()
-			var current_id := WorldHexGridScript.cell_id(current)
-			if visited.has(current_id):
-				continue
-			visited[current_id] = true
-			component_ids.append(current_id)
-			component_is_accessible = component_is_accessible or accessible_cells.has(current_id)
-			for neighbor in WorldHexGridScript.neighbors(current):
-				var neighbor_id := WorldHexGridScript.cell_id(neighbor)
-				if wet_cells.has(neighbor_id) and not visited.has(neighbor_id):
-					queue.append(neighbor)
-		if component_is_accessible:
-			component_ids.sort()
-			result.append("water_body:" + component_ids[0])
+		water_component_parent[cell_id] = cell_id
+		water_component_roots[cell_id] = true
+		water_component_size[cell_id] = 1
+		water_component_min_cell_id[cell_id] = cell_id
+		water_component_accessible[cell_id] = not get_water_access_position(cell, Vector3.ZERO).is_empty()
+		for neighbor in WorldHexGridScript.neighbors(cell):
+			var neighbor_id := WorldHexGridScript.cell_id(neighbor)
+			if water_component_parent.has(neighbor_id):
+				_union_water_components(cell_id, neighbor_id)
+
+	for root in water_component_roots:
+		if bool(water_component_accessible.get(root, false)):
+			result.append("water_body:" + str(water_component_min_cell_id[root]))
 	result.sort()
-	cached_water_source_discovery_count = discovered.size()
+	cached_water_source_discovery_count = discovery_order.size()
 	cached_usable_water_sources = result.duplicate()
 	return result
+
+
+func _find_water_component_root(cell_id: String) -> String:
+	var parent := str(water_component_parent.get(cell_id, cell_id))
+	if parent == cell_id:
+		return cell_id
+	var root := _find_water_component_root(parent)
+	water_component_parent[cell_id] = root
+	return root
+
+
+func _union_water_components(first_id: String, second_id: String) -> void:
+	var first_root := _find_water_component_root(first_id)
+	var second_root := _find_water_component_root(second_id)
+	if first_root == second_root:
+		return
+	if int(water_component_size.get(first_root, 1)) < int(water_component_size.get(second_root, 1)):
+		var swap_root := first_root
+		first_root = second_root
+		second_root = swap_root
+	water_component_parent[second_root] = first_root
+	water_component_roots.erase(second_root)
+	water_component_size[first_root] = int(water_component_size.get(first_root, 1)) + int(water_component_size.get(second_root, 1))
+	var first_min_id := str(water_component_min_cell_id.get(first_root, first_root))
+	var second_min_id := str(water_component_min_cell_id.get(second_root, second_root))
+	water_component_min_cell_id[first_root] = first_min_id if first_min_id < second_min_id else second_min_id
+	water_component_accessible[first_root] = bool(water_component_accessible.get(first_root, false)) or bool(water_component_accessible.get(second_root, false))
+	water_component_size.erase(second_root)
+	water_component_min_cell_id.erase(second_root)
+	water_component_accessible.erase(second_root)
 
 
 func _setup_lighting() -> void:
@@ -617,7 +654,11 @@ func get_shelter_protection_factor(position: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	var frame_started := Time.get_ticks_usec()
 	_update_lighting()
+	var terrain_gate_started := Time.get_ticks_usec()
+	_update_pending_environment_visibility()
+	_record_performance_sample("terrain_environment_visibility_gate", Time.get_ticks_usec() - terrain_gate_started)
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
 		visibility_reconcile_clock = 0.2
@@ -628,13 +669,47 @@ func _process(delta: float) -> void:
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
 	if crafting_job_manager != null:
+		var crafting_started := Time.get_ticks_usec()
 		crafting_job_manager.call("advance_all", delta)
+		_record_performance_sample("crafting_job_advance", Time.get_ticks_usec() - crafting_started)
 	if community_manager != null:
+		var community_started := Time.get_ticks_usec()
 		community_manager.call("update", delta)
+		_record_performance_sample("community_manager_update", Time.get_ticks_usec() - community_started)
+	_record_performance_sample("world_process_frame", Time.get_ticks_usec() - frame_started)
+	if performance_diagnostics_enabled:
+		performance_diagnostics_elapsed += delta
+		if performance_diagnostics_elapsed >= maxf(1.0, performance_diagnostics_interval_seconds):
+			performance_diagnostics_elapsed = 0.0
+			_print_performance_diagnostics()
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
-	return environment_factory.call("create_environment_object", parent, record) as Node3D
+	var object := environment_factory.call("create_environment_object", parent, record) as Node3D
+	if object == null:
+		return null
+	var terrain_cell: Vector2i = WorldHexGridScript.world_to_hex(object.global_position if object.is_inside_tree() else object.position)
+	var terrain_ready := terrain_renderer != null and terrain_renderer.has_method("is_cell_rendered") and bool(terrain_renderer.call("is_cell_rendered", terrain_cell))
+	if not terrain_ready:
+		object.set_meta("terrain_gate_original_visible", object.visible)
+		object.visible = false
+		object.add_to_group("terrain_pending_visibility")
+	return object
+
+
+func _update_pending_environment_visibility() -> void:
+	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
+		return
+	for object_variant in get_tree().get_nodes_in_group("terrain_pending_visibility"):
+		var object := object_variant as Node3D
+		if object == null or not is_instance_valid(object):
+			continue
+		var cell: Vector2i = WorldHexGridScript.world_to_hex(object.global_position)
+		if not bool(terrain_renderer.call("is_cell_rendered", cell)):
+			continue
+		object.remove_from_group("terrain_pending_visibility")
+		object.visible = bool(object.get_meta("terrain_gate_original_visible", true))
+		object.remove_meta("terrain_gate_original_visible")
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:
@@ -1000,6 +1075,7 @@ func get_performance_diagnostics() -> Dictionary:
 	var environment_cache_diagnostics: Dictionary = get_environment_cache_diagnostics()
 	return {
 		"timings": performance_metrics.duplicate(true),
+		"community": community_manager.call("get_diagnostics") if community_manager != null else {},
 		"streaming_scheduler": performance_metrics.get("streaming_scheduler_last", {}).duplicate(true),
 		"terrain_rendering": terrain_renderer.call("get_diagnostics") if terrain_renderer != null else {},
 		"environment_data": environment_cache_diagnostics,
@@ -1069,3 +1145,51 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"live_environment_objects": live_object_count,
 		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()
 	}
+
+
+func _print_performance_diagnostics() -> void:
+	var diagnostics := get_performance_diagnostics()
+	var timings: Dictionary = diagnostics.get("timings", {})
+	var terrain: Dictionary = diagnostics.get("terrain_rendering", {})
+	print("PERF world_frame=%s ms | streaming=%s ms | crafting=%s ms | community=%s ms | community_stages_usec=%s | tracker_stages_usec=%s | terrain_step=%s ms (max %s) | terrain_finalize=%s ms (max %s) | pending_chunks=%d | loaded_chunks=%d | active_chunk_cells=%d" % [
+		_format_performance_metric(timings, "world_process_frame"),
+		_format_performance_metric(timings, "streaming_work"),
+		_format_performance_metric(timings, "crafting_job_advance"),
+		_format_performance_metric(timings, "community_manager_update"),
+		str((diagnostics.get("community", {}) as Dictionary).get("stage_timings_usec", {})),
+		str((diagnostics.get("community", {}) as Dictionary).get("tracker_timings_usec", {})),
+		str(terrain.get("last_chunk_step_ms", 0.0)),
+		str(terrain.get("max_build_step_ms", 0.0)),
+		str(terrain.get("last_chunk_finalize_ms", 0.0)),
+		str(terrain.get("max_chunk_finalize_ms", 0.0)),
+		int(terrain.get("pending_chunks", 0)),
+		int(terrain.get("loaded_chunks", 0)),
+		int(terrain.get("active_chunk_cell_count", 0))
+	])
+	print("TERRAIN queue_wait_ms=%.2f (max %.2f) chunks_per_second=%.2f pending=%d (max %d) builder_ms=[height %.2f, geometry %.2f, mesh_create %.2f, upload %.2f, total %.2f] cell_emit_ms=[last %.2f, max %.2f] cancelled_builds=%d wildlife_ms=[last %.2f, max %.2f, avg %.2f] environment_gate_ms=%s" % [
+		float(terrain.get("last_chunk_queue_wait_ms", 0.0)),
+		float(terrain.get("max_chunk_queue_wait_ms", 0.0)),
+		float(terrain.get("chunks_completed_per_second", 0.0)),
+		int(terrain.get("pending_chunks", 0)),
+		int(terrain.get("max_pending_chunks", 0)),
+		float(terrain.get("builder_height_sampling_ms", 0.0)),
+		float(terrain.get("builder_geometry_buffer_ms", 0.0)),
+		float(terrain.get("builder_mesh_creation_ms", 0.0)),
+		float(terrain.get("builder_mesh_upload_ms", 0.0)),
+		float(terrain.get("builder_total_build_ms", 0.0)),
+		float(terrain.get("builder_last_cell_emit_ms", 0.0)),
+		float(terrain.get("builder_max_cell_emit_ms", 0.0)),
+		int(terrain.get("chunk_builds_cancelled", 0)),
+		float(terrain.get("wildlife_illumination_last_ms", 0.0)),
+		float(terrain.get("wildlife_illumination_max_ms", 0.0)),
+		float(terrain.get("wildlife_illumination_average_ms", 0.0)),
+		_format_performance_metric(timings, "terrain_environment_visibility_gate")
+	])
+
+
+func _format_performance_metric(timings: Dictionary, metric_name: String) -> String:
+	var metric: Dictionary = timings.get(metric_name, {})
+	return "%.2f (max %.2f)" % [
+		float(metric.get("last_usec", 0)) / 1000.0,
+		float(metric.get("max_usec", 0)) / 1000.0
+	]

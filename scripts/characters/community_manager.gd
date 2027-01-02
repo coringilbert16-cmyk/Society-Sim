@@ -16,6 +16,7 @@ var world: Node3D
 var update_clock := 0.0
 var communities: Dictionary = {}
 var coordinators: Dictionary = {}
+var stage_timings_usec: Dictionary = {}
 
 
 func configure(world_node: Node3D) -> void:
@@ -34,6 +35,7 @@ func _reconcile_communities() -> void:
 	if world == null or not world.is_inside_tree():
 		return
 
+	var stage_started := Time.get_ticks_usec()
 	var meeples: Array[Node3D] = []
 	var member_ids := PackedStringArray()
 	for candidate in world.get_tree().get_nodes_in_group("meeple"):
@@ -47,7 +49,9 @@ func _reconcile_communities() -> void:
 		if not member_ids.has(profile.character_id):
 			member_ids.append(profile.character_id)
 	member_ids.sort()
+	_record_stage_timing("membership_scan", stage_started)
 
+	stage_started = Time.get_ticks_usec()
 	# Retain a previously established community ID where possible. This keeps
 	# existing saved affiliations stable while consolidating any old proximity
 	# clusters into one world community.
@@ -80,6 +84,7 @@ func _reconcile_communities() -> void:
 	record["last_updated_unix"] = int(Time.get_unix_time_from_system())
 	record["collective_goals"] = _collect_canonical_community_goals(record, meeples, community_id)
 	_update_collective_goals(record, member_ids)
+	_record_stage_timing("goal_reconciliation", stage_started)
 
 	# Reuse an existing coordinator when consolidating old proximity groups.
 	# Reconfiguration updates its owner ID without resetting its development stage.
@@ -98,17 +103,23 @@ func _reconcile_communities() -> void:
 		configure_coordinator = true
 	if configure_coordinator:
 		coordinator.call("configure", world, community_id)
+	stage_started = Time.get_ticks_usec()
 	coordinator.call("update", Array(member_ids))
 	record["society_state"] = coordinator.call("get_state")
+	_record_stage_timing("coordinator_update", stage_started)
 
+	stage_started = Time.get_ticks_usec()
 	for member in meeples:
 		var profile := member.get("character_profile") as CharacterProfile
 		if profile == null:
 			continue
 		var attachment := float(profile.community_attachment.get(community_id, 0.0))
 		profile.community_attachment[community_id] = clampf(attachment + ATTACHMENT_GAIN_PER_UPDATE, 0.0, 100.0)
+	_record_stage_timing("attachment_updates", stage_started)
 
+	stage_started = Time.get_ticks_usec()
 	_persist_community_goals(community_id, member_ids, record.get("collective_goals", []))
+	_record_stage_timing("goal_persistence", stage_started)
 	communities = {community_id: record}
 	coordinators = {community_id: coordinator}
 
@@ -257,11 +268,23 @@ func get_diagnostics() -> Dictionary:
 			var goal: Dictionary = goal_variant
 			if str(goal.get("status", "")) == "active":
 				active_goal_count += 1
+	var tracker_timings: Dictionary = {}
+	for coordinator_variant in coordinators.values():
+		var coordinator := coordinator_variant as RefCounted
+		if coordinator != null and coordinator.has_method("get_diagnostics"):
+			var coordinator_diagnostics: Dictionary = coordinator.call("get_diagnostics")
+			tracker_timings = coordinator_diagnostics.get("tracker_timings", {})
 	return {
 		"community_count": communities.size(),
 		"member_count": member_count,
-		"active_collective_goals": active_goal_count
+		"active_collective_goals": active_goal_count,
+		"stage_timings_usec": stage_timings_usec.duplicate(true),
+		"tracker_timings_usec": tracker_timings
 	}
+
+
+func _record_stage_timing(stage_id: String, started_usec: int) -> void:
+	stage_timings_usec[stage_id] = Time.get_ticks_usec() - started_usec
 
 
 func _collect_canonical_community_goals(record: Dictionary, members: Array[Node3D], community_id: String) -> Array[Dictionary]:

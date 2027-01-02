@@ -15,6 +15,7 @@ const MID_LOD_START_METRES := 32.0
 const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
+const ACTIVE_PREEMPT_MIN_DISTANCE_ADVANTAGE_METRES := 24.0
 const MAX_MEEPLES := 100
 
 var world_camera: Camera3D
@@ -45,6 +46,27 @@ var total_chunks_released := 0
 var total_mesh_payload_bytes := 0
 var peak_mesh_payload_bytes := 0
 var max_build_step_usec := 0
+var last_chunk_step_usec := 0
+var last_chunk_finalize_usec := 0
+var max_chunk_finalize_usec := 0
+var active_chunk_cell_count := 0
+var last_chunk_cell_count := 0
+var total_cells_built := 0
+var active_chunk_requested_at_usec := 0
+var chunk_requested_at_usec: Dictionary = {}
+var last_chunk_queue_wait_usec := 0
+var max_chunk_queue_wait_usec := 0
+var total_chunk_queue_wait_usec := 0
+var completed_chunk_queue_wait_samples := 0
+var chunks_completed_since_report := 0
+var chunk_completion_window_usec := Time.get_ticks_usec()
+var last_chunks_per_second := 0.0
+var max_pending_chunks := 0
+var total_chunk_builds_cancelled := 0
+var wildlife_illumination_last_usec := 0
+var wildlife_illumination_max_usec := 0
+var wildlife_illumination_total_usec := 0
+var wildlife_illumination_samples := 0
 
 
 func configure(camera: Camera3D, sampler: Callable, illumination_provider: Callable) -> void:
@@ -66,7 +88,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if world_camera == null or not is_instance_valid(world_camera):
 		return
+	var illumination_started := Time.get_ticks_usec()
 	_update_illumination()
+	wildlife_illumination_last_usec = Time.get_ticks_usec() - illumination_started
+	wildlife_illumination_max_usec = maxi(wildlife_illumination_max_usec, wildlife_illumination_last_usec)
+	wildlife_illumination_total_usec += wildlife_illumination_last_usec
+	wildlife_illumination_samples += 1
 	stream_clock += delta
 	if stream_clock >= STREAM_INTERVAL:
 		stream_clock = 0.0
@@ -432,6 +459,17 @@ func _refresh_streaming() -> void:
 	if water_renderer != null:
 		water_renderer.call("sync_loaded_chunks", wanted)
 
+	# A partially built chunk outside the current camera load radius cannot
+	# become visible in this streaming window. Stop spending the frame budget
+	# on it and let the newly ranked wanted set take over.
+	if chunk_build_active and not wanted.has(active_chunk_key):
+		builder.cancel_chunk()
+		chunk_requested_at_usec.erase(active_chunk_key)
+		active_chunk_requested_at_usec = 0
+		active_chunk_cell_count = 0
+		chunk_build_active = false
+		total_chunk_builds_cancelled += 1
+
 	var candidates: Array[Vector2i] = []
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
@@ -441,8 +479,40 @@ func _refresh_streaming() -> void:
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return _chunk_center(a).distance_squared_to(camera_ground) < _chunk_center(b).distance_squared_to(camera_ground)
 	)
+	# A still-wanted active build can become badly out of date after camera
+	# movement. Yield only when a queued chunk is materially closer, preserving
+	# the active chunk's original request timestamp for its eventual rebuild.
+	if chunk_build_active and not candidates.is_empty():
+		var active_distance := _chunk_center(active_chunk_key).distance_to(camera_ground)
+		var nearest_distance := _chunk_center(candidates[0]).distance_to(camera_ground)
+		if _should_preempt_active_chunk(active_distance, nearest_distance):
+			builder.cancel_chunk()
+			active_chunk_cell_count = 0
+			chunk_build_active = false
+			total_chunk_builds_cancelled += 1
+			candidates.append(active_chunk_key)
+			candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				return _chunk_center(a).distance_squared_to(camera_ground) < _chunk_center(b).distance_squared_to(camera_ground)
+			)
 	pending_chunks.clear()
 	pending_chunks.append_array(candidates)
+	max_pending_chunks = maxi(max_pending_chunks, pending_chunks.size())
+	var now_usec := Time.get_ticks_usec()
+	for key in candidates:
+		if not chunk_requested_at_usec.has(key):
+			chunk_requested_at_usec[key] = now_usec
+	for key_variant in chunk_requested_at_usec.keys():
+		var tracked_key: Vector2i = key_variant
+		if not wanted.has(tracked_key) and not (chunk_build_active and tracked_key == active_chunk_key):
+			chunk_requested_at_usec.erase(tracked_key)
+
+
+
+static func _should_preempt_active_chunk(active_distance: float, nearest_distance: float) -> bool:
+	return (
+		active_distance - nearest_distance >= ACTIVE_PREEMPT_MIN_DISTANCE_ADVANTAGE_METRES
+		and active_distance >= nearest_distance * 1.5
+	)
 
 
 func _process_chunk_build() -> void:
@@ -457,10 +527,14 @@ func _process_chunk_build() -> void:
 		return
 	var started := Time.get_ticks_usec()
 	var finished: bool = builder.process_chunk_step(BUILD_BUDGET_USEC)
-	max_build_step_usec = maxi(max_build_step_usec, Time.get_ticks_usec() - started)
+	last_chunk_step_usec = Time.get_ticks_usec() - started
+	max_build_step_usec = maxi(max_build_step_usec, last_chunk_step_usec)
 	if finished:
+		var finalize_started := Time.get_ticks_usec()
 		var mesh: ArrayMesh = builder.finish_chunk()
 		_finish_chunk(active_chunk_key, mesh)
+		last_chunk_finalize_usec = Time.get_ticks_usec() - finalize_started
+		max_chunk_finalize_usec = maxi(max_chunk_finalize_usec, last_chunk_finalize_usec)
 		chunk_build_active = false
 
 
@@ -468,7 +542,9 @@ func _start_chunk_build(key: Vector2i) -> void:
 	# Build exact discovered hexes only. Coarsening cells into larger LOD hexes
 	# would expose terrain outside the Meeple-revealed footprint.
 	var cells := _get_discovered_cells_for_chunk(key)
+	active_chunk_cell_count = cells.size()
 	active_chunk_key = key
+	active_chunk_requested_at_usec = int(chunk_requested_at_usec.get(key, Time.get_ticks_usec()))
 	active_chunk_lod_step = 1
 	active_chunk_version = int(chunk_versions.get(key, 0))
 	chunk_build_active = true
@@ -494,7 +570,30 @@ func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
 	chunk_payload_bytes[key] = payload
 	total_mesh_payload_bytes += payload
 	peak_mesh_payload_bytes = maxi(peak_mesh_payload_bytes, total_mesh_payload_bytes)
+	last_chunk_queue_wait_usec = maxi(0, Time.get_ticks_usec() - active_chunk_requested_at_usec) if active_chunk_requested_at_usec > 0 else 0
+	max_chunk_queue_wait_usec = maxi(max_chunk_queue_wait_usec, last_chunk_queue_wait_usec)
+	total_chunk_queue_wait_usec += last_chunk_queue_wait_usec
+	completed_chunk_queue_wait_samples += 1
+	chunk_requested_at_usec.erase(key)
+	active_chunk_requested_at_usec = 0
+	last_chunk_cell_count = active_chunk_cell_count
+	total_cells_built += active_chunk_cell_count
 	total_chunks_built += 1
+	chunks_completed_since_report += 1
+	var now_usec := Time.get_ticks_usec()
+	var window_usec := now_usec - chunk_completion_window_usec
+	if window_usec >= 1000000:
+		last_chunks_per_second = float(chunks_completed_since_report) * 1000000.0 / float(window_usec)
+		chunks_completed_since_report = 0
+		chunk_completion_window_usec = now_usec
+
+
+func is_cell_rendered(cell: Vector2i) -> bool:
+	var cell_id := GRID.cell_id(cell)
+	if not cell_states.has(cell_id):
+		return false
+	var key := _cell_chunk_key(cell)
+	return loaded_chunks.has(key) and is_instance_valid(loaded_chunks[key]) and not dirty_chunks.has(key)
 
 
 func get_batch_count() -> int:
@@ -518,7 +617,29 @@ func get_diagnostics() -> Dictionary:
 		"lod_chunks_8x": _count_lod(8),
 		"mesh_payload_mb": float(total_mesh_payload_bytes) / 1048576.0,
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
+		"last_chunk_step_ms": float(last_chunk_step_usec) / 1000.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
+		"last_chunk_finalize_ms": float(last_chunk_finalize_usec) / 1000.0,
+		"max_chunk_finalize_ms": float(max_chunk_finalize_usec) / 1000.0,
+		"active_chunk_cell_count": active_chunk_cell_count,
+		"last_chunk_cell_count": last_chunk_cell_count,
+		"total_cells_built": total_cells_built,
+		"last_chunk_queue_wait_ms": float(last_chunk_queue_wait_usec) / 1000.0,
+		"max_chunk_queue_wait_ms": float(max_chunk_queue_wait_usec) / 1000.0,
+		"average_chunk_queue_wait_ms": float(total_chunk_queue_wait_usec) / 1000.0 / float(maxi(1, completed_chunk_queue_wait_samples)),
+		"chunks_completed_per_second": last_chunks_per_second,
+		"max_pending_chunks": max_pending_chunks,
+		"chunk_builds_cancelled": total_chunk_builds_cancelled,
+		"builder_last_cell_emit_ms": float(builder.last_cell_emit_usec) / 1000.0,
+		"builder_max_cell_emit_ms": float(builder.max_cell_emit_usec) / 1000.0,
+		"builder_height_sampling_ms": float(builder.last_height_sampling_usec) / 1000.0,
+		"builder_geometry_buffer_ms": float(builder.last_geometry_buffer_usec) / 1000.0,
+		"builder_mesh_creation_ms": float(builder.last_mesh_creation_usec) / 1000.0,
+		"builder_mesh_upload_ms": float(builder.last_mesh_upload_usec) / 1000.0,
+		"builder_total_build_ms": float(builder.last_total_build_usec) / 1000.0,
+		"wildlife_illumination_last_ms": float(wildlife_illumination_last_usec) / 1000.0,
+		"wildlife_illumination_max_ms": float(wildlife_illumination_max_usec) / 1000.0,
+		"wildlife_illumination_average_ms": float(wildlife_illumination_total_usec) / 1000.0 / float(maxi(1, wildlife_illumination_samples)),
 	}
 
 

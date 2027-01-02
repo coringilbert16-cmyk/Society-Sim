@@ -4,6 +4,7 @@ extends RefCounted
 ## It deliberately stores no duplicate inventory, health, or world-object state.
 
 var world: Node3D
+var capture_timings_usec: Dictionary = {}
 
 
 func configure(world_node: Node3D) -> void:
@@ -11,6 +12,7 @@ func configure(world_node: Node3D) -> void:
 
 
 func capture(member_ids: Array) -> Dictionary:
+	var capture_started := Time.get_ticks_usec()
 	var members: Array[Node3D] = []
 	if world == null or not is_instance_valid(world) or not world.is_inside_tree():
 		return {"population": 0, "fire_count": 0, "lit_fire_count": 0, "shelter_count": 0, "usable_water_source_count": 0}
@@ -23,7 +25,9 @@ func capture(member_ids: Array) -> Dictionary:
 		var profile: CharacterProfile = candidate.get("character_profile") as CharacterProfile
 		if profile != null and member_lookup.has(profile.character_id):
 			members.append(candidate as Node3D)
+	capture_timings_usec["member_scan"] = Time.get_ticks_usec() - capture_started
 
+	capture_started = Time.get_ticks_usec()
 	var fire_count := 0
 	var lit_fire_count := 0
 	for fire in world.get_tree().get_nodes_in_group("campfire"):
@@ -34,6 +38,9 @@ func capture(member_ids: Array) -> Dictionary:
 		if visual != null and bool(visual.get("lit")):
 			lit_fire_count += 1
 
+	capture_timings_usec["campfire_scan"] = Time.get_ticks_usec() - capture_started
+
+	capture_started = Time.get_ticks_usec()
 	var shelter_count := 0
 	for object in world.get_tree().get_nodes_in_group("crafting_world_object"):
 		if not is_instance_valid(object) or object.is_queued_for_deletion():
@@ -41,8 +48,15 @@ func capture(member_ids: Array) -> Dictionary:
 		if str(object.get("output_id")) == "lean_to":
 			shelter_count += 1
 
+	capture_timings_usec["shelter_object_scan"] = Time.get_ticks_usec() - capture_started
+
+	capture_started = Time.get_ticks_usec()
 	var water_sources := _get_usable_water_sources()
+	capture_timings_usec["water_sources"] = Time.get_ticks_usec() - capture_started
+
+	capture_started = Time.get_ticks_usec()
 	var shelter_work := _get_shelter_work_status(members, shelter_count)
+	capture_timings_usec["shelter_work_status"] = Time.get_ticks_usec() - capture_started
 	return {
 		"community_id": "",
 		"population": members.size(),
@@ -54,6 +68,10 @@ func capture(member_ids: Array) -> Dictionary:
 		"usable_water_source_count": water_sources.size(),
 		"water_source_ids": water_sources
 	}
+
+
+func get_diagnostics() -> Dictionary:
+	return {"capture_timings_usec": capture_timings_usec.duplicate(true)}
 
 
 func _get_shelter_work_status(members: Array[Node3D], shelter_count: int) -> Dictionary:

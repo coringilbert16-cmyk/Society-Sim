@@ -78,6 +78,13 @@ func _build_goal(goal_id: String, title: String, satisfied: bool, progress: floa
 	}
 
 
+func get_diagnostics() -> Dictionary:
+	if tracker == null:
+		return {"tracker_timings": {}}
+	var diagnostics: Dictionary = tracker.call("get_diagnostics")
+	return {"tracker_timings": diagnostics.get("capture_timings_usec", {})}
+
+
 func get_state() -> Dictionary:
 	return latest_state.duplicate(true)
 

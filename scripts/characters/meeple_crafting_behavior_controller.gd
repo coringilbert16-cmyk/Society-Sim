@@ -392,7 +392,7 @@ func _output_already_exists(
 ) -> bool:
 	if recipe.output == null:
 		return false
-	var target_quantity := maxi(1, requested_quantity)
+	var target_quantity := maxi(recipe.output.quantity, requested_quantity)
 	if recipe.output.output_type == "inventory_item":
 		return int(individual_inventory.get(recipe.output.output_id, 0)) >= target_quantity
 	if recipe.output.output_type == "world_object":

@@ -6,6 +6,7 @@ var clock: Node
 var temperature_label: Label
 var time_label: Label
 var speed_buttons: Dictionary = {}
+var pause_button: Button
 
 
 func configure(world_node: Node, clock_node: Node) -> void:
@@ -14,6 +15,8 @@ func configure(world_node: Node, clock_node: Node) -> void:
 
 
 func _ready() -> void:
+	# The controls must remain interactive while the simulation tree is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var layer := CanvasLayer.new()
 	layer.name = "WorldClockCanvas"
 	layer.layer = 20
@@ -39,10 +42,20 @@ func _ready() -> void:
 		button.pressed.connect(_select_speed.bind(speed))
 		row.add_child(button)
 		speed_buttons[speed] = button
+	pause_button = Button.new()
+	pause_button.text = "Pause"
+	pause_button.pressed.connect(_toggle_pause)
+	row.add_child(pause_button)
 	_update_display()
 
 
 func _process(_delta: float) -> void:
+	_update_display()
+
+
+func _toggle_pause() -> void:
+	if clock != null and is_instance_valid(clock):
+		clock.call("toggle_paused")
 	_update_display()
 
 
@@ -59,6 +72,8 @@ func _update_display() -> void:
 	time_label.text = "Day %d  %s" % [day, str(clock.call("get_time_string"))]
 	var temperature := float(world.call("get_ambient_temperature_c")) if world != null and is_instance_valid(world) else 0.0
 	temperature_label.text = "Ambient: %.1f °C" % temperature
+	if pause_button != null:
+		pause_button.text = "Resume" if bool(clock.call("get_is_paused")) else "Pause"
 	for speed in speed_buttons:
 		var button := speed_buttons[speed] as Button
 		if button != null:

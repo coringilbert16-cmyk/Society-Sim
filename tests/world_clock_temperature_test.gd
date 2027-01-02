@@ -1,6 +1,7 @@
 extends SceneTree
 
 const ClockScript = preload("res://scripts/world_clock.gd")
+const ClockHudScript = preload("res://scripts/world_clock_hud.gd")
 const TemperatureScript = preload("res://scripts/environment_temperature.gd")
 const ThermalControllerScript = preload("res://scripts/characters/meeple_thermal_controller.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
@@ -17,6 +18,14 @@ class FakeTemperatureWorld:
 
 	func get_shelter_protection_factor(_position: Vector3) -> float:
 		return shelter_factor
+
+
+class ProcessCounter:
+	extends Node
+	var process_count := 0
+
+	func _process(_delta: float) -> void:
+		process_count += 1
 
 
 func _initialize() -> void:
@@ -45,7 +54,33 @@ func _run() -> void:
 	_check(bool(clock.call("set_speed", 2.0)) and is_equal_approx(Engine.time_scale, 2.0), "2x speed changes the engine-wide simulation time scale", failures)
 	_check(bool(clock.call("set_speed", 3.0)) and is_equal_approx(Engine.time_scale, 3.0), "3x speed changes the engine-wide simulation time scale", failures)
 	_check(not bool(clock.call("set_speed", 4.0)), "unsupported simulation speeds are rejected", failures)
-	clock.call("set_speed", 1.0)
+	clock.set("elapsed_simulated_seconds", 0.0)
+	var paused_counter := ProcessCounter.new()
+	root.add_child(paused_counter)
+	clock.call("set_paused", true)
+	_check(bool(clock.call("get_is_paused")) and paused, "pausing pauses the SceneTree", failures)
+	_check(is_equal_approx(Engine.time_scale, 3.0), "pausing preserves the selected engine time scale", failures)
+	await process_frame
+	_check(paused_counter.process_count == 0, "simulation nodes stop processing while paused", failures)
+	_check(is_zero_approx(float(clock.get("elapsed_simulated_seconds"))), "world time does not advance while paused", failures)
+	clock.call("set_speed", 2.0)
+	_check(paused and is_equal_approx(Engine.time_scale, 2.0), "changing speed while paused keeps the tree paused and updates the selected speed", failures)
+
+	var hud_world := FakeTemperatureWorld.new()
+	root.add_child(hud_world)
+	var hud: Node = ClockHudScript.new()
+	hud.call("configure", hud_world, clock)
+	root.add_child(hud)
+	_check(hud.process_mode == Node.PROCESS_MODE_ALWAYS, "pause controls remain processable while the SceneTree is paused", failures)
+	hud.call("_process", 0.016)
+	_check(str(hud.get("pause_button").text) == "Resume", "paused HUD displays Resume", failures)
+	hud.call("_toggle_pause")
+	_check(not paused and not bool(clock.call("get_is_paused")), "Resume control unpauses the SceneTree", failures)
+	_check(is_equal_approx(Engine.time_scale, 2.0), "resuming restores the selected simulation speed", failures)
+	await process_frame
+	_check(paused_counter.process_count > 0, "simulation nodes resume processing after unpausing", failures)
+	hud.call("_select_speed", 1.0)
+	_check(is_equal_approx(Engine.time_scale, 1.0), "speed controls remain functional after resuming", failures)
 
 	var temperature_a: Node = TemperatureScript.new()
 	var temperature_b: Node = TemperatureScript.new()
@@ -138,6 +173,7 @@ func _run() -> void:
 	extreme_hot_controller.call("_process", 4500.0)
 	_check(str(extreme_hot_controller.get("thermal_condition")) == "heatstroke" and float(extreme_hot_state.health) < 100.0, "extreme heat causes heatstroke and health damage", failures)
 
+	paused = false
 	Engine.time_scale = 1.0
 	if failures.is_empty():
 		print("WORLD_CLOCK_TEMPERATURE_TEST_PASS")

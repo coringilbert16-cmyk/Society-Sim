@@ -86,6 +86,7 @@ class FakeWorld:
 	var interest_controller: RefCounted
 	var world_knowledge: Node
 	var community_manager: Node
+	var crafting_job_manager: RefCounted
 	var shelter_protection_factor := 0.0
 	var water_sources: Dictionary = {}
 
@@ -102,6 +103,28 @@ class FakeWorld:
 
 	func get_shelter_protection_factor(_position: Vector3) -> float:
 		return shelter_protection_factor
+
+
+class FakeCraftingManager:
+	extends RefCounted
+
+	var interrupt_calls := 0
+	var last_job_id := ""
+	var last_profile_id := ""
+	var last_reason := ""
+
+	func interrupt_participant(job_id: String, profile_id: String, reason: String) -> bool:
+		interrupt_calls += 1
+		last_job_id = job_id
+		last_profile_id = profile_id
+		last_reason = reason
+		return true
+
+
+class FakeFireVisual:
+	extends Node
+
+	var lit := true
 
 
 class FakeVision:
@@ -407,6 +430,44 @@ func _run() -> void:
 	_check(not bool(controller.get("resting")), "rest escalates when the sleep deadline is reached", failures)
 	_check(bool(meeple.sleeping), "Meeple starts sleeping instead of remaining stuck in the resting pose", failures)
 	_check(str(controller.get("active_objective").get("action", "")) == "sleep", "sleep replaces the completed rest objective", failures)
+
+	# Survival needs must interrupt active work and route a Meeple to an existing fire.
+	var fire := Node3D.new()
+	fire.add_to_group("campfire")
+	var fire_visual := FakeFireVisual.new()
+	fire_visual.name = "CampfireVisual"
+	fire.add_child(fire_visual)
+	fire.position = Vector3(8.0, 0.0, 0.0)
+	root.add_child(fire)
+	state.hunger = 0.0
+	state.thirst = 0.0
+	state.fatigue = 0.0
+	state.waking_hours_since_sleep = 0.0
+	state.exposure = 30.0
+	controller.set("active_objective", {"action": "pursue_planner_gather", "material_id": "wood"})
+	controller.set("suspended_objective", {})
+	controller.set("survival_override_clock", 0.0)
+	meeple.is_pursuing_objective = true
+	controller.call("update_survival_override", 0.5)
+	_check(str(controller.get("active_objective").get("action", "")) == "seek_fire", "rising exposure interrupts active gathering and selects a known lit fire", failures)
+	_check(controller.get("active_objective").get("target") == fire, "warmth objective targets the existing lit campfire", failures)
+	_check(not bool(meeple.is_pursuing_objective) and bool(meeple.is_pursuing_need), "survival need takes control from the ordinary objective", failures)
+
+	# The same override runs before crafting-job synchronization, preserving
+	# job progress by interrupting this Meeple's participation rather than cancelling the job.
+	var fake_manager := FakeCraftingManager.new()
+	world.crafting_job_manager = fake_manager
+	meeple.active_crafting_job_id = "craft_job_survival_test"
+	controller.set("active_objective", {})
+	controller.set("suspended_objective", {})
+	controller.set("survival_override_clock", 0.0)
+	meeple.is_pursuing_need = false
+	meeple.is_pursuing_objective = false
+	controller.call("update_survival_override", 0.5)
+	_check(fake_manager.interrupt_calls == 1, "active crafting participation is interrupted for urgent warmth", failures)
+	_check(fake_manager.last_job_id == "craft_job_survival_test" and fake_manager.last_profile_id == profile.character_id, "craft interruption targets the correct job participant", failures)
+	_check(str(controller.get("active_objective").get("action", "")) == "seek_fire", "crafting Meeple immediately begins seeking the existing fire", failures)
+	fire.free()
 
 	if failures.is_empty():
 		print("MEEPLE_DECISION_CONTROLLER_TEST_PASS")

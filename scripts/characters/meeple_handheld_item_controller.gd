@@ -271,6 +271,8 @@ func deploy_sleeping_pad() -> bool:
 		return false
 	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
 		return true
+	if profile.has_method("is_inventory_item_reserved") and profile.is_inventory_item_reserved("sleeping_pad"):
+		return false
 	if held_items.has("sleeping_pad"):
 		detach_item("sleeping_pad")
 	var document := GLTFDocument.new()
@@ -286,6 +288,7 @@ func deploy_sleeping_pad() -> bool:
 	model.scale = Vector3.ONE * 0.85
 	model.set_meta("deployed_sleeping_pad", true)
 	model.add_to_group("deployed_sleeping_pad")
+	model.add_to_group("perceivable")
 	world.add_child(model)
 	var ground_height := float(world.call("get_terrain_height", meeple.global_position.x, meeple.global_position.z)) if world.has_method("get_terrain_height") else meeple.global_position.y
 	model.global_position = Vector3(meeple.global_position.x, ground_height + 0.025, meeple.global_position.z)

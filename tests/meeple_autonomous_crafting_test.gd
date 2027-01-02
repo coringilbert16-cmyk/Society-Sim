@@ -214,6 +214,18 @@ func _run() -> void:
 	_check(profile.inventory_item_metadata.has("torch"), "crafted output retains its authored visual metadata for hand presentation", failures)
 	_check(profile.last_crafted_item_id == "torch", "crafted output is marked as the preferred item for visible hand presentation", failures)
 
+	# A personal stock target of two repeats a one-unit crafting job.
+	profile.inventory["sticks"] = 1
+	profile.inventory["plant_fiber"] = 3
+	var repeat_plan: Dictionary = controller.call("evaluate_next_action")
+	_check(repeat_plan.get("action", "") == "craft" and repeat_plan.get("recipe_id", "") == "torch", "autonomous planner crafts a second copy when one torch is already owned", failures)
+	controller.call("_start_crafting", "torch")
+	var second_job: CraftingJob = manager.call("get_job", fake_meeple.active_crafting_job_id) as CraftingJob
+	_check(second_job != null and second_job.recipe_id == "torch", "second copy is a separate one-at-a-time crafting job", failures)
+	if second_job != null:
+		manager.call("advance_all", 30.0)
+	_check(int(profile.inventory.get("torch", 0)) == 2, "second completed crafting action stacks another copy in the same inventory slot", failures)
+
 	for pickup in world.get_tree().get_nodes_in_group("resource_pickup"):
 		pickup.queue_free()
 	await process_frame
@@ -283,6 +295,22 @@ func _run() -> void:
 		"world structure target completes when the requested number exists",
 		failures
 	)
+
+	# Nearby Meeples can pass surplus craftable items without losing their last copy.
+	var sharing_controller: Node = load("res://scripts/characters/meeple_language_controller.gd").new()
+	fake_meeple.add_child(sharing_controller)
+	sharing_controller.call("setup", fake_meeple, profile)
+	var recipient_profile: CharacterProfile = ProfileScript.new()
+	recipient_profile.character_id = "item_recipient"
+	profile.inventory["rope"] = 2
+	profile.inventory_item_metadata["rope"] = {"model_path": "res://blender/rope_bundle.glb"}
+	_check(bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "rope")), "Meeple can pass one surplus craftable item to another Meeple", failures)
+	_check(int(profile.inventory.get("rope", 0)) == 1 and int(recipient_profile.inventory.get("rope", 0)) == 1, "item transfer preserves one copy with the giver and adds one to the recipient", failures)
+	_check(recipient_profile.inventory_item_metadata.has("rope"), "transferred item retains its visual metadata", failures)
+	_check(not bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "rope")), "Meeple does not transfer another copy when recipient already owns one", failures)
+	profile.inventory["stone_knife"] = 1
+	_check(not bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "stone_knife")), "Meeple does not give away the only copy of a craftable item", failures)
+	sharing_controller.queue_free()
 
 	world.queue_free()
 	await process_frame

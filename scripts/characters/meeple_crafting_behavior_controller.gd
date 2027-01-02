@@ -197,8 +197,8 @@ func evaluate_next_action() -> Dictionary:
 	# A sleeping mat is worth preparing before exhaustion forces a rest.
 	if state != null and state.fatigue >= SLEEPING_PAD_DESIRE_FATIGUE:
 		var pad_recipe: CraftingRecipe = registry.call("get_recipe", "sleeping_pad") as CraftingRecipe
-		if pad_recipe != null and _knows_recipe(pad_recipe) and not _output_already_exists(pad_recipe, individual_inventory):
-			var pad_plan := _resolve_recipe("sleeping_pad", 1, individual_inventory, 0)
+		if pad_recipe != null and _knows_recipe(pad_recipe) and not _output_already_exists(pad_recipe, individual_inventory, _get_autonomous_target_quantity(pad_recipe)):
+			var pad_plan := _resolve_recipe("sleeping_pad", _get_autonomous_target_quantity(pad_recipe), individual_inventory, 0)
 			if str(pad_plan.get("action", "wait")) in ["craft", "gather"]:
 				pad_plan["goal_recipe_id"] = "sleeping_pad"
 				return pad_plan
@@ -206,13 +206,22 @@ func evaluate_next_action() -> Dictionary:
 		var recipe: CraftingRecipe = registry.call("get_recipe", recipe_id) as CraftingRecipe
 		if recipe == null or not _knows_recipe(recipe):
 			continue
-		if _output_already_exists(recipe, individual_inventory):
+		var target_quantity := _get_autonomous_target_quantity(recipe)
+		if _output_already_exists(recipe, individual_inventory, target_quantity):
 			continue
-		var plan := _resolve_recipe(recipe_id, 1, individual_inventory, 0)
+		var plan := _resolve_recipe(recipe_id, target_quantity, individual_inventory, 0)
 		if str(plan.get("action", "wait")) in ["craft", "gather"]:
 			plan["goal_recipe_id"] = recipe_id
 			return plan
 	return {"action": "wait", "reason": "no_available_goal"}
+
+
+## Autonomous personal stock target. Each unit is still produced by a
+## separate crafting job; this only tells the planner to repeat the action.
+func _get_autonomous_target_quantity(recipe: CraftingRecipe) -> int:
+	if recipe == null or recipe.output == null:
+		return 1
+	return 2 if recipe.output.output_type == "inventory_item" else maxi(1, recipe.output.quantity)
 
 
 func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inventory: Dictionary, depth: int) -> Dictionary:

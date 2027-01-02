@@ -56,7 +56,11 @@ class FakeProjectCraftingController:
 	extends Node
 
 	var can_pursue := true
+	var sleeping_pad_available := true
 	var requested_recipe_id := ""
+
+	func recipe_output_available(recipe_id: String) -> bool:
+		return sleeping_pad_available if recipe_id == "sleeping_pad" else false
 
 	func can_pursue_recipe_for_objective(_recipe_id: String) -> bool:
 		return can_pursue
@@ -308,8 +312,12 @@ func _run() -> void:
 		"title": "Provide shelter for every community member",
 		"status": "active"
 	}]
+	project_crafting.sleeping_pad_available = false
 	var shelter_project: Dictionary = controller.call("_get_best_community_development_candidate")
-	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "lean_to", "shelter requirement resolves to the existing lean-to recipe", failures)
+	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "sleeping_pad", "Coordinator assigns Sleeping Pad crafting before lean-to construction", failures)
+	project_crafting.sleeping_pad_available = true
+	shelter_project = controller.call("_get_best_community_development_candidate")
+	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "lean_to", "Coordinator advances to lean-to once a Sleeping Pad is available", failures)
 	var first_shelter := FakeShelter.new()
 	first_shelter.add_to_group("crafting_world_object")
 	root.add_child(first_shelter)

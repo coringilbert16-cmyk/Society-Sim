@@ -40,7 +40,7 @@ var world_sky_material: ProceduralSkyMaterial
 var sun_light: DirectionalLight3D
 
 ## Optional per-meeple innate trait dictionaries, indexed by meeple spawn order.
-@export_range(1, 100, 1) var initial_meeple_count: int = 5
+@export_range(1, 100, 1) var initial_meeple_count: int = 10
 @export var meeple_trait_profiles: Array[Dictionary] = []
 ## Optional per-meeple innate drive overrides, indexed by spawn order.
 @export var meeple_drive_profiles: Array[Dictionary] = []

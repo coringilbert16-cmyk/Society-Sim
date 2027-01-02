@@ -93,9 +93,14 @@ func get_recipe_work_status(recipe_id: String) -> Dictionary:
 	var action := str(plan.get("action", "wait"))
 	if action == "gather":
 		var material_id := str(plan.get("material_id", ""))
+		var material_name := material_id.replace("_", " ")
+		var target_recipe_id := str(plan.get("for_recipe_id", recipe_id))
+		var detail := "Gather " + material_name
+		if recipe_id == "lean_to" and target_recipe_id == "sleeping_pad":
+			detail = "Gather " + material_name + " to craft the required Sleeping Pad"
 		if has_material_source(material_id):
-			return {"stage": "gathering", "material_id": material_id, "detail": "Gather " + material_id.replace("_", " ")}
-		return {"stage": "blocked", "blocker": "No available source for " + material_id.replace("_", " ")}
+			return {"stage": "gathering", "recipe_id": target_recipe_id, "material_id": material_id, "detail": detail}
+		return {"stage": "blocked", "blocker": "No available source for " + material_name}
 	if action == "craft":
 		var planned_recipe_id := str(plan.get("recipe_id", recipe_id))
 		var planned_name := planned_recipe_id.replace("_", " ")

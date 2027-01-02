@@ -155,15 +155,15 @@ func communicate_concept(concept_id: String, recipient_profile: CharacterProfile
 
 
 
-## Passes one surplus craftable item to a nearby Meeple who does not own
-## one yet. The giver keeps at least one copy; reserved or equipped items
+## Passes one craftable item to a nearby Meeple who does not own one yet.
+## This may give away the giver's last copy; reserved or equipped items
 ## remain with their owner. Physical proximity is checked by the caller.
 func transfer_craftable_item_to(recipient_profile: CharacterProfile, item_id: String) -> bool:
 	if character_profile == null or recipient_profile == null or recipient_profile == character_profile:
 		return false
 	if not CRAFTABLE_ITEM_IDS.has(item_id):
 		return false
-	if int(character_profile.inventory.get(item_id, 0)) <= 1:
+	if int(character_profile.inventory.get(item_id, 0)) <= 0:
 		return false
 	if int(recipient_profile.inventory.get(item_id, 0)) > 0:
 		return false

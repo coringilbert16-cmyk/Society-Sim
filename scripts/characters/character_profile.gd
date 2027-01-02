@@ -59,6 +59,10 @@ const WOVEN_BASKET_BONUS_SLOTS := 5
 ## Runtime equipment state. Inventory ownership alone never grants item effects.
 var equipped_item_ids: Array[String] = []
 
+## Items held back for an explicit project purpose. The item remains in inventory
+## so the owning crafting job can consume it, but ordinary portable use is blocked.
+@export var reserved_inventory_items: Dictionary = {}
+
 ## Presentation metadata for portable crafted items, keyed by inventory item ID.
 ## Quantity remains in inventory; this stores model/configuration data only.
 @export var inventory_item_metadata: Dictionary = {}
@@ -216,6 +220,30 @@ func set_item_equipped(item_id: String, equipped: bool) -> void:
 			equipped_item_ids.append(item_id)
 	else:
 		equipped_item_ids.erase(item_id)
+
+
+func reserve_inventory_item(item_id: String, quantity: int = 1, purpose: String = "") -> void:
+	if item_id.strip_edges().is_empty() or quantity <= 0:
+		return
+	reserved_inventory_items[item_id] = {"quantity": quantity, "purpose": purpose}
+
+
+func release_inventory_item(item_id: String, purpose: String = "") -> void:
+	if not reserved_inventory_items.has(item_id):
+		return
+	var reservation: Dictionary = reserved_inventory_items[item_id]
+	if not purpose.is_empty() and str(reservation.get("purpose", "")) != purpose:
+		return
+	reserved_inventory_items.erase(item_id)
+
+
+func is_inventory_item_reserved(item_id: String) -> bool:
+	return reserved_inventory_items.has(item_id)
+
+
+func get_reserved_inventory_quantity(item_id: String) -> int:
+	var reservation: Variant = reserved_inventory_items.get(item_id, {})
+	return maxi(0, int(reservation.get("quantity", 0))) if reservation is Dictionary else 0
 
 
 ## Inventory slots count distinct material stacks, not individual units.

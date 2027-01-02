@@ -70,6 +70,9 @@ func set_community_project_context(goal_key: String, goal_title: String) -> void
 func clear_community_project_context() -> void:
 	if community_project_goal_key == "provide_shelter_for_every_member" and profile != null:
 		profile.release_inventory_item("sleeping_pad", "community_shelter")
+		var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+		if handheld != null and handheld.has_method("sync_inventory"):
+			handheld.call("sync_inventory", true)
 	community_project_goal_key = ""
 	community_project_title = ""
 	last_project_activity = ""

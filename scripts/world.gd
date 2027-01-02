@@ -85,6 +85,11 @@ var persistent_rock_nodes_by_id: Dictionary:
 		return environment_lifecycle.get("persistent_rock_nodes_by_id") if environment_lifecycle != null else {}
 var performance_metrics: Dictionary = {}
 
+@export_group("Performance Diagnostics")
+@export var performance_diagnostics_enabled: bool = true
+@export_range(1.0, 30.0, 1.0) var performance_diagnostics_interval_seconds: float = 5.0
+var performance_diagnostics_elapsed := 0.0
+
 
 func _ready() -> void:
 	rng.seed = WORLD_SEED
@@ -637,6 +642,11 @@ func _process(delta: float) -> void:
 		community_manager.call("update", delta)
 		_record_performance_sample("community_manager_update", Time.get_ticks_usec() - community_started)
 	_record_performance_sample("world_process_frame", Time.get_ticks_usec() - frame_started)
+	if performance_diagnostics_enabled:
+		performance_diagnostics_elapsed += delta
+		if performance_diagnostics_elapsed >= maxf(1.0, performance_diagnostics_interval_seconds):
+			performance_diagnostics_elapsed = 0.0
+			_print_performance_diagnostics()
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
@@ -1075,3 +1085,30 @@ func get_hex_visibility_diagnostics() -> Dictionary:
 		"live_environment_objects": live_object_count,
 		"indexed_perceivable_objects": _get_indexed_perceivable_object_count()
 	}
+
+
+func _print_performance_diagnostics() -> void:
+	var diagnostics := get_performance_diagnostics()
+	var timings: Dictionary = diagnostics.get("timings", {})
+	var terrain: Dictionary = diagnostics.get("terrain_rendering", {})
+	print("PERF world_frame=%s ms | streaming=%s ms | crafting=%s ms | community=%s ms | terrain_step=%s ms (max %s) | terrain_finalize=%s ms (max %s) | pending_chunks=%d | loaded_chunks=%d | active_chunk_cells=%d" % [
+		_format_performance_metric(timings, "world_process_frame"),
+		_format_performance_metric(timings, "streaming_work"),
+		_format_performance_metric(timings, "crafting_job_advance"),
+		_format_performance_metric(timings, "community_manager_update"),
+		str(terrain.get("last_chunk_step_ms", 0.0)),
+		str(terrain.get("max_build_step_ms", 0.0)),
+		str(terrain.get("last_chunk_finalize_ms", 0.0)),
+		str(terrain.get("max_chunk_finalize_ms", 0.0)),
+		int(terrain.get("pending_chunks", 0)),
+		int(terrain.get("loaded_chunks", 0)),
+		int(terrain.get("active_chunk_cell_count", 0))
+	])
+
+
+func _format_performance_metric(timings: Dictionary, metric_name: String) -> String:
+	var metric: Dictionary = timings.get(metric_name, {})
+	return "%.2f (max %.2f)" % [
+		float(metric.get("last_usec", 0)) / 1000.0,
+		float(metric.get("max_usec", 0)) / 1000.0
+	]

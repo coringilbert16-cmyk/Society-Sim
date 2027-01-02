@@ -271,10 +271,10 @@ func attach_item(item_id: String) -> bool:
 func deploy_sleeping_pad() -> bool:
 	if profile == null or meeple == null or world == null or int(profile.inventory.get("sleeping_pad", 0)) <= 0:
 		return false
-	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
-		return true
 	if profile.has_method("is_inventory_item_reserved") and profile.is_inventory_item_reserved("sleeping_pad"):
 		return false
+	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
+		return true
 	if held_items.has("sleeping_pad"):
 		detach_item("sleeping_pad")
 	var document := GLTFDocument.new()

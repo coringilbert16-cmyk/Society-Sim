@@ -478,7 +478,8 @@ func _refresh_streaming() -> void:
 static func _get_discovered_chunk_keys(indexed_chunks: Dictionary) -> Array[Vector2i]:
 	var keys: Array[Vector2i] = []
 	for key_variant in indexed_chunks.keys():
-		keys.append(key_variant as Vector2i)
+		var key: Vector2i = key_variant
+		keys.append(key)
 	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.x < b.x or (a.x == b.x and a.y < b.y)
 	)

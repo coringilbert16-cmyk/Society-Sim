@@ -139,11 +139,13 @@ func sync_inventory(force: bool = false) -> void:
 		if int(profile.inventory.get(item_id, 0)) <= 0:
 			detach_item(str(item_id))
 	var preferred_item := profile.last_crafted_item_id
-	if not preferred_item.is_empty() and not (preferred_item == "torch" and _torch_daylight_stowed) and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
+	if not preferred_item.is_empty() and not (preferred_item == "torch" and _torch_daylight_stowed) and not profile.is_inventory_item_reserved(preferred_item) and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
 		_make_room_for_item(preferred_item)
 		attach_item(preferred_item)
 	for item_id in PRIORITY_ORDER:
 		if item_id == "torch" and _torch_daylight_stowed:
+			continue
+		if profile.is_inventory_item_reserved(item_id):
 			continue
 		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id) and not held_items.has(item_id):
 			attach_item(item_id)

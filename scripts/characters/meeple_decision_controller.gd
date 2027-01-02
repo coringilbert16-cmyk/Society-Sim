@@ -130,6 +130,12 @@ func _suspend_work_for_survival_need(reason: String) -> void:
 	# Keep the Coordinator's project context and its reserved Sleeping Pad while
 	# the survival need temporarily takes control.
 	active_objective.clear()
+	if resting:
+		resting = false
+		if meeple.has_method("stow_sleeping_pad"):
+			meeple.call("stow_sleeping_pad")
+		if meeple.has_method("set_rest_pose"):
+			meeple.call("set_rest_pose", "standing")
 	meeple.set("is_pursuing_need", false)
 	meeple.set("is_pursuing_objective", false)
 	if not str(meeple.get("active_crafting_job_id")).is_empty():

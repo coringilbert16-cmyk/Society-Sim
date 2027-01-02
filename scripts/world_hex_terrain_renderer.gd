@@ -49,6 +49,19 @@ var last_chunk_step_usec := 0
 var last_chunk_finalize_usec := 0
 var max_chunk_finalize_usec := 0
 var active_chunk_cell_count := 0
+var chunk_requested_at_usec: Dictionary = {}
+var last_chunk_queue_wait_usec := 0
+var max_chunk_queue_wait_usec := 0
+var total_chunk_queue_wait_usec := 0
+var completed_chunk_queue_wait_samples := 0
+var chunks_completed_since_report := 0
+var chunk_completion_window_usec := Time.get_ticks_usec()
+var last_chunks_per_second := 0.0
+var max_pending_chunks := 0
+var wildlife_illumination_last_usec := 0
+var wildlife_illumination_max_usec := 0
+var wildlife_illumination_total_usec := 0
+var wildlife_illumination_samples := 0
 
 
 func configure(camera: Camera3D, sampler: Callable, illumination_provider: Callable) -> void:
@@ -70,7 +83,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if world_camera == null or not is_instance_valid(world_camera):
 		return
+	var illumination_started := Time.get_ticks_usec()
 	_update_illumination()
+	wildlife_illumination_last_usec = Time.get_ticks_usec() - illumination_started
+	wildlife_illumination_max_usec = maxi(wildlife_illumination_max_usec, wildlife_illumination_last_usec)
+	wildlife_illumination_total_usec += wildlife_illumination_last_usec
+	wildlife_illumination_samples += 1
 	stream_clock += delta
 	if stream_clock >= STREAM_INTERVAL:
 		stream_clock = 0.0
@@ -447,6 +465,15 @@ func _refresh_streaming() -> void:
 	)
 	pending_chunks.clear()
 	pending_chunks.append_array(candidates)
+	max_pending_chunks = maxi(max_pending_chunks, pending_chunks.size())
+	var now_usec := Time.get_ticks_usec()
+	for key in candidates:
+		if not chunk_requested_at_usec.has(key):
+			chunk_requested_at_usec[key] = now_usec
+	for key_variant in chunk_requested_at_usec.keys():
+		var tracked_key: Vector2i = key_variant
+		if not wanted.has(tracked_key) and not (chunk_build_active and tracked_key == active_chunk_key):
+			chunk_requested_at_usec.erase(tracked_key)
 
 
 func _process_chunk_build() -> void:
@@ -478,6 +505,12 @@ func _start_chunk_build(key: Vector2i) -> void:
 	var cells := _get_discovered_cells_for_chunk(key)
 	active_chunk_cell_count = cells.size()
 	active_chunk_key = key
+	var queued_at := int(chunk_requested_at_usec.get(key, Time.get_ticks_usec()))
+	last_chunk_queue_wait_usec = maxi(0, Time.get_ticks_usec() - queued_at)
+	max_chunk_queue_wait_usec = maxi(max_chunk_queue_wait_usec, last_chunk_queue_wait_usec)
+	total_chunk_queue_wait_usec += last_chunk_queue_wait_usec
+	completed_chunk_queue_wait_samples += 1
+	chunk_requested_at_usec.erase(key)
 	active_chunk_lod_step = 1
 	active_chunk_version = int(chunk_versions.get(key, 0))
 	chunk_build_active = true
@@ -504,6 +537,18 @@ func _finish_chunk(key: Vector2i, mesh: ArrayMesh) -> void:
 	total_mesh_payload_bytes += payload
 	peak_mesh_payload_bytes = maxi(peak_mesh_payload_bytes, total_mesh_payload_bytes)
 	total_chunks_built += 1
+	chunks_completed_since_report += 1
+	var now_usec := Time.get_ticks_usec()
+	var window_usec := now_usec - chunk_completion_window_usec
+	if window_usec >= 1000000:
+		last_chunks_per_second = float(chunks_completed_since_report) * 1000000.0 / float(window_usec)
+		chunks_completed_since_report = 0
+		chunk_completion_window_usec = now_usec
+
+
+func is_cell_rendered(cell: Vector2i) -> bool:
+	var key := _cell_chunk_key(cell)
+	return loaded_chunks.has(key) and is_instance_valid(loaded_chunks[key])
 
 
 func get_batch_count() -> int:
@@ -532,6 +577,19 @@ func get_diagnostics() -> Dictionary:
 		"last_chunk_finalize_ms": float(last_chunk_finalize_usec) / 1000.0,
 		"max_chunk_finalize_ms": float(max_chunk_finalize_usec) / 1000.0,
 		"active_chunk_cell_count": active_chunk_cell_count,
+		"last_chunk_queue_wait_ms": float(last_chunk_queue_wait_usec) / 1000.0,
+		"max_chunk_queue_wait_ms": float(max_chunk_queue_wait_usec) / 1000.0,
+		"average_chunk_queue_wait_ms": float(total_chunk_queue_wait_usec) / 1000.0 / float(maxi(1, completed_chunk_queue_wait_samples)),
+		"chunks_completed_per_second": last_chunks_per_second,
+		"max_pending_chunks": max_pending_chunks,
+		"builder_height_sampling_ms": float(builder.last_height_sampling_usec) / 1000.0,
+		"builder_geometry_buffer_ms": float(builder.last_geometry_buffer_usec) / 1000.0,
+		"builder_mesh_creation_ms": float(builder.last_mesh_creation_usec) / 1000.0,
+		"builder_mesh_upload_ms": float(builder.last_mesh_upload_usec) / 1000.0,
+		"builder_total_build_ms": float(builder.last_total_build_usec) / 1000.0,
+		"wildlife_illumination_last_ms": float(wildlife_illumination_last_usec) / 1000.0,
+		"wildlife_illumination_max_ms": float(wildlife_illumination_max_usec) / 1000.0,
+		"wildlife_illumination_average_ms": float(wildlife_illumination_total_usec) / 1000.0 / float(maxi(1, wildlife_illumination_samples)),
 	}
 
 

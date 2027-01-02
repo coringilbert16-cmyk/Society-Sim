@@ -385,24 +385,23 @@ func get_usable_water_sources() -> Array[String]:
 	if water_renderer == null:
 		return result
 	var discovered: Dictionary = water_renderer.get("discovered_cells")
-	if cached_water_source_discovery_count == discovered.size():
+	var discovery_order: Array = water_renderer.get("discovery_order")
+	if cached_water_source_discovery_count == discovery_order.size():
 		return cached_usable_water_sources.duplicate()
 
 	# Discovery only adds cells. Process only newly discovered wet cells and
 	# union them with already-known adjacent wet cells instead of rebuilding
 	# every connected water body from scratch on every discovery update.
-	if discovered.size() < cached_water_source_discovery_count:
+	if discovery_order.size() < cached_water_source_discovery_count:
 		water_processed_discovery_cells.clear()
 		water_component_parent.clear()
 		water_component_size.clear()
 		water_component_min_cell_id.clear()
 		water_component_accessible.clear()
 		cached_water_source_discovery_count = 0
-	for cell_variant in discovered.values():
-		var cell: Vector2i = cell_variant
+	for index in range(cached_water_source_discovery_count, discovery_order.size()):
+		var cell: Vector2i = discovery_order[index]
 		var cell_id := WorldHexGridScript.cell_id(cell)
-		if water_processed_discovery_cells.has(cell_id):
-			continue
 		water_processed_discovery_cells[cell_id] = true
 		if sample_water_at_cell(cell).is_empty():
 			continue
@@ -423,7 +422,7 @@ func get_usable_water_sources() -> Array[String]:
 	for root in accessible_roots:
 		result.append("water_body:" + str(water_component_min_cell_id[root]))
 	result.sort()
-	cached_water_source_discovery_count = discovered.size()
+	cached_water_source_discovery_count = discovery_order.size()
 	cached_usable_water_sources = result.duplicate()
 	return result
 

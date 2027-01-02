@@ -395,8 +395,9 @@ func _run() -> void:
 	_check(is_equal_approx(state.fatigue, 20.0), "rest controller does not double-apply fatigue recovery", failures)
 	_check(bool(controller.get("resting")), "rest continues until the central fatigue system reports recovery", failures)
 	state.fatigue = 5.0
+	state.thirst = 90.0
 	controller.call("_update_rest", 2.0)
-	_check(not bool(controller.get("resting")), "rest ends after fatigue falls below its finish threshold", failures)
+	_check(not bool(controller.get("resting")), "critical thirst interrupts ordinary rest when its priority exceeds low fatigue", failures)
 
 	# Sleep-deprivation fatigue floor can prevent ordinary rest from reaching 10.
 	state.fatigue = 54.0

@@ -137,7 +137,7 @@ func sync_inventory(force: bool = false) -> void:
 		return
 	_inventory_signature = signature
 	for item_id in held_items.keys():
-		if int(profile.inventory.get(item_id, 0)) <= 0:
+		if int(profile.inventory.get(item_id, 0)) <= 0 or profile.is_inventory_item_reserved(str(item_id)):
 			detach_item(str(item_id))
 	var preferred_item := profile.last_crafted_item_id
 	if not preferred_item.is_empty() and not (preferred_item == "torch" and _torch_daylight_stowed) and not profile.is_inventory_item_reserved(preferred_item) and not (preferred_item == "sleeping_pad" and profile.is_item_equipped("sleeping_pad")) and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
@@ -324,7 +324,8 @@ func stow_sleeping_pad() -> void:
 		var claimed_by := str(deployed_sleeping_pad.get_meta("sleeping_pad_claimed_by", ""))
 		if claimed_by == profile.character_id:
 			deployed_sleeping_pad.set_meta("sleeping_pad_claimed_by", "")
-			profile.set_item_equipped("sleeping_pad", owner_id == profile.character_id)
+			if profile != null:
+				profile.set_item_equipped("sleeping_pad", owner_id == profile.character_id)
 	deployed_sleeping_pad = null
 	if profile != null and not profile.is_item_equipped("sleeping_pad") and int(profile.inventory.get("sleeping_pad", 0)) > 0:
 		sync_inventory(true)

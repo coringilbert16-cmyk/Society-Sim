@@ -124,6 +124,8 @@ func setup(world_node: Node3D, spawn: Vector3, id: int, initial_traits: Dictiona
 
 func _process(delta: float) -> void:
 	character_state.advance_time(delta)
+	if decision_controller != null and decision_controller.has_method("update_survival_override"):
+		decision_controller.call("update_survival_override", delta)
 	var crafting_in_progress := _sync_active_crafting_job()
 	if sleeping:
 		set_movement_enabled(false)
@@ -300,7 +302,17 @@ func _sync_active_crafting_job() -> bool:
 	if not active_crafting_job_id.is_empty():
 		var current_job: CraftingJob = manager.call("get_job", active_crafting_job_id) as CraftingJob
 		if current_job != null and current_job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
-			return true
+			var participant_state := str(current_job.participant_states.get(profile_id, "active"))
+			if participant_state == "active":
+				return true
+			if participant_state == "interrupted":
+				if is_pursuing_need:
+					return false
+				var resume_context := current_job.output_context.duplicate(true)
+				var resume_result: Dictionary = manager.call("resume_participant", current_job.job_id, profile_id, resume_context)
+				if bool(resume_result.get("success", false)):
+					return true
+				return false
 		if current_job != null and current_job.state == "completed":
 			var completed_registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
 			var completed_recipe: CraftingRecipe
@@ -315,6 +327,9 @@ func _sync_active_crafting_job() -> bool:
 		if job == null or not job.participant_ids.has(profile_id):
 			continue
 		if job.state in ["in_progress", "waiting_for_participants", "waiting_for_resources", "interrupted"]:
+			var participant_state := str(job.participant_states.get(profile_id, "active"))
+			if participant_state != "active":
+				continue
 			active_crafting_job_id = job.job_id
 			var registry: RefCounted = world.get("crafting_recipe_registry") as RefCounted
 			var recipe: CraftingRecipe

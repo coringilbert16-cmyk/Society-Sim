@@ -322,10 +322,9 @@ func stow_sleeping_pad() -> void:
 	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
 		var owner_id := str(deployed_sleeping_pad.get_meta("sleeping_pad_owner_id", ""))
 		var claimed_by := str(deployed_sleeping_pad.get_meta("sleeping_pad_claimed_by", ""))
-		if claimed_by == profile.character_id:
+		if profile != null and claimed_by == profile.character_id:
 			deployed_sleeping_pad.set_meta("sleeping_pad_claimed_by", "")
-			if profile != null:
-				profile.set_item_equipped("sleeping_pad", owner_id == profile.character_id)
+			profile.set_item_equipped("sleeping_pad", owner_id == profile.character_id)
 	deployed_sleeping_pad = null
 	if profile != null and not profile.is_item_equipped("sleeping_pad") and int(profile.inventory.get("sleeping_pad", 0)) > 0:
 		sync_inventory(true)

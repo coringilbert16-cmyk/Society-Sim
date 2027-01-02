@@ -251,7 +251,10 @@ func _resolve_recipe(recipe_id: String, requested_quantity: int, individual_inve
 			continue
 		var material_recipe := _find_recipe_for_output(ingredient.material_id)
 		if material_recipe != null and material_recipe.recipe_id != recipe_id:
-			var dependency_plan := _resolve_recipe(material_recipe.recipe_id, missing, individual_inventory, depth + 1)
+			# The resolver compares the total quantity already owned with
+			# the recipe's total requirement. Passing only the shortfall makes
+			# one existing unit look like a complete one-unit request.
+			var dependency_plan := _resolve_recipe(material_recipe.recipe_id, ingredient.quantity, individual_inventory, depth + 1)
 			if str(dependency_plan.get("action", "")) in ["craft", "gather"]:
 				return dependency_plan
 			if str(dependency_plan.get("action", "")) == "delegate":

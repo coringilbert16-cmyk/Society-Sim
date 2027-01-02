@@ -61,6 +61,7 @@ var chunks_completed_since_report := 0
 var chunk_completion_window_usec := Time.get_ticks_usec()
 var last_chunks_per_second := 0.0
 var max_pending_chunks := 0
+var total_chunk_builds_cancelled := 0
 var wildlife_illumination_last_usec := 0
 var wildlife_illumination_max_usec := 0
 var wildlife_illumination_total_usec := 0
@@ -457,6 +458,17 @@ func _refresh_streaming() -> void:
 	if water_renderer != null:
 		water_renderer.call("sync_loaded_chunks", wanted)
 
+	# A partially built chunk outside the current camera load radius cannot
+	# become visible in this streaming window. Stop spending the frame budget
+	# on it and let the newly ranked wanted set take over.
+	if chunk_build_active and not wanted.has(active_chunk_key):
+		builder.cancel_chunk()
+		chunk_requested_at_usec.erase(active_chunk_key)
+		active_chunk_requested_at_usec = 0
+		active_chunk_cell_count = 0
+		chunk_build_active = false
+		total_chunk_builds_cancelled += 1
+
 	var candidates: Array[Vector2i] = []
 	for key_variant in wanted.keys():
 		var key: Vector2i = key_variant
@@ -593,6 +605,9 @@ func get_diagnostics() -> Dictionary:
 		"average_chunk_queue_wait_ms": float(total_chunk_queue_wait_usec) / 1000.0 / float(maxi(1, completed_chunk_queue_wait_samples)),
 		"chunks_completed_per_second": last_chunks_per_second,
 		"max_pending_chunks": max_pending_chunks,
+		"chunk_builds_cancelled": total_chunk_builds_cancelled,
+		"builder_last_cell_emit_ms": float(builder.last_cell_emit_usec) / 1000.0,
+		"builder_max_cell_emit_ms": float(builder.max_cell_emit_usec) / 1000.0,
 		"builder_height_sampling_ms": float(builder.last_height_sampling_usec) / 1000.0,
 		"builder_geometry_buffer_ms": float(builder.last_geometry_buffer_usec) / 1000.0,
 		"builder_mesh_creation_ms": float(builder.last_mesh_creation_usec) / 1000.0,

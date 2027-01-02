@@ -26,6 +26,8 @@ var last_mesh_vertex_count := 0
 var last_mesh_index_count := 0
 var _height_sampling_usec := 0
 var _geometry_buffer_usec := 0
+var last_cell_emit_usec := 0
+var max_cell_emit_usec := 0
 var _cells: Array[Vector2i] = []
 var _sampler: Callable
 var _state_provider: Callable
@@ -59,6 +61,8 @@ func begin_chunk(
 	_indices = PackedInt32Array()
 	_height_sampling_usec = 0
 	_geometry_buffer_usec = 0
+	last_cell_emit_usec = 0
+	max_cell_emit_usec = 0
 	last_height_sampling_usec = 0
 	last_geometry_buffer_usec = 0
 	last_mesh_creation_usec = 0
@@ -77,12 +81,31 @@ func process_chunk_step(budget_usec: int) -> bool:
 	var sampling_before := _height_sampling_usec
 	var processed := 0
 	while _cell_index < _cells.size() and (processed == 0 or Time.get_ticks_usec() - step_started < budget_usec):
+		var cell_started := Time.get_ticks_usec()
 		_emit_cell(_cells[_cell_index])
+		last_cell_emit_usec = Time.get_ticks_usec() - cell_started
+		max_cell_emit_usec = maxi(max_cell_emit_usec, last_cell_emit_usec)
 		_cell_index += 1
 		processed += 1
 	var elapsed := Time.get_ticks_usec() - step_started
 	_geometry_buffer_usec += elapsed - (_height_sampling_usec - sampling_before)
 	return _cell_index >= _cells.size()
+
+
+func cancel_chunk() -> void:
+	# Discard partial buffers when the camera no longer needs this chunk.
+	# The renderer will enqueue it again if it re-enters the wanted radius.
+	_chunk_active = false
+	_cells.clear()
+	_sampler = Callable()
+	_state_provider = Callable()
+	_neighbor_heights = PackedFloat32Array()
+	_vertices = PackedVector3Array()
+	_normals = PackedVector3Array()
+	_colors = PackedColorArray()
+	_indices = PackedInt32Array()
+	height_cache.clear()
+	_cell_index = 0
 
 
 func finish_chunk() -> ArrayMesh:

@@ -45,6 +45,10 @@ var total_chunks_released := 0
 var total_mesh_payload_bytes := 0
 var peak_mesh_payload_bytes := 0
 var max_build_step_usec := 0
+var last_chunk_step_usec := 0
+var last_chunk_finalize_usec := 0
+var max_chunk_finalize_usec := 0
+var active_chunk_cell_count := 0
 
 
 func configure(camera: Camera3D, sampler: Callable, illumination_provider: Callable) -> void:
@@ -457,10 +461,14 @@ func _process_chunk_build() -> void:
 		return
 	var started := Time.get_ticks_usec()
 	var finished: bool = builder.process_chunk_step(BUILD_BUDGET_USEC)
-	max_build_step_usec = maxi(max_build_step_usec, Time.get_ticks_usec() - started)
+	last_chunk_step_usec = Time.get_ticks_usec() - started
+	max_build_step_usec = maxi(max_build_step_usec, last_chunk_step_usec)
 	if finished:
+		var finalize_started := Time.get_ticks_usec()
 		var mesh: ArrayMesh = builder.finish_chunk()
 		_finish_chunk(active_chunk_key, mesh)
+		last_chunk_finalize_usec = Time.get_ticks_usec() - finalize_started
+		max_chunk_finalize_usec = maxi(max_chunk_finalize_usec, last_chunk_finalize_usec)
 		chunk_build_active = false
 
 
@@ -468,6 +476,7 @@ func _start_chunk_build(key: Vector2i) -> void:
 	# Build exact discovered hexes only. Coarsening cells into larger LOD hexes
 	# would expose terrain outside the Meeple-revealed footprint.
 	var cells := _get_discovered_cells_for_chunk(key)
+	active_chunk_cell_count = cells.size()
 	active_chunk_key = key
 	active_chunk_lod_step = 1
 	active_chunk_version = int(chunk_versions.get(key, 0))
@@ -518,7 +527,11 @@ func get_diagnostics() -> Dictionary:
 		"lod_chunks_8x": _count_lod(8),
 		"mesh_payload_mb": float(total_mesh_payload_bytes) / 1048576.0,
 		"peak_mesh_payload_mb": float(peak_mesh_payload_bytes) / 1048576.0,
+		"last_chunk_step_ms": float(last_chunk_step_usec) / 1000.0,
 		"max_build_step_ms": float(max_build_step_usec) / 1000.0,
+		"last_chunk_finalize_ms": float(last_chunk_finalize_usec) / 1000.0,
+		"max_chunk_finalize_ms": float(max_chunk_finalize_usec) / 1000.0,
+		"active_chunk_cell_count": active_chunk_cell_count,
 	}
 
 

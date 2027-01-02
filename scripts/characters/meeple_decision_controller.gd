@@ -918,16 +918,20 @@ func _update_active_objective() -> void:
 	meeple.call("resume_moving")
 
 
-func _update_rest(_delta: float) -> void:
+func _update_rest(delta: float) -> void:
 	# Sleep remains a distinct recovery state for biological sleep debt or
 	# critical fatigue. Ordinary rest is not locked: compare its current need
-	# priority with all other feasible objectives each update.
+	# priority with all other feasible objectives on the normal decision cadence.
 	if state.waking_hours_since_sleep >= 16.0 or state.fatigue >= CRITICAL_NEED_THRESHOLD:
 		resting = false
 		active_objective = {"id": "need_sleep", "action": "sleep"}
 		meeple.set("is_pursuing_need", true)
 		meeple.call("start_sleeping")
 		return
+	decision_clock -= delta
+	if decision_clock > 0.0:
+		return
+	decision_clock = decision_interval_seconds
 	var selected := select_candidate(generate_candidates())
 	var selected_action := str(selected.get("objective", {}).get("action", ""))
 	if selected_action == "rest":

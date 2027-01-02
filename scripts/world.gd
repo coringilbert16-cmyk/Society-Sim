@@ -656,6 +656,9 @@ func get_shelter_protection_factor(position: Vector3) -> float:
 func _process(delta: float) -> void:
 	var frame_started := Time.get_ticks_usec()
 	_update_lighting()
+	var terrain_gate_started := Time.get_ticks_usec()
+	_update_pending_environment_visibility()
+	_record_performance_sample("terrain_environment_visibility_gate", Time.get_ticks_usec() - terrain_gate_started)
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
 		visibility_reconcile_clock = 0.2
@@ -682,7 +685,31 @@ func _process(delta: float) -> void:
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:
-	return environment_factory.call("create_environment_object", parent, record) as Node3D
+	var object := environment_factory.call("create_environment_object", parent, record) as Node3D
+	if object == null:
+		return null
+	var terrain_cell: Vector2i = WorldHexGridScript.world_to_hex(object.global_position if object.is_inside_tree() else object.position)
+	var terrain_ready := terrain_renderer != null and terrain_renderer.has_method("is_cell_rendered") and bool(terrain_renderer.call("is_cell_rendered", terrain_cell))
+	if not terrain_ready:
+		object.set_meta("terrain_gate_original_visible", object.visible)
+		object.visible = false
+		object.add_to_group("terrain_pending_visibility")
+	return object
+
+
+func _update_pending_environment_visibility() -> void:
+	if terrain_renderer == null or not is_instance_valid(terrain_renderer):
+		return
+	for object_variant in get_tree().get_nodes_in_group("terrain_pending_visibility"):
+		var object := object_variant as Node3D
+		if object == null or not is_instance_valid(object):
+			continue
+		var cell: Vector2i = WorldHexGridScript.world_to_hex(object.global_position)
+		if not bool(terrain_renderer.call("is_cell_rendered", cell)):
+			continue
+		object.remove_from_group("terrain_pending_visibility")
+		object.visible = bool(object.get_meta("terrain_gate_original_visible", true))
+		object.remove_meta("terrain_gate_original_visible")
 
 
 func spawn_resource_pickup(material_id: String, at: Vector3) -> Node3D:

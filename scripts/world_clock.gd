@@ -9,14 +9,15 @@ const VALID_SPEEDS := [1.0, 2.0, 3.0]
 
 var elapsed_simulated_seconds := START_HOUR * 3600.0
 var simulation_speed := 1.0
+var is_paused := false
 
 
 func _ready() -> void:
-	Engine.time_scale = simulation_speed
+	Engine.time_scale = 0.0 if is_paused else simulation_speed
 
 
 func _process(delta: float) -> void:
-	if delta > 0.0:
+	if not is_paused and delta > 0.0:
 		elapsed_simulated_seconds += delta * (3600.0 / REAL_SECONDS_PER_SIMULATED_HOUR)
 
 
@@ -24,12 +25,25 @@ func set_speed(speed: float) -> bool:
 	if not VALID_SPEEDS.has(speed):
 		return false
 	simulation_speed = speed
-	Engine.time_scale = speed
+	Engine.time_scale = 0.0 if is_paused else simulation_speed
 	return true
 
 
 func get_speed() -> float:
 	return simulation_speed
+
+
+func set_paused(paused: bool) -> void:
+	is_paused = paused
+	Engine.time_scale = 0.0 if is_paused else simulation_speed
+
+
+func toggle_paused() -> void:
+	set_paused(not is_paused)
+
+
+func get_is_paused() -> bool:
+	return is_paused
 
 
 func get_day_index() -> int:

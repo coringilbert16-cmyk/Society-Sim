@@ -71,6 +71,10 @@ var perception_index: RefCounted = WorldPerceptionIndexScript.new()
 var environment_lifecycle: RefCounted
 var cached_water_source_discovery_count := -1
 var cached_usable_water_sources: Array[String] = []
+var water_component_parent: Dictionary = {}
+var water_component_size: Dictionary = {}
+var water_component_min_cell_id: Dictionary = {}
+var water_component_accessible: Dictionary = {}
 var cell_object_nodes: Dictionary:
 	get:
 		return environment_lifecycle.get("cell_object_nodes") if environment_lifecycle != null else {}
@@ -382,42 +386,70 @@ func get_usable_water_sources() -> Array[String]:
 	var discovered: Dictionary = water_renderer.get("discovered_cells")
 	if cached_water_source_discovery_count == discovered.size():
 		return cached_usable_water_sources.duplicate()
-	var wet_cells: Dictionary = {}
-	var accessible_cells: Dictionary = {}
+
+	# Discovery only adds cells. Process only newly discovered wet cells and
+	# union them with already-known adjacent wet cells instead of rebuilding
+	# every connected water body from scratch on every discovery update.
+	if discovered.size() < cached_water_source_discovery_count:
+		water_component_parent.clear()
+		water_component_size.clear()
+		water_component_min_cell_id.clear()
+		water_component_accessible.clear()
+		cached_water_source_discovery_count = 0
 	for cell_variant in discovered.values():
 		var cell: Vector2i = cell_variant
+		var cell_id := WorldHexGridScript.cell_id(cell)
+		if water_component_parent.has(cell_id):
+			continue
 		if sample_water_at_cell(cell).is_empty():
 			continue
-		var cell_id := WorldHexGridScript.cell_id(cell)
-		wet_cells[cell_id] = cell
-		if not get_water_access_position(cell, Vector3.ZERO).is_empty():
-			accessible_cells[cell_id] = true
-	var visited: Dictionary = {}
-	for cell_id in wet_cells:
-		if visited.has(cell_id):
-			continue
-		var queue: Array[Vector2i] = [wet_cells[cell_id]]
-		var component_ids: Array[String] = []
-		var component_is_accessible := false
-		while not queue.is_empty():
-			var current: Vector2i = queue.pop_back()
-			var current_id := WorldHexGridScript.cell_id(current)
-			if visited.has(current_id):
-				continue
-			visited[current_id] = true
-			component_ids.append(current_id)
-			component_is_accessible = component_is_accessible or accessible_cells.has(current_id)
-			for neighbor in WorldHexGridScript.neighbors(current):
-				var neighbor_id := WorldHexGridScript.cell_id(neighbor)
-				if wet_cells.has(neighbor_id) and not visited.has(neighbor_id):
-					queue.append(neighbor)
-		if component_is_accessible:
-			component_ids.sort()
-			result.append("water_body:" + component_ids[0])
+		water_component_parent[cell_id] = cell_id
+		water_component_size[cell_id] = 1
+		water_component_min_cell_id[cell_id] = cell_id
+		water_component_accessible[cell_id] = not get_water_access_position(cell, Vector3.ZERO).is_empty()
+		for neighbor in WorldHexGridScript.neighbors(cell):
+			var neighbor_id := WorldHexGridScript.cell_id(neighbor)
+			if water_component_parent.has(neighbor_id):
+				_union_water_components(cell_id, neighbor_id)
+
+	var accessible_roots: Dictionary = {}
+	for cell_id in water_component_parent.keys():
+		var root := _find_water_component_root(str(cell_id))
+		if bool(water_component_accessible.get(root, false)):
+			accessible_roots[root] = true
+	for root in accessible_roots:
+		result.append("water_body:" + str(water_component_min_cell_id[root]))
 	result.sort()
 	cached_water_source_discovery_count = discovered.size()
 	cached_usable_water_sources = result.duplicate()
 	return result
+
+
+func _find_water_component_root(cell_id: String) -> String:
+	var parent := str(water_component_parent.get(cell_id, cell_id))
+	if parent == cell_id:
+		return cell_id
+	var root := _find_water_component_root(parent)
+	water_component_parent[cell_id] = root
+	return root
+
+
+func _union_water_components(first_id: String, second_id: String) -> void:
+	var first_root := _find_water_component_root(first_id)
+	var second_root := _find_water_component_root(second_id)
+	if first_root == second_root:
+		return
+	if int(water_component_size.get(first_root, 1)) < int(water_component_size.get(second_root, 1)):
+		var swap_root := first_root
+		first_root = second_root
+		second_root = swap_root
+	water_component_parent[second_root] = first_root
+	water_component_size[first_root] = int(water_component_size.get(first_root, 1)) + int(water_component_size.get(second_root, 1))
+	water_component_min_cell_id[first_root] = min(str(water_component_min_cell_id.get(first_root, first_root)), str(water_component_min_cell_id.get(second_root, second_root)))
+	water_component_accessible[first_root] = bool(water_component_accessible.get(first_root, false)) or bool(water_component_accessible.get(second_root, false))
+	water_component_size.erase(second_root)
+	water_component_min_cell_id.erase(second_root)
+	water_component_accessible.erase(second_root)
 
 
 func _setup_lighting() -> void:

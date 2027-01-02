@@ -171,9 +171,15 @@ func generate_survival_candidates() -> Array[Dictionary]:
 	if state.cold_stress >= WARMTH_SEEK_COLD_STRESS_THRESHOLD or state.exposure >= WARMTH_SEEK_EXPOSURE_THRESHOLD:
 		var fire := _find_nearest_lit_fire()
 		if fire != null:
-			candidates.append(_need_candidate("warmth", maxf(state.cold_stress, state.exposure), {"action": "seek_fire", "target": fire}))
+			var warmth_candidate := _need_candidate("warmth", maxf(state.cold_stress, state.exposure), {"action": "seek_fire", "target": fire})
+			# Once warmth is needed, it outranks ordinary work and ordinary rest,
+			# while still competing by severity with critical hunger, thirst, and sleep.
+			warmth_candidate["tier"] = 2
+			candidates.append(warmth_candidate)
 		elif _can_craft_campfire():
-			candidates.append(_need_candidate("warmth", maxf(state.cold_stress, state.exposure), {"action": "craft_fire"}))
+			var fire_candidate := _need_candidate("warmth", maxf(state.cold_stress, state.exposure), {"action": "craft_fire"})
+			fire_candidate["tier"] = 2
+			candidates.append(fire_candidate)
 	if state.hunger >= FOOD_SEEK_THRESHOLD:
 		var food := _find_known_food_target()
 		if food != null:
@@ -224,7 +230,7 @@ func _need_candidate(kind: String, severity: float, objective: Dictionary) -> Di
 	return {
 		"id": "need_" + kind,
 		"kind": kind,
-		"tier": 2 if severity >= CRITICAL_NEED_THRESHOLD else (0 if kind == "rest" else 1),
+		"tier": 2 if severity >= CRITICAL_NEED_THRESHOLD else (1 if kind == "rest" and severity >= ORDINARY_REST_INTERRUPT_FATIGUE else (0 if kind == "rest" else 1)),
 		"score": score,
 		"severity": severity,
 		"feasible": true,

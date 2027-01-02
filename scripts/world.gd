@@ -617,6 +617,7 @@ func get_shelter_protection_factor(position: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	var frame_started := Time.get_ticks_usec()
 	_update_lighting()
 	visibility_reconcile_clock -= delta
 	if visibility_reconcile_clock <= 0.0:
@@ -628,9 +629,14 @@ func _process(delta: float) -> void:
 	_process_streaming_work()
 	_record_performance_sample("streaming_work", Time.get_ticks_usec() - queue_started)
 	if crafting_job_manager != null:
+		var crafting_started := Time.get_ticks_usec()
 		crafting_job_manager.call("advance_all", delta)
+		_record_performance_sample("crafting_job_advance", Time.get_ticks_usec() - crafting_started)
 	if community_manager != null:
+		var community_started := Time.get_ticks_usec()
 		community_manager.call("update", delta)
+		_record_performance_sample("community_manager_update", Time.get_ticks_usec() - community_started)
+	_record_performance_sample("world_process_frame", Time.get_ticks_usec() - frame_started)
 
 
 func create_environment_object(parent: Node3D, record: Dictionary) -> Node3D:

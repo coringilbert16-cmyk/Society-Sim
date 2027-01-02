@@ -405,9 +405,9 @@ func _output_already_exists(
 			for candidate in get_tree().get_nodes_in_group("crafting_world_object"):
 				if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
 					continue
-				var output_id := str(candidate.get("output_id"))
-				if output_id.is_empty():
-					output_id = str(candidate.get_meta("crafting_output_id", ""))
+				var output_id := str(candidate.get_meta("crafting_output_id", ""))
+				if output_id.is_empty() and candidate.has_method("get_output_id"):
+					output_id = str(candidate.call("get_output_id"))
 				if output_id == recipe.output.output_id:
 					existing_count += 1
 		return existing_count >= target_quantity

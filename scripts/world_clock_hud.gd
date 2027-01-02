@@ -15,6 +15,8 @@ func configure(world_node: Node, clock_node: Node) -> void:
 
 
 func _ready() -> void:
+	# The controls must remain interactive while the simulation tree is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var layer := CanvasLayer.new()
 	layer.name = "WorldClockCanvas"
 	layer.layer = 20

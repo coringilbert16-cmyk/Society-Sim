@@ -1016,6 +1016,7 @@ func get_performance_diagnostics() -> Dictionary:
 	var environment_cache_diagnostics: Dictionary = get_environment_cache_diagnostics()
 	return {
 		"timings": performance_metrics.duplicate(true),
+		"community": community_manager.call("get_diagnostics") if community_manager != null else {},
 		"streaming_scheduler": performance_metrics.get("streaming_scheduler_last", {}).duplicate(true),
 		"terrain_rendering": terrain_renderer.call("get_diagnostics") if terrain_renderer != null else {},
 		"environment_data": environment_cache_diagnostics,
@@ -1091,11 +1092,13 @@ func _print_performance_diagnostics() -> void:
 	var diagnostics := get_performance_diagnostics()
 	var timings: Dictionary = diagnostics.get("timings", {})
 	var terrain: Dictionary = diagnostics.get("terrain_rendering", {})
-	print("PERF world_frame=%s ms | streaming=%s ms | crafting=%s ms | community=%s ms | terrain_step=%s ms (max %s) | terrain_finalize=%s ms (max %s) | pending_chunks=%d | loaded_chunks=%d | active_chunk_cells=%d" % [
+	print("PERF world_frame=%s ms | streaming=%s ms | crafting=%s ms | community=%s ms | community_stages_usec=%s | tracker_stages_usec=%s | terrain_step=%s ms (max %s) | terrain_finalize=%s ms (max %s) | pending_chunks=%d | loaded_chunks=%d | active_chunk_cells=%d" % [
 		_format_performance_metric(timings, "world_process_frame"),
 		_format_performance_metric(timings, "streaming_work"),
 		_format_performance_metric(timings, "crafting_job_advance"),
 		_format_performance_metric(timings, "community_manager_update"),
+		str((diagnostics.get("community", {}) as Dictionary).get("stage_timings_usec", {})),
+		str((diagnostics.get("community", {}) as Dictionary).get("tracker_timings_usec", {})),
 		str(terrain.get("last_chunk_step_ms", 0.0)),
 		str(terrain.get("max_build_step_ms", 0.0)),
 		str(terrain.get("last_chunk_finalize_ms", 0.0)),

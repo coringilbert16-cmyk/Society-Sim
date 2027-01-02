@@ -1,6 +1,6 @@
 extends Node
-## Shared accelerated world clock. Engine.time_scale scales all simulation _process
-## and physics deltas, so movement, crafting, needs, and the clock stay synchronized.
+## Shared accelerated world clock. Engine.time_scale scales simulation deltas,
+## while SceneTree.paused stops simulation nodes without disabling the HUD.
 
 const REAL_SECONDS_PER_SIMULATED_HOUR := 30.0
 const HOURS_PER_DAY := 24.0
@@ -13,11 +13,12 @@ var is_paused := false
 
 
 func _ready() -> void:
-	Engine.time_scale = 0.0 if is_paused else simulation_speed
+	Engine.time_scale = simulation_speed
+	get_tree().paused = is_paused
 
 
 func _process(delta: float) -> void:
-	if not is_paused and delta > 0.0:
+	if delta > 0.0:
 		elapsed_simulated_seconds += delta * (3600.0 / REAL_SECONDS_PER_SIMULATED_HOUR)
 
 
@@ -25,7 +26,7 @@ func set_speed(speed: float) -> bool:
 	if not VALID_SPEEDS.has(speed):
 		return false
 	simulation_speed = speed
-	Engine.time_scale = 0.0 if is_paused else simulation_speed
+	Engine.time_scale = simulation_speed
 	return true
 
 
@@ -35,7 +36,8 @@ func get_speed() -> float:
 
 func set_paused(paused: bool) -> void:
 	is_paused = paused
-	Engine.time_scale = 0.0 if is_paused else simulation_speed
+	get_tree().paused = is_paused
+	Engine.time_scale = simulation_speed
 
 
 func toggle_paused() -> void:

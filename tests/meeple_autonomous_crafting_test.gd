@@ -251,6 +251,19 @@ func _run() -> void:
 	var satisfied_rope_plan: Dictionary = controller.call("_resolve_recipe", "rope", 2, multiple_rope_inventory, 0)
 	_check(satisfied_rope_plan.get("action", "") == "complete", "quantity-aware inventory goal completes only after the requested stack size is reached", failures)
 
+	var sleeping_pad_materials := {
+		"plant_fiber": 20,
+		"sticks": 4,
+		"rope": 1,
+		"stone_knife": 1
+	}
+	var second_rope_dependency: Dictionary = controller.call("_resolve_recipe", "sleeping_pad", 1, sleeping_pad_materials, 0)
+	_check(
+		second_rope_dependency.get("action", "") == "craft" and second_rope_dependency.get("recipe_id", "") == "rope",
+		"sleeping pad planner crafts the second rope instead of treating one rope as satisfying the two-rope requirement",
+		failures
+	)
+
 	var lean_to_recipe: CraftingRecipe = world.crafting_recipe_registry.call("get_recipe", "lean_to") as CraftingRecipe
 	var first_lean_to := Node3D.new()
 	first_lean_to.set_meta("crafting_output_id", "lean_to")

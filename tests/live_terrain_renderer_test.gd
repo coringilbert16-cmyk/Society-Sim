@@ -18,12 +18,8 @@ func _run() -> void:
 		return
 
 	var meeples := get_nodes_in_group("meeple")
-	var expected_meeple_count := int(world.get("initial_meeple_count"))
-	if meeples.size() != expected_meeple_count:
-		_fail("Expected %d configured Meeples in the live main scene; found %d." % [
-			expected_meeple_count,
-			meeples.size()
-		])
+	if meeples.size() != 5:
+		_fail("Expected 5 Meeples in the live main scene; found %d." % meeples.size())
 		return
 
 	var camera := world.get("world_camera") as Camera3D

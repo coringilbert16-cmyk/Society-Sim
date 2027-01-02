@@ -1166,7 +1166,7 @@ func _print_performance_diagnostics() -> void:
 		int(terrain.get("loaded_chunks", 0)),
 		int(terrain.get("active_chunk_cell_count", 0))
 	])
-	print("TERRAIN queue_wait_ms=%.2f (max %.2f) chunks_per_second=%.2f pending=%d (max %d) builder_ms=[height %.2f, geometry %.2f, mesh_create %.2f, upload %.2f, total %.2f] wildlife_ms=[last %.2f, max %.2f, avg %.2f] environment_gate_ms=%s" % [
+	print("TERRAIN queue_wait_ms=%.2f (max %.2f) chunks_per_second=%.2f pending=%d (max %d) builder_ms=[height %.2f, geometry %.2f, mesh_create %.2f, upload %.2f, total %.2f] cell_emit_ms=[last %.2f, max %.2f] cancelled_builds=%d wildlife_ms=[last %.2f, max %.2f, avg %.2f] environment_gate_ms=%s" % [
 		float(terrain.get("last_chunk_queue_wait_ms", 0.0)),
 		float(terrain.get("max_chunk_queue_wait_ms", 0.0)),
 		float(terrain.get("chunks_completed_per_second", 0.0)),
@@ -1177,6 +1177,9 @@ func _print_performance_diagnostics() -> void:
 		float(terrain.get("builder_mesh_creation_ms", 0.0)),
 		float(terrain.get("builder_mesh_upload_ms", 0.0)),
 		float(terrain.get("builder_total_build_ms", 0.0)),
+		float(terrain.get("builder_last_cell_emit_ms", 0.0)),
+		float(terrain.get("builder_max_cell_emit_ms", 0.0)),
+		int(terrain.get("chunk_builds_cancelled", 0)),
 		float(terrain.get("wildlife_illumination_last_ms", 0.0)),
 		float(terrain.get("wildlife_illumination_max_ms", 0.0)),
 		float(terrain.get("wildlife_illumination_average_ms", 0.0)),

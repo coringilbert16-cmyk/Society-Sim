@@ -62,6 +62,9 @@ class FakeProjectCraftingController:
 	func recipe_output_available(recipe_id: String) -> bool:
 		return sleeping_pad_available if recipe_id == "sleeping_pad" else false
 
+	func prepare_sleeping_pad_for_shelter() -> bool:
+		return true
+
 	func can_pursue_recipe_for_objective(_recipe_id: String) -> bool:
 		return can_pursue
 

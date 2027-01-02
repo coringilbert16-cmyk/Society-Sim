@@ -175,17 +175,16 @@ func _emit_cell(cell: Vector2i) -> void:
 		max_step = maxf(max_step, absf(top - adjacent_height))
 	var top_color := _top_color(top, max_step / LAYER_HEIGHT)
 	var top_vertex_base := _vertices.size()
-	_vertices.append(Vector3(center.x, top, center.y))
-	_normals.append(Vector3.UP)
-	_append_color(top_color)
 	for corner_offset in CORNER_OFFSETS:
 		_vertices.append(Vector3(center.x + corner_offset.x * radius, top, center.y + corner_offset.y * radius))
 		_normals.append(Vector3.UP)
 		_append_color(top_color)
-	for i in range(6):
+	# A convex hexagon needs four triangles. Fan from corner zero to avoid
+	# generating a redundant center vertex for every terrain cell.
+	for i in range(1, 5):
 		_indices.append(top_vertex_base)
-		_indices.append(top_vertex_base + 1 + ((i + 1) % 6))
-		_indices.append(top_vertex_base + 1 + i)
+		_indices.append(top_vertex_base + i + 1)
+		_indices.append(top_vertex_base + i)
 	for edge in range(6):
 		var lower := _neighbor_heights[edge]
 		if lower >= top - 0.0001:

@@ -3,6 +3,7 @@ extends SceneTree
 const GRID = preload("res://scripts/world_hex_grid.gd")
 const GENERATOR = preload("res://scripts/world_terrain_generator.gd")
 const BUILDER = preload("res://scripts/world_hex_terrain_mesh_builder.gd")
+const RENDERER = preload("res://scripts/world_hex_terrain_renderer.gd")
 var failures := 0
 
 
@@ -24,6 +25,14 @@ func _initialize() -> void:
 	_check(builder.height_cache.is_empty(), "completed builder releases its per-chunk height cache")
 	_check(builder.last_mesh_vertex_count > 0 and builder.last_mesh_index_count > 0, "builder preserves mesh counts after releasing packed buffers")
 	_check(builder.last_mesh_payload_bytes > 0, "builder records mesh payload size before releasing packed buffers")
+	var flat_builder = BUILDER.new()
+	var flat_mesh: ArrayMesh = flat_builder.build_chunk([Vector2i.ZERO], Callable(self, "_flat_height"))
+	_check(flat_builder.last_mesh_vertex_count == 6, "flat hex top uses six corner vertices without a redundant center vertex")
+	_check(flat_builder.last_mesh_index_count == 12, "flat hex top uses four indexed triangles")
+	_check(flat_mesh.get_surface_count() == 1, "optimized flat hex retains one combined mesh surface")
+	_check(RENDERER._should_preempt_active_chunk(60.0, 30.0), "active chunk yields when a queued chunk is substantially nearer")
+	_check(not RENDERER._should_preempt_active_chunk(50.0, 40.0), "active chunk is retained when the distance advantage is small")
+	_check(not RENDERER._should_preempt_active_chunk(40.0, 30.0), "active chunk is retained when the relative distance advantage is small")
 	var mid_cells: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0)]
 	var mid_lod_builder = BUILDER.new()
 	var mid_lod_mesh: ArrayMesh = mid_lod_builder.build_chunk(mid_cells, Callable(a, "sample_height"), 2)
@@ -67,6 +76,10 @@ func _initialize() -> void:
 				break
 		_check(indices_valid, "all mesh indices are non-negative and reference existing vertices")
 	quit(1 if failures > 0 else 0)
+
+
+func _flat_height(_x: float, _z: float) -> float:
+	return 1.0
 
 
 func _check(condition: bool, message: String) -> void:

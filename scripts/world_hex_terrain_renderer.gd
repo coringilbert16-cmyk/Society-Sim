@@ -15,6 +15,7 @@ const MID_LOD_START_METRES := 32.0
 const FAR_LOD_START_METRES := 60.0
 const STREAM_INTERVAL := 0.25
 const BUILD_BUDGET_USEC := 5000
+const ACTIVE_PREEMPT_MIN_DISTANCE_ADVANTAGE_METRES := 24.0
 const MAX_MEEPLES := 100
 
 var world_camera: Camera3D
@@ -478,6 +479,21 @@ func _refresh_streaming() -> void:
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return _chunk_center(a).distance_squared_to(camera_ground) < _chunk_center(b).distance_squared_to(camera_ground)
 	)
+	# A still-wanted active build can become badly out of date after camera
+	# movement. Yield only when a queued chunk is materially closer, preserving
+	# the active chunk's original request timestamp for its eventual rebuild.
+	if chunk_build_active and not candidates.is_empty():
+		var active_distance := _chunk_center(active_chunk_key).distance_to(camera_ground)
+		var nearest_distance := _chunk_center(candidates[0]).distance_to(camera_ground)
+		if _should_preempt_active_chunk(active_distance, nearest_distance):
+			builder.cancel_chunk()
+			active_chunk_cell_count = 0
+			chunk_build_active = false
+			total_chunk_builds_cancelled += 1
+			candidates.append(active_chunk_key)
+			candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				return _chunk_center(a).distance_squared_to(camera_ground) < _chunk_center(b).distance_squared_to(camera_ground)
+			)
 	pending_chunks.clear()
 	pending_chunks.append_array(candidates)
 	max_pending_chunks = maxi(max_pending_chunks, pending_chunks.size())
@@ -489,6 +505,14 @@ func _refresh_streaming() -> void:
 		var tracked_key: Vector2i = key_variant
 		if not wanted.has(tracked_key) and not (chunk_build_active and tracked_key == active_chunk_key):
 			chunk_requested_at_usec.erase(tracked_key)
+
+
+
+static func _should_preempt_active_chunk(active_distance: float, nearest_distance: float) -> bool:
+	return (
+		active_distance - nearest_distance >= ACTIVE_PREEMPT_MIN_DISTANCE_ADVANTAGE_METRES
+		and active_distance >= nearest_distance * 1.5
+	)
 
 
 func _process_chunk_build() -> void:

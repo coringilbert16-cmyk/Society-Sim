@@ -214,6 +214,18 @@ func _run() -> void:
 	_check(profile.inventory_item_metadata.has("torch"), "crafted output retains its authored visual metadata for hand presentation", failures)
 	_check(profile.last_crafted_item_id == "torch", "crafted output is marked as the preferred item for visible hand presentation", failures)
 
+	# A personal stock target of two repeats a one-unit crafting job.
+	profile.inventory["sticks"] = 1
+	profile.inventory["plant_fiber"] = 3
+	var repeat_plan: Dictionary = controller.call("evaluate_next_action")
+	_check(repeat_plan.get("action", "") == "craft" and repeat_plan.get("recipe_id", "") == "torch", "autonomous planner crafts a second copy when one torch is already owned", failures)
+	controller.call("_start_crafting", "torch")
+	var second_job: CraftingJob = manager.call("get_job", fake_meeple.active_crafting_job_id) as CraftingJob
+	_check(second_job != null and second_job.recipe_id == "torch", "second copy is a separate one-at-a-time crafting job", failures)
+	if second_job != null:
+		manager.call("advance_all", 30.0)
+	_check(int(profile.inventory.get("torch", 0)) == 2, "second completed crafting action stacks another copy in the same inventory slot", failures)
+
 	for pickup in world.get_tree().get_nodes_in_group("resource_pickup"):
 		pickup.queue_free()
 	await process_frame
@@ -238,6 +250,68 @@ func _run() -> void:
 	var shared_tool_pool := {"stone": 1, "sticks": 1, "rope": 1, "stone_hammer": 1}
 	var shared_tool_plan: Dictionary = controller.call("_resolve_recipe", "stone_knife", 1, shared_tool_pool, 0)
 	_check(shared_tool_plan.get("action", "") == "craft" and shared_tool_plan.get("recipe_id", "") == "stone_knife", "planner uses only its individual inventory for tool checks", failures)
+
+	# A requested quantity larger than the current stack must remain craftable.
+	var multiple_rope_inventory := {"rope": 1, "plant_fiber": 5}
+	var second_rope_plan: Dictionary = controller.call("_resolve_recipe", "rope", 2, multiple_rope_inventory, 0)
+	_check(
+		second_rope_plan.get("action", "") == "craft" and second_rope_plan.get("recipe_id", "") == "rope",
+		"recipe dependency resolver continues crafting until the requested inventory quantity is met",
+		failures
+	)
+	multiple_rope_inventory["rope"] = 2
+	var satisfied_rope_plan: Dictionary = controller.call("_resolve_recipe", "rope", 2, multiple_rope_inventory, 0)
+	_check(satisfied_rope_plan.get("action", "") == "complete", "quantity-aware inventory goal completes only after the requested stack size is reached", failures)
+
+	var sleeping_pad_materials := {
+		"plant_fiber": 20,
+		"sticks": 4,
+		"rope": 1,
+		"stone_knife": 1
+	}
+	var second_rope_dependency: Dictionary = controller.call("_resolve_recipe", "sleeping_pad", 1, sleeping_pad_materials, 0)
+	_check(
+		second_rope_dependency.get("action", "") == "craft" and second_rope_dependency.get("recipe_id", "") == "rope",
+		"sleeping pad planner crafts the second rope instead of treating one rope as satisfying the two-rope requirement",
+		failures
+	)
+
+	var lean_to_recipe: CraftingRecipe = world.crafting_recipe_registry.call("get_recipe", "lean_to") as CraftingRecipe
+	var first_lean_to := Node3D.new()
+	first_lean_to.set_meta("crafting_output_id", "lean_to")
+	first_lean_to.add_to_group("crafting_world_object")
+	world.add_child(first_lean_to)
+	_check(
+		not controller.call("_output_already_exists", lean_to_recipe, {}, 2),
+		"one existing world structure does not satisfy a multi-structure target",
+		failures
+	)
+	var second_lean_to := Node3D.new()
+	second_lean_to.set_meta("crafting_output_id", "lean_to")
+	second_lean_to.add_to_group("crafting_world_object")
+	world.add_child(second_lean_to)
+	_check(
+		controller.call("_output_already_exists", lean_to_recipe, {}, 2),
+		"world structure target completes when the requested number exists",
+		failures
+	)
+
+	# Nearby Meeples can pass surplus craftable items without losing their last copy.
+	var sharing_controller: Node = load("res://scripts/characters/meeple_language_controller.gd").new()
+	fake_meeple.add_child(sharing_controller)
+	sharing_controller.call("setup", fake_meeple, profile)
+	var recipient_profile: CharacterProfile = ProfileScript.new()
+	recipient_profile.character_id = "item_recipient"
+	profile.inventory["rope"] = 2
+	profile.inventory_item_metadata["rope"] = {"model_path": "res://blender/rope_bundle.glb"}
+	_check(bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "rope")), "Meeple can pass one surplus craftable item to another Meeple", failures)
+	_check(int(profile.inventory.get("rope", 0)) == 1 and int(recipient_profile.inventory.get("rope", 0)) == 1, "item transfer preserves one copy with the giver and adds one to the recipient", failures)
+	_check(recipient_profile.inventory_item_metadata.has("rope"), "transferred item retains its visual metadata", failures)
+	_check(not bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "rope")), "Meeple does not transfer another copy when recipient already owns one", failures)
+	profile.inventory["stone_knife"] = 1
+	_check(bool(sharing_controller.call("transfer_craftable_item_to", recipient_profile, "stone_knife")), "Meeple can give away the last copy of a craftable item", failures)
+	_check(int(profile.inventory.get("stone_knife", 0)) == 0 and int(recipient_profile.inventory.get("stone_knife", 0)) == 1, "giving away the last copy removes it from the giver and adds it to the recipient", failures)
+	sharing_controller.queue_free()
 
 	world.queue_free()
 	await process_frame

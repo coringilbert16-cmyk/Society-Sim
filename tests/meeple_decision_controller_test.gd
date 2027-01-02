@@ -58,6 +58,7 @@ class FakeProjectCraftingController:
 	var can_pursue := true
 	var sleeping_pad_available := true
 	var requested_recipe_id := ""
+	var requested_quantity := 1
 
 	func recipe_output_available(recipe_id: String) -> bool:
 		return sleeping_pad_available if recipe_id == "sleeping_pad" else false
@@ -65,11 +66,12 @@ class FakeProjectCraftingController:
 	func prepare_sleeping_pad_for_shelter() -> bool:
 		return true
 
-	func can_pursue_recipe_for_objective(_recipe_id: String) -> bool:
+	func can_pursue_recipe_for_objective(_recipe_id: String, _requested_quantity: int = 1) -> bool:
 		return can_pursue
 
-	func pursue_recipe_for_objective(recipe_id: String) -> bool:
+	func pursue_recipe_for_objective(recipe_id: String, quantity: int = 1) -> bool:
 		requested_recipe_id = recipe_id
+		requested_quantity = quantity
 		return false
 
 
@@ -318,14 +320,17 @@ func _run() -> void:
 	project_crafting.sleeping_pad_available = false
 	var shelter_project: Dictionary = controller.call("_get_best_community_development_candidate")
 	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "sleeping_pad", "Coordinator assigns Sleeping Pad crafting before lean-to construction", failures)
+	_check(int(shelter_project.get("objective", {}).get("requested_quantity", 0)) == 1, "Sleeping Pad prerequisite remains an individual one-item requirement", failures)
 	controller.call("_begin_objective", shelter_project)
 	_check(project_crafting.requested_recipe_id == "sleeping_pad", "community shelter assignment starts with the Sleeping Pad recipe", failures)
 	project_crafting.sleeping_pad_available = true
 	controller.call("_update_active_objective")
 	_check(str(controller.get("active_objective").get("recipe_id", "")) == "lean_to" and project_crafting.requested_recipe_id == "lean_to", "active shelter assignment advances to lean-to once the Sleeping Pad is available", failures)
+	_check(int(controller.get("active_objective").get("requested_quantity", 0)) == 2, "Sleeping Pad transition carries the full community shelter target forward", failures)
 	controller.call("_clear_objective")
 	shelter_project = controller.call("_get_best_community_development_candidate")
 	_check(str(shelter_project.get("objective", {}).get("recipe_id", "")) == "lean_to", "Coordinator selects lean-to once a Sleeping Pad is available", failures)
+	_check(int(shelter_project.get("objective", {}).get("requested_quantity", 0)) == 2, "Coordinator requests one Lean-to per community member", failures)
 	var first_shelter := FakeShelter.new()
 	first_shelter.add_to_group("crafting_world_object")
 	root.add_child(first_shelter)

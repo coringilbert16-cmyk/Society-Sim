@@ -646,6 +646,11 @@ func _update_active_objective() -> void:
 		if goal_key == "provide_shelter_for_every_member" and recipe_id == "sleeping_pad":
 			if crafting_controller != null and crafting_controller.has_method("recipe_output_available") and bool(crafting_controller.call("recipe_output_available", "sleeping_pad")):
 				active_objective["recipe_id"] = "lean_to"
+				var community_manager: Node = world.get("community_manager") as Node
+				if community_manager != null:
+					var society_state: Dictionary = community_manager.call("get_society_state", profile)
+					var population := int(society_state.get("facts", {}).get("population", 1))
+					active_objective["requested_quantity"] = maxi(1, population)
 				recipe_id = "lean_to"
 				meeple.call("_record_activity", "Sleeping Pad ready; preparing lean-to construction")
 		if _is_community_project_satisfied(goal_key):
@@ -660,11 +665,12 @@ func _update_active_objective() -> void:
 		if now_msec < int(active_objective.get("retry_at_msec", 0)):
 			return
 		active_objective["retry_at_msec"] = now_msec + int(decision_interval_seconds * 1000.0)
-		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
+		var requested_quantity := maxi(1, int(active_objective.get("requested_quantity", 1)))
+		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id, requested_quantity)):
 			_clear_objective()
 			meeple.call("resume_moving")
 			return
-		crafting_controller.call("pursue_recipe_for_objective", recipe_id)
+		crafting_controller.call("pursue_recipe_for_objective", recipe_id, requested_quantity)
 		return
 	if active_action == "pursue_planner_exploration":
 		var destination: Vector3 = active_objective.get("target_position", meeple.global_position)
@@ -1037,6 +1043,7 @@ func _get_best_community_development_candidate() -> Dictionary:
 	var crafting_controller: Node = meeple.get("crafting_behavior_controller") as Node
 	var shelter_count := _get_community_shelter_count()
 	var lit_fire_count := int(facts.get("lit_fire_count", 0))
+	var requested_quantity := 1
 	for goal in community_manager.call("get_development_goals", profile):
 		if str(goal.get("status", "")) != "active":
 			continue
@@ -1069,11 +1076,14 @@ func _get_best_community_development_candidate() -> Dictionary:
 					continue
 				var sleeping_pad_available := crafting_controller != null and crafting_controller.has_method("recipe_output_available") and bool(crafting_controller.call("recipe_output_available", "sleeping_pad"))
 				recipe_id = "lean_to" if sleeping_pad_available else "sleeping_pad"
+				# A community shelter objective represents the remaining
+				# population-wide quantity, not a single structure.
+				requested_quantity = population if recipe_id == "lean_to" else 1
 			_:
 				continue
 		if crafting_controller == null or not crafting_controller.has_method("can_pursue_recipe_for_objective"):
 			continue
-		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id)):
+		if not bool(crafting_controller.call("can_pursue_recipe_for_objective", recipe_id, requested_quantity)):
 			continue
 		return {
 			"id": "community_project_" + goal_key,
@@ -1085,6 +1095,7 @@ func _get_best_community_development_candidate() -> Dictionary:
 				"action": "pursue_community_project_recipe",
 				"goal_key": goal_key,
 				"recipe_id": recipe_id,
+				"requested_quantity": requested_quantity,
 				"goal_title": str(goal.get("title", goal_key.replace("_", " ")))
 			}
 		}

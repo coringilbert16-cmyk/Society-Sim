@@ -55,16 +55,29 @@ func setup(meeple_node: Node3D, world_node: Node3D, character_profile: Character
 	decision_clock = schedule_rng.randf_range(0.0, decision_interval_seconds)
 
 
+func prepare_sleeping_pad_for_shelter() -> bool:
+	if profile == null:
+		return false
+	if not profile.is_item_equipped("sleeping_pad"):
+		return true
+	var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+	return handheld != null and handheld.has_method("pick_up_sleeping_pad") and bool(handheld.call("pick_up_sleeping_pad"))
+
+
 func set_community_project_context(goal_key: String, goal_title: String) -> void:
 	community_project_goal_key = goal_key
 	community_project_title = goal_title
 	last_project_activity = ""
 	if goal_key == "provide_shelter_for_every_member" and profile != null:
 		profile.reserve_inventory_item("sleeping_pad", 1, "community_shelter")
-		# A pad deployed for portable rest must be packed away before it can
-		# become the required physical component of this shelter.
-		if meeple != null and meeple.has_method("stow_sleeping_pad"):
-			meeple.call("stow_sleeping_pad")
+		# A placed portable pad must be picked up before it can become a
+		# consumed construction component. Candidate generation verifies it
+		# is not currently claimed by another Meeple.
+		if profile.is_item_equipped("sleeping_pad") and meeple != null and meeple.has_method("pick_up_sleeping_pad"):
+			meeple.call("pick_up_sleeping_pad")
+		var handheld: Node = meeple.get("handheld_item_controller") as Node if meeple != null else null
+		if handheld != null and handheld.has_method("sync_inventory"):
+			handheld.call("sync_inventory", true)
 
 
 func clear_community_project_context() -> void:

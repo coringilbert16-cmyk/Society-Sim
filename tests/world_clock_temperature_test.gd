@@ -160,7 +160,7 @@ func _run() -> void:
 	extreme_hot_controller.call("_process", 4500.0)
 	_check(str(extreme_hot_controller.get("thermal_condition")) == "heatstroke" and float(extreme_hot_state.health) < 100.0, "extreme heat causes heatstroke and health damage", failures)
 
-	get_tree().paused = false
+	paused = false
 	Engine.time_scale = 1.0
 	if failures.is_empty():
 		print("WORLD_CLOCK_TEMPERATURE_TEST_PASS")

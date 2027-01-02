@@ -3,6 +3,7 @@ extends SceneTree
 const ControllerScript = preload("res://scripts/characters/meeple_handheld_item_controller.gd")
 const ProfileScript = preload("res://scripts/characters/character_profile.gd")
 const VisualFactoryScript = preload("res://scripts/characters/meeple_visual_factory.gd")
+const CraftingJobManagerScript = preload("res://scripts/crafting/crafting_job_manager.gd")
 
 
 class FakeWorld:
@@ -114,6 +115,15 @@ func _run() -> void:
 	_check(bool(controller.call("deploy_sleeping_pad")), "sleeping pad can be deployed as a visible world object", failures)
 	_check(profile.is_item_equipped("sleeping_pad"), "deployed sleeping pad activates its recovery benefit", failures)
 	_check(controller.get("deployed_sleeping_pad") != null, "deployed sleeping pad is tracked by the controller", failures)
+	var job_manager: RefCounted = CraftingJobManagerScript.new()
+	var deployed_inventory: Dictionary = job_manager.call("_get_unreserved_inventory", profile)
+	_check(int(deployed_inventory.get("sleeping_pad", 0)) == 0, "a deployed sleeping pad is unavailable as a crafting ingredient", failures)
+	controller.call("stow_sleeping_pad")
+	profile.reserve_inventory_item("sleeping_pad", 1, "community_shelter")
+	_check(profile.is_inventory_item_reserved("sleeping_pad") and profile.get_reserved_inventory_quantity("sleeping_pad") == 1, "Coordinator can reserve the portable pad for shelter construction", failures)
+	_check(not bool(controller.call("deploy_sleeping_pad")), "a shelter-reserved sleeping pad cannot be deployed for personal rest", failures)
+	profile.release_inventory_item("sleeping_pad", "community_shelter")
+	_check(bool(controller.call("deploy_sleeping_pad")), "releasing the shelter reservation restores portable pad use", failures)
 	controller.call("stow_sleeping_pad")
 	_check(not profile.is_item_equipped("sleeping_pad"), "stowing the mat removes its recovery benefit", failures)
 	_check(not bool(controller.call("attach_item", "missing_item")), "unknown item IDs fail safely", failures)

@@ -1065,6 +1065,8 @@ func _get_best_community_development_candidate() -> Dictionary:
 			"provide_shelter_for_every_member":
 				if shelter_count >= population:
 					continue
+				if crafting_controller != null and crafting_controller.has_method("prepare_sleeping_pad_for_shelter") and not bool(crafting_controller.call("prepare_sleeping_pad_for_shelter")):
+					continue
 				var sleeping_pad_available := crafting_controller != null and crafting_controller.has_method("recipe_output_available") and bool(crafting_controller.call("recipe_output_available", "sleeping_pad"))
 				recipe_id = "lean_to" if sleeping_pad_available else "sleeping_pad"
 			_:

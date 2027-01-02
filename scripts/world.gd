@@ -72,6 +72,7 @@ var environment_lifecycle: RefCounted
 var cached_water_source_discovery_count := -1
 var cached_usable_water_sources: Array[String] = []
 var water_component_parent: Dictionary = {}
+var water_component_roots: Dictionary = {}
 var water_component_size: Dictionary = {}
 var water_component_min_cell_id: Dictionary = {}
 var water_component_accessible: Dictionary = {}
@@ -392,6 +393,7 @@ func get_usable_water_sources() -> Array[String]:
 	# every connected water body from scratch on every discovery update.
 	if discovery_order.size() < cached_water_source_discovery_count:
 		water_component_parent.clear()
+		water_component_roots.clear()
 		water_component_size.clear()
 		water_component_min_cell_id.clear()
 		water_component_accessible.clear()
@@ -402,6 +404,7 @@ func get_usable_water_sources() -> Array[String]:
 		if sample_water_at_cell(cell).is_empty():
 			continue
 		water_component_parent[cell_id] = cell_id
+		water_component_roots[cell_id] = true
 		water_component_size[cell_id] = 1
 		water_component_min_cell_id[cell_id] = cell_id
 		water_component_accessible[cell_id] = not get_water_access_position(cell, Vector3.ZERO).is_empty()
@@ -410,13 +413,9 @@ func get_usable_water_sources() -> Array[String]:
 			if water_component_parent.has(neighbor_id):
 				_union_water_components(cell_id, neighbor_id)
 
-	var accessible_roots: Dictionary = {}
-	for cell_id in water_component_parent.keys():
-		var root := _find_water_component_root(str(cell_id))
+	for root in water_component_roots:
 		if bool(water_component_accessible.get(root, false)):
-			accessible_roots[root] = true
-	for root in accessible_roots:
-		result.append("water_body:" + str(water_component_min_cell_id[root]))
+			result.append("water_body:" + str(water_component_min_cell_id[root]))
 	result.sort()
 	cached_water_source_discovery_count = discovery_order.size()
 	cached_usable_water_sources = result.duplicate()
@@ -442,6 +441,7 @@ func _union_water_components(first_id: String, second_id: String) -> void:
 		first_root = second_root
 		second_root = swap_root
 	water_component_parent[second_root] = first_root
+	water_component_roots.erase(second_root)
 	water_component_size[first_root] = int(water_component_size.get(first_root, 1)) + int(water_component_size.get(second_root, 1))
 	var first_min_id := str(water_component_min_cell_id.get(first_root, first_root))
 	var second_min_id := str(water_component_min_cell_id.get(second_root, second_root))

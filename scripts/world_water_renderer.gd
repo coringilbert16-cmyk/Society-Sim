@@ -14,6 +14,7 @@ var height_sampler: Callable
 var generator: RefCounted
 var material: ShaderMaterial
 var discovered_cells: Dictionary = {}
+var discovery_order: Array[Vector2i] = []
 var cells_by_chunk: Dictionary = {}
 var dirty_chunks: Dictionary = {}
 var chunk_nodes: Dictionary = {}
@@ -66,6 +67,7 @@ func set_cell_discovered(cell: Vector2i) -> void:
 	if discovered_cells.has(id):
 		return
 	discovered_cells[id] = cell
+	discovery_order.append(cell)
 	var key := _chunk_key(cell)
 	if not cells_by_chunk.has(key):
 		cells_by_chunk[key] = {}

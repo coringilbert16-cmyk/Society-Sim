@@ -286,6 +286,16 @@ func deploy_sleeping_pad() -> bool:
 		profile.set_item_equipped("sleeping_pad", true)
 		return true
 
+	# Do not duplicate an owned pad that is already deployed farther away or
+	# temporarily occupied by another Meeple.
+	var owned_pad := _find_owned_sleeping_pad()
+	if profile.is_item_equipped("sleeping_pad") and owned_pad != null:
+		var owner_pad_claimant := str(owned_pad.get_meta("sleeping_pad_claimed_by", ""))
+		if not owner_pad_claimant.is_empty() and owner_pad_claimant != profile.character_id:
+			return false
+		if not pick_up_sleeping_pad():
+			return false
+
 	# If no placed pad is available, deploy the Meeple's own carried item.
 	if int(profile.inventory.get("sleeping_pad", 0)) <= 0:
 		return false

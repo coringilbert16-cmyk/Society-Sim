@@ -44,6 +44,7 @@ var _torch_daylight_stowed := false
 
 const TORCH_EQUIP_DAYLIGHT_THRESHOLD := 0.55
 const TORCH_STOW_DAYLIGHT_THRESHOLD := 0.75
+const SLEEPING_PAD_USE_DISTANCE_METRES := 3.0
 
 
 func setup(visual_root: Node3D, character_profile: CharacterProfile, world_node: Node3D, meeple_node: Node3D) -> void:
@@ -139,13 +140,13 @@ func sync_inventory(force: bool = false) -> void:
 		if int(profile.inventory.get(item_id, 0)) <= 0:
 			detach_item(str(item_id))
 	var preferred_item := profile.last_crafted_item_id
-	if not preferred_item.is_empty() and not (preferred_item == "torch" and _torch_daylight_stowed) and not profile.is_inventory_item_reserved(preferred_item) and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
+	if not preferred_item.is_empty() and not (preferred_item == "torch" and _torch_daylight_stowed) and not profile.is_inventory_item_reserved(preferred_item) and not (preferred_item == "sleeping_pad" and profile.is_item_equipped("sleeping_pad")) and int(profile.inventory.get(preferred_item, 0)) > 0 and ITEM_CONFIGS.has(preferred_item) and not held_items.has(preferred_item):
 		_make_room_for_item(preferred_item)
 		attach_item(preferred_item)
 	for item_id in PRIORITY_ORDER:
 		if item_id == "torch" and _torch_daylight_stowed:
 			continue
-		if profile.is_inventory_item_reserved(item_id):
+		if profile.is_inventory_item_reserved(item_id) or (item_id == "sleeping_pad" and profile.is_item_equipped("sleeping_pad")):
 			continue
 		if int(profile.inventory.get(item_id, 0)) > 0 and ITEM_CONFIGS.has(item_id) and not held_items.has(item_id):
 			attach_item(item_id)
@@ -269,12 +270,25 @@ func attach_item(item_id: String) -> bool:
 
 
 func deploy_sleeping_pad() -> bool:
-	if profile == null or meeple == null or world == null or int(profile.inventory.get("sleeping_pad", 0)) <= 0:
+	if profile == null or meeple == null or world == null:
 		return false
-	if profile.has_method("is_inventory_item_reserved") and profile.is_inventory_item_reserved("sleeping_pad"):
+	if profile.is_inventory_item_reserved("sleeping_pad"):
 		return false
 	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
 		return true
+
+	# A placed pad is a shared sleeping spot while nobody is using it. Claiming
+	# it prevents two Meeples from sleeping in the same place simultaneously.
+	var nearby_pad := _find_nearby_sleeping_pad()
+	if nearby_pad != null:
+		nearby_pad.set_meta("sleeping_pad_claimed_by", profile.character_id)
+		deployed_sleeping_pad = nearby_pad
+		profile.set_item_equipped("sleeping_pad", true)
+		return true
+
+	# If no placed pad is available, deploy the Meeple's own carried item.
+	if int(profile.inventory.get("sleeping_pad", 0)) <= 0:
+		return false
 	if held_items.has("sleeping_pad"):
 		detach_item("sleeping_pad")
 	var document := GLTFDocument.new()
@@ -286,9 +300,11 @@ func deploy_sleeping_pad() -> bool:
 	var model := document.generate_scene(state) as Node3D
 	if model == null:
 		return false
-	model.name = "DeployedSleepingMat"
+	model.name = "DeployedSleepingMat_%s" % profile.character_id
 	model.scale = Vector3.ONE * 0.85
 	model.set_meta("deployed_sleeping_pad", true)
+	model.set_meta("sleeping_pad_owner_id", profile.character_id)
+	model.set_meta("sleeping_pad_claimed_by", profile.character_id)
 	model.add_to_group("deployed_sleeping_pad")
 	model.add_to_group("perceivable")
 	world.add_child(model)
@@ -301,13 +317,66 @@ func deploy_sleeping_pad() -> bool:
 
 
 func stow_sleeping_pad() -> void:
+	# Waking releases the sleeping spot but leaves it placed in the world.
+	# Its owner can pick it up later; another Meeple may claim it in the meantime.
 	if deployed_sleeping_pad != null and is_instance_valid(deployed_sleeping_pad):
-		deployed_sleeping_pad.queue_free()
+		var owner_id := str(deployed_sleeping_pad.get_meta("sleeping_pad_owner_id", ""))
+		var claimed_by := str(deployed_sleeping_pad.get_meta("sleeping_pad_claimed_by", ""))
+		if claimed_by == profile.character_id:
+			deployed_sleeping_pad.set_meta("sleeping_pad_claimed_by", "")
+			profile.set_item_equipped("sleeping_pad", owner_id == profile.character_id)
 	deployed_sleeping_pad = null
-	if profile != null:
-		profile.set_item_equipped("sleeping_pad", false)
-		if int(profile.inventory.get("sleeping_pad", 0)) > 0:
-			sync_inventory(true)
+	if profile != null and not profile.is_item_equipped("sleeping_pad") and int(profile.inventory.get("sleeping_pad", 0)) > 0:
+		sync_inventory(true)
+
+
+func pick_up_sleeping_pad() -> bool:
+	if profile == null or world == null:
+		return false
+	var pad := _find_owned_sleeping_pad()
+	if pad == null:
+		# No placed copy means the item is already carried (or not owned).
+		if not profile.is_item_equipped("sleeping_pad"):
+			return int(profile.inventory.get("sleeping_pad", 0)) > 0
+		return false
+	var claimed_by := str(pad.get_meta("sleeping_pad_claimed_by", ""))
+	if not claimed_by.is_empty() and claimed_by != profile.character_id:
+		return false
+	pad.queue_free()
+	if deployed_sleeping_pad == pad:
+		deployed_sleeping_pad = null
+	profile.set_item_equipped("sleeping_pad", false)
+	sync_inventory(true)
+	return true
+
+
+func _find_nearby_sleeping_pad() -> Node3D:
+	if get_tree() == null:
+		return null
+	var nearest: Node3D
+	var nearest_distance := SLEEPING_PAD_USE_DISTANCE_METRES
+	for candidate in get_tree().get_nodes_in_group("deployed_sleeping_pad"):
+		if not candidate is Node3D or not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		var claimed_by := str(candidate.get_meta("sleeping_pad_claimed_by", ""))
+		if not claimed_by.is_empty() and claimed_by != profile.character_id:
+			continue
+		var distance := Vector2(meeple.global_position.x, meeple.global_position.z).distance_to(Vector2(candidate.global_position.x, candidate.global_position.z))
+		if distance <= nearest_distance:
+			nearest = candidate as Node3D
+			nearest_distance = distance
+	return nearest
+
+
+func _find_owned_sleeping_pad() -> Node3D:
+	if get_tree() == null or profile == null:
+		return null
+	for candidate in get_tree().get_nodes_in_group("deployed_sleeping_pad"):
+		if not candidate is Node3D or not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if str(candidate.get_meta("sleeping_pad_owner_id", "")) == profile.character_id:
+			return candidate as Node3D
+	return null
 
 
 func _configure_item_animation(model: Node, configuration: Dictionary) -> void:
